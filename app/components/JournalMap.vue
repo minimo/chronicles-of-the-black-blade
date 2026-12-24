@@ -1,0 +1,40 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { MAP } from '~~/data/map'
+import { PLACE_NAMES } from '~~/data/places'
+import type { JournalView } from '~~/game/types'
+
+const props = defineProps<{ journal: JournalView, drawMap: (canvas: HTMLCanvasElement) => void }>()
+const canvas = ref<HTMLCanvasElement | null>(null)
+
+/** 世界の座標を、地図の中の位置に直す。北 (-Z) が上 */
+const at = (value: number) => `${((value / MAP.extent + 1) / 2) * 100}%`
+const place = ({ x, z }: { x: number, z: number }) => ({ left: at(x), top: at(z) })
+
+onMounted(() => { if (canvas.value) props.drawMap(canvas.value) })
+</script>
+
+<template>
+  <figure class="relative mx-auto aspect-square w-[min(100%,calc(100vh-13rem))]" data-testid="map">
+    <canvas ref="canvas" class="absolute inset-0 size-full" />
+    <span
+      v-for="{ name, x, z, major } in PLACE_NAMES" :key="name" :style="place({ x, z })"
+      class="absolute -translate-x-1/2 translate-y-2 whitespace-nowrap [text-shadow:0_0_4px_#e4d3a8,0_0_4px_#e4d3a8,0_0_8px_#e4d3a8]"
+      :class="major ? 'text-sm font-bold tracking-widest' : 'text-xs'"
+    >{{ name }}</span>
+    <span v-for="{ x, z, label, ready } in journal.marks" :key="label" :style="place({ x, z })" class="absolute" data-testid="map-mark">
+      <svg viewBox="-10 -10 20 20" class="absolute size-5 -translate-1/2" aria-hidden="true">
+        <path v-if="ready" d="M0-8 2.3-2.5 8-2.5 3.5 1.2 5.2 7 0 3.5-5.2 7-3.5 1.2-8-2.5-2.3-2.5z" fill="#c07a1c" stroke="#4a2208" />
+        <path v-else d="M0-8 8 0 0 8-8 0zM0-3v3.5M0 3v.5" fill="#a02a16" stroke="#fbe9c0" stroke-width="1.5" />
+      </svg>
+      <span class="absolute left-3 -translate-y-1/2 whitespace-nowrap bg-[#3a2411]/85 px-1.5 py-0.5 text-[11px] text-parchment">{{ label }}</span>
+    </span>
+    <svg
+      viewBox="-12 -12 24 24" class="absolute size-6 -translate-1/2 drop-shadow-[0_0_3px_#fff3cf]" role="img" aria-label="現在地" data-testid="map-here"
+      :style="{ ...place(journal.position), rotate: `${180 - (journal.yaw * 180) / Math.PI}deg` }"
+    >
+      <path d="M0-10 7 8 0 4-7 8z" fill="#1d3f66" stroke="#f4e6bf" stroke-width="1.5" />
+    </svg>
+    <figcaption class="absolute top-2 right-3 text-center text-xs leading-none">北<br>↑</figcaption>
+  </figure>
+</template>

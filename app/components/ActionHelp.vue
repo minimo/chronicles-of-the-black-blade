@@ -39,6 +39,7 @@ const items = computed<HelpItem[]>(() => {
   else if (!gamepad) list.push(item('X', '抜刀'))
   if (armed) list.push(item(keyOf('sprint', 'Ctrl / C'), '納刀して全力疾走', !exhausted))
   else list.push(item(gamepad ? sheathedLabel(device, 'sprint') : 'Ctrl / C', '全力疾走', !exhausted))
+  list.push(item(keyOf('inventory', 'I / M'), '手帳'))
 
   // 出たり消えたりする物は最後に置き、ほかの行の位置を変えない
   const drinkable = snapshot.potions > 0 && snapshot.health < snapshot.maxHealth

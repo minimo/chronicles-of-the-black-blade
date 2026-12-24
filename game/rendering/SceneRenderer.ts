@@ -2,8 +2,10 @@ import {
   BackSide, Color, DirectionalLight, FogExp2, Light, Matrix4, Mesh, NoToneMapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator,
   Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Object3D, type Texture, type WebGLRenderTarget
 } from 'three'
+import { BALANCE, BALANCE_LIGHT } from '../../data/balance'
 import { CAMERA } from '../../data/camera'
 import { RENDERING } from '../../data/rendering'
+import { lerp } from '../core/math'
 import type { GraphicsQuality, Vec3 } from '../types'
 import type { GameAssets } from './AssetLibrary'
 import { AdaptiveResolution } from './AdaptiveResolution'
@@ -58,6 +60,7 @@ export class SceneRenderer {
   private readonly resizeObserver: ResizeObserver
   private readonly adaptive = new AdaptiveResolution()
   private samples = 0
+  private balance = 0
 
   constructor (private readonly canvas: HTMLCanvasElement, assets: GameAssets, private quality: GraphicsQuality) {
     installAtmosphere()
@@ -126,6 +129,19 @@ export class SceneRenderer {
     this.sky.position.copy(this.camera.position)
   }
 
+  /** 均衡に合わせて、日の光、環境光、色調を変える。balance は -100 (法) から 100 (混沌) */
+  setBalance (balance: number): void {
+    if (balance === this.balance) return
+    this.balance = balance
+    const { sun, sky } = RENDERING
+    const mood = balance < 0 ? BALANCE_LIGHT.law : BALANCE_LIGHT.chaos
+    const amount = Math.abs(balance) / BALANCE.limit
+    this.sun.color.set(sun.color).lerp(new Color(mood.sun), amount)
+    this.sun.intensity = sun.intensity * lerp(1, mood.sunIntensity, amount)
+    this.scene.environmentIntensity = sky.lightIntensity * lerp(1, mood.sky, amount)
+    this.post.setMood(mood, amount)
+  }
+
   /** 影の範囲を主人公に追従させる。影のちらつきを防ぐためテクセル単位で動かす */
   focusSun (target: Vec3): void {
     const texel = (RENDERING.shadow.halfExtent * 2) / RENDERING.quality[this.quality].shadowMapSize
@@ -138,17 +154,18 @@ export class SceneRenderer {
     this.sun.position.copy(center).addScaledVector(SUN_DIRECTION as Vector3, RENDERING.sun.distance)
   }
 
-  /** elapsed は前の描画からの実時間 (秒) */
-  render (time: number, elapsed: number): void {
+  /** elapsed は前の描画からの実時間 (秒)。focus は薄赤で縁取る物 */
+  render (time: number, elapsed: number, focus: Object3D | null): void {
     if (this.adaptive.update(elapsed)) this.resize()
-    this.post.render(this.scene, this.camera, time)
+    this.post.render(this.scene, this.camera, time, focus)
   }
 
   /**
    * 遊び始めてから止まらないよう、描画プログラムの用意と画像の転送を先に済ませる。
-   * 遠くの敵や見えていない物も含めて、材質の違う物を少しずつ描く。初めての起動では何秒もかかるため、途中の進み具合を知らせる
+   * 遠くの敵や見えていない物も含めて、材質の違う物を少しずつ描く。初めての起動では何秒もかかるため、途中の進み具合を知らせる。
+   * foes は縁取ることのある物をまとめた親
    */
-  async prepare (onProgress: (ratio: number) => void): Promise<void> {
+  async prepare (foes: Object3D, onProgress: (ratio: number) => void): Promise<void> {
     const before = new Map<Object3D, { visible: boolean, frustumCulled: boolean }>()
     const meshes: Mesh[] = []
     this.scene.traverse((object) => {
@@ -174,7 +191,7 @@ export class SceneRenderer {
       batch.forEach((mesh) => { mesh.visible = false })
     }
     meshes.forEach((mesh) => { mesh.visible = true })
-    this.post.render(this.scene, this.camera, 0)
+    this.post.render(this.scene, this.camera, 0, foes)
     before.forEach((state, object) => Object.assign(object, state))
     onProgress(1)
   }

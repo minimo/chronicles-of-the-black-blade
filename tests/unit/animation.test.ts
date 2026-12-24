@@ -192,7 +192,7 @@ describe('立ち止まった姿', () => {
 describe('走っている間の乱れ', () => {
   const running: PlayerPose = {
     position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 4.8, yawRate: 0, verticalSpeed: 0, grounded: true,
-    action: 'move', actionTime: 0, attack: 'light1', armed: false, wantsMove: true, moveAngle: 0
+    action: 'move', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: false, wantsMove: true, moveAngle: 0
   }
 
   /** 走り続けている主人公に、frames コマ分の変化を与え、その後も含めて毎コマ check を呼ぶ */
@@ -254,7 +254,7 @@ describe('走っている間の乱れ', () => {
 describe('盾を構えたままの移動', () => {
   const guarding: PlayerPose = {
     position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0, yawRate: 0, verticalSpeed: 0, grounded: true,
-    action: 'guard', actionTime: 0, attack: 'light1', armed: true, wantsMove: false, moveAngle: 0
+    action: 'guard', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: true, wantsMove: false, moveAngle: 0
   }
   const feet = ['LeftFoot', 'RightFoot'].map((name) => hero.indexOf(name))
   const toes = HERO_FEET.map((name) => hero.indexOf(name))
@@ -292,6 +292,31 @@ describe('盾を構えたままの移動', () => {
     slips.sort((a, b) => a - b)
     expect(slips.length).toBeGreaterThan(60)
     expect(slips[Math.floor(slips.length * 0.8)]).toBeLessThan(0.45)
+  })
+
+  it.each([0.6, 1.5, -1.5])('構えて立ったまま毎秒 %s rad で向きを変えるとき、地面に着いた足が滑らない', (rate) => {
+    const slips: number[] = []
+    const previous = toes.map(() => new Vector3())
+    const up = new Vector3(0, 1, 0)
+    let steps = 0
+    let lifted = false
+    play(300, (i) => ({ yaw: Math.max(0, Math.min(i, 240) - 60) * rate * DT }), (skeleton, i) => {
+      const yaw = Math.max(0, Math.min(i, 240) - 60) * rate * DT
+      const heights = toes.map((toe, k) => {
+        const position = skeleton.positions[toe]!.clone().applyAxisAngle(up, yaw)
+        const height = position.y - skeleton.restPositions[toe]!.y
+        if (i > 60 && height < 0.012) slips.push(position.clone().sub(previous[k]!).setY(0).length() / DT)
+        previous[k]!.copy(position)
+        return height
+      })
+      const airborne = Math.max(...heights) > 0.025
+      if (airborne && !lifted) steps++
+      lifted = airborne
+    })
+    slips.sort((a, b) => a - b)
+    expect(slips.length).toBeGreaterThan(200)
+    expect(slips[Math.floor(slips.length * 0.9)]).toBeLessThan(0.1)
+    expect(steps).toBeGreaterThan(3)
   })
 
   it('立ったまま構えるとき、体が前後へ飛ばない', () => {

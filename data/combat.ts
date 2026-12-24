@@ -113,6 +113,15 @@ export const PLAYER_COMBAT = {
     halfAngle: 1.2,
     /** 構えた向きのまま歩く速さ (m/s) と、加速と減速 (m/s^2) */
     walk: { forward: 1.8, side: 1.6, back: 1.4, acceleration: 14 },
+    /** 構えたときに注視する敵を選ぶ範囲。angle は正面から左右それぞれの角度 (rad)、eyeHeight は見通しを調べる高さ (m) */
+    focus: { distance: 20, angle: Math.PI / 2, eyeHeight: 1.1 },
+    /** 注視している敵へ向き直る速さの上限 (rad/s) と、向きの差に対する速さの割合 */
+    turn: { rate: 8, sharpness: 12 },
+    /**
+     * 注視している敵の方向を、移動の「前」とみなす範囲 (rad)。カメラと敵の方向の差が full 以内なら完全に合わせ、
+     * none を超えていればカメラを基準にする
+     */
+    align: { full: 0.6, none: 1.1 },
     staminaPerDamage: 1.3,
     hitDuration: 0.34,
     hitCancelFrom: 0.2,

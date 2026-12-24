@@ -2,6 +2,7 @@ import {
   AdditiveBlending, Color, CylinderGeometry, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, type Camera
 } from 'three'
 import { EFFECTS } from '../../data/effects'
+import { MAGIC, SPELLS } from '../../data/magic'
 import { ORB } from '../../data/wraith'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Vec3 } from '../types'
@@ -62,23 +63,49 @@ interface Ring {
   age: number
 }
 
-/** 亡霊の魔力の見た目。飛ぶ塊、溜めと解放の光、広がる輪 */
+/** 主人公の体に光源がめり込むと白く飛ぶため、頭の上から照らす (m) */
+const OVERHEAD = 2.5
+
+type OrbMesh = Mesh<PlaneGeometry, ShaderMaterial>
+
+/** 一時的に光る所 */
+interface Glow {
+  position: Vec3
+  age: number
+  life: number
+  rising: boolean
+  color: number
+  strength: number
+}
+
+/** 飛んでいる魔力の塊の位置と、詠唱中の左手に溜まる光 */
+export interface MagicScene {
+  orbs: readonly Vec3[]
+  bolts: readonly Vec3[]
+  charge: { position: Vec3, color: number, ratio: number } | null
+}
+
+/** 亡霊と主人公の魔力の見た目。飛ぶ塊、溜めと解放の光、広がる輪 */
 export class MagicEffects {
   readonly object = new Group()
-  private readonly orbs: Mesh<PlaneGeometry, ShaderMaterial>[]
+  private readonly orbs: OrbMesh[]
+  private readonly bolts: OrbMesh[]
+  private readonly charge: OrbMesh
   private readonly rings: Ring[]
   private nextRing = 0
-  /** 溜めと解放で一時的に光る所 */
-  private glows: { position: Vec3, age: number, life: number, rising: boolean }[] = []
+  private glows: Glow[] = []
 
   constructor () {
     const color = { value: new Color(EFFECTS.colors.magic) }
     const shared = { transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, vertexShader: VERTEX } as const
     const { orbSize, ring } = EFFECTS.magic
     const orb = new PlaneGeometry(orbSize, orbSize)
-    this.orbs = Array.from({ length: ORB.pool }, (_, i) => new Mesh(orb, new ShaderMaterial({
-      ...shared, fragmentShader: ORB_FRAGMENT, uniforms: { uColor: color, uTime: { value: 0 }, uSeed: { value: i * 3.7 } }
-    })))
+    const createOrb = (tint: number, seed: number): OrbMesh => new Mesh(orb, new ShaderMaterial({
+      ...shared, fragmentShader: ORB_FRAGMENT, uniforms: { uColor: { value: new Color(tint) }, uTime: { value: 0 }, uSeed: { value: seed } }
+    }))
+    this.orbs = Array.from({ length: ORB.pool }, (_, i) => createOrb(EFFECTS.colors.magic, i * 3.7))
+    this.bolts = Array.from({ length: MAGIC.bolt.pool }, (_, i) => createOrb(EFFECTS.colors.spells.bolt, i * 5.3 + 1))
+    this.charge = createOrb(EFFECTS.colors.spells.bolt, 2.2)
     const wall = new CylinderGeometry(1, 0.94, ring.height, 48, 1, true).translate(0, ring.height / 2, 0)
     this.rings = Array.from({ length: ring.pool }, () => ({
       mesh: new Mesh(wall, new ShaderMaterial({
@@ -86,14 +113,28 @@ export class MagicEffects {
       })),
       age: Infinity
     }))
-    this.object.add(...this.orbs, ...this.rings.map(({ mesh }) => mesh))
+    this.object.add(...this.orbs, ...this.bolts, this.charge, ...this.rings.map(({ mesh }) => mesh))
     this.object.traverse((node) => { if (node !== this.object) node.visible = false })
   }
 
   handle (event: CombatEvent): void {
-    if (event.type === 'gather') this.glows.push({ position: event.position, age: 0, life: event.seconds, rising: true })
-    if (event.type !== 'shock' && event.type !== 'orbBurst') return
-    this.glows.push({ position: event.position, age: 0, life: 0.4, rising: false })
+    const { magic, spells, altars, gold } = EFFECTS.colors
+    const glow = (color: number, life: number, strength = 1, lift = 0, rising = false) => {
+      const { x, y, z } = event.position
+      this.glows.push({ position: { x, y: y + lift, z }, age: 0, life, rising, color, strength })
+    }
+    switch (event.type) {
+      case 'gather': glow(magic, event.seconds, 1, 1.3, true); break
+      case 'chant': glow(spells[event.spell], SPELLS[event.spell].castTime, 0.55, OVERHEAD, true); break
+      case 'orbBurst':
+      case 'shock': glow(magic, 0.4, 1.2); break
+      case 'boltBurst': glow(spells.bolt, 0.4, 1.3); break
+      case 'barrier': glow(spells.barrier, 0.7, 0.9, OVERHEAD); break
+      case 'absorb': glow(spells.barrier, 0.35, 0.7, OVERHEAD); break
+      case 'heal': glow(spells.heal, 0.9, 0.8, OVERHEAD); break
+      case 'pray': glow(altars[event.altar], 1.8, 1.2, OVERHEAD); break
+      case 'openChest': glow(gold, 1.6, 0.6, 0.6); break
+    }
     if (event.type !== 'shock') return
     const ring = this.rings[this.nextRing]!
     this.nextRing = (this.nextRing + 1) % this.rings.length
@@ -101,15 +142,19 @@ export class MagicEffects {
     ring.mesh.position.set(event.position.x, event.position.y - 1.1, event.position.z)
   }
 
-  update (dt: number, orbs: readonly Vec3[], camera: Camera, time: number): void {
-    this.orbs.forEach((mesh, i) => {
-      const position = orbs[i]
+  update (dt: number, { orbs, bolts, charge }: MagicScene, camera: Camera, time: number): void {
+    const show = (mesh: OrbMesh, position: Vec3 | undefined, size: number): void => {
       mesh.visible = position !== undefined
       if (!position) return
       mesh.position.set(position.x, position.y, position.z)
       mesh.quaternion.copy(camera.quaternion)
+      mesh.scale.setScalar(size)
       mesh.material.uniforms.uTime!.value = time
-    })
+    }
+    this.orbs.forEach((mesh, i) => show(mesh, orbs[i], 1))
+    this.bolts.forEach((mesh, i) => show(mesh, bolts[i], EFFECTS.magic.boltSize))
+    show(this.charge, charge?.position, 0.12 + (charge?.ratio ?? 0) * 0.5)
+    if (charge) this.charge.material.uniforms.uColor!.value.set(charge.color)
     for (const ring of this.rings) {
       ring.age += dt
       const progress = ring.age / EFFECTS.magic.ring.life
@@ -123,14 +168,17 @@ export class MagicEffects {
     this.glows = this.glows.filter((glow) => glow.age < glow.life)
   }
 
-  lights (orbs: readonly Vec3[]): LightSource[] {
+  lights ({ orbs, bolts }: Pick<MagicScene, 'orbs' | 'bolts'>): LightSource[] {
     const { intensity, distance } = EFFECTS.magic.light
-    const at = (position: Vec3, strength: number, lift = 0): LightSource => ({
-      position: { ...position, y: position.y + lift }, color: EFFECTS.colors.magic, intensity: intensity * strength, distance, flicker: 0.15
+    const at = (position: Vec3, color: number, strength: number): LightSource => ({
+      position, color, intensity: intensity * strength, distance, flicker: 0.15
     })
+    const { magic, spells } = EFFECTS.colors
     return [
-      ...orbs.map((position) => at(position, 1)),
-      ...this.glows.map(({ position, age, life, rising }) => at(position, rising ? age / life : (1 - age / life) * 1.2, rising ? 1.3 : 0))
+      ...orbs.map((position) => at(position, magic, 1)),
+      ...bolts.map((position) => at(position, spells.bolt, 1)),
+      ...this.glows.map(({ position, age, life, rising, color, strength }) =>
+        at(position, color, strength * (rising ? age / life : 1 - age / life)))
     ]
   }
 }

@@ -45,6 +45,7 @@ defineEmits<{ resume: [], title: [] }>()
 
       <ControlGuide class="mb-8 sm:grid-cols-[auto_1fr_auto_1fr] border-t border-iron-700 pt-6" />
 
+      <p class="mb-4 text-xs text-parchment-dim">旅は、祠で祈るか、村の人と話し終えたときに記録されます。</p>
       <div class="grid gap-3">
         <MenuButton data-testid="resume" data-default @click="$emit('resume')">再開する</MenuButton>
         <MenuButton data-testid="to-title" @click="$emit('title')">タイトルへ戻る</MenuButton>

@@ -6,7 +6,8 @@ import { useGameStore } from '~/stores/game'
 export function useMenuNavigation (root: Ref<HTMLElement | null>) {
   const store = useGameStore()
 
-  const items = () => [...(root.value?.querySelectorAll<HTMLElement>('button:enabled, input, select') ?? [])]
+  // 押せない物も、tabindex を付ければ移れる。長い一覧を下まで送るために使う
+  const items = () => [...(root.value?.querySelectorAll<HTMLElement>('button:enabled, input, select, [tabindex="0"]') ?? [])]
   const currentIndex = () => items().findIndex((item) => item === document.activeElement)
 
   const focusDefault = () => root.value?.querySelector<HTMLElement>('[data-default]')?.focus()
@@ -47,7 +48,7 @@ export function useMenuNavigation (root: Ref<HTMLElement | null>) {
   }
 
   // メニューが開いたときと、コントローラーに持ち替えたときに、主な項目を選んでおく
-  watch(() => [store.state, store.device], () => {
+  watch(() => [store.state, store.device, store.journal?.page], () => {
     if (store.device !== 'keyboardMouse' && currentIndex() < 0) focusDefault()
   }, { flush: 'post' })
 

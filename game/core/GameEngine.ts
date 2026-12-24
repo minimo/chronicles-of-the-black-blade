@@ -1,6 +1,8 @@
+import { BALANCE } from '../../data/balance'
 import { CAMERA } from '../../data/camera'
-import { PLAYER_COMBAT } from '../../data/combat'
 import { EFFECTS } from '../../data/effects'
+import type { ItemId } from '../../data/items'
+import type { QuestId } from '../../data/quests'
 import { RENDERING } from '../../data/rendering'
 import { SIMULATION } from '../../data/simulation'
 import { WORLD } from '../../data/world'
@@ -8,6 +10,7 @@ import { AdventurerView } from '../entities/AdventurerView'
 import type { CharacterView } from '../entities/CharacterView'
 import type { Enemy } from '../entities/Enemy'
 import { EnemyViews } from '../entities/EnemyViews'
+import { VillagerViews } from '../entities/VillagerViews'
 import { CombinedInput } from '../input/CombinedInput'
 import { GamepadInput } from '../input/GamepadInput'
 import type { InputSource } from '../input/InputSource'
@@ -16,17 +19,25 @@ import { disposeAssets, loadAssets, type GameAssets } from '../rendering/AssetLi
 import { CombatEffects } from '../rendering/CombatEffects'
 import { SceneRenderer } from '../rendering/SceneRenderer'
 import type { CombatEvent } from '../systems/combatEvents'
+import { Conversation, type Dialogue } from '../systems/conversation'
+import type { Leaning } from '../systems/CosmicBalance'
 import { FollowCamera } from '../systems/FollowCamera'
+import { DEFAULT_NAME, toHeroName } from '../systems/saveData'
 import { SoundSystem } from '../systems/SoundSystem'
-import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, MenuCommand } from '../types'
+import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, JournalPage, MenuCommand, Vec3 } from '../types'
+import { paintMap } from '../world/mapImage'
 import { WorldView } from '../world/WorldView'
 import { EventEmitter } from './EventEmitter'
 import { FixedStepLoop } from './FixedStepLoop'
-import { wrapAngle } from './math'
+import { damp, wrapAngle } from './math'
+import { SaveStore } from './SaveStore'
 import { Simulation } from './Simulation'
+import { describeJournal, describePlay, describeSave, LEANING_NOTICES, noticesFor, progressNotice, questCounts } from './snapshots'
 
 /** 読み込みの進み具合のうち、ファイルの取得が占める割合。残りは描画の準備 */
 const DOWNLOAD_SHARE = 0.5
+/** 手帳の頁の並び */
+const JOURNAL_PAGES: readonly JournalPage[] = ['items', 'quests', 'map']
 
 export interface EngineOptions {
   /** 素材を置いた公開フォルダの URL */
@@ -47,14 +58,25 @@ export class GameEngine {
   private readonly world: WorldView
   private readonly playerView: CharacterView
   private readonly enemyViews: EnemyViews
+  private readonly villagerViews: VillagerViews
   private readonly effects = new CombatEffects()
   private readonly sound = new SoundSystem()
   private readonly camera: FollowCamera
   private readonly loop = new FixedStepLoop(SIMULATION.fixedStep, SIMULATION.maxFrameTime)
+  private readonly store = new SaveStore()
 
   private state: GameState = 'title'
   private device: InputDevice = 'keyboardMouse'
   private settings: GameSettings
+  private name = DEFAULT_NAME
+  private dialogue: Dialogue | null = null
+  private journalPage: JournalPage = 'items'
+  private mapImage: HTMLCanvasElement | null = null
+  /** 景色に映している均衡。実際の値を少し遅れて追う */
+  private shownBalance = 0
+  /** 最後に知らせた、均衡の傾きと依頼の進み具合 */
+  private leaning: Leaning = 'even'
+  private questCounts = new Map<QuestId, number>()
   private target: Enemy | null = null
   private shake = 0
   private defeatedFor = 0
@@ -74,7 +96,7 @@ export class GameEngine {
     ])
     const engine = new GameEngine(canvas, simulation, assets, settings)
     receive = engine.handleCombatEvent
-    await engine.renderer.prepare((ratio) => options.onProgress(DOWNLOAD_SHARE + ratio * (1 - DOWNLOAD_SHARE)))
+    await engine.renderer.prepare(engine.enemyViews.object, (ratio) => options.onProgress(DOWNLOAD_SHARE + ratio * (1 - DOWNLOAD_SHARE)))
     engine.start()
     return engine
   }
@@ -84,15 +106,17 @@ export class GameEngine {
   ) {
     this.settings = { ...settings }
     this.sound.setVolume(settings.volume)
-    const { terrain, layout, physics, enemies, player } = simulation
+    const { terrain, layout, physics, enemies, villagers, player } = simulation
+    simulation.host = { converse: (dialogue) => this.converse(dialogue), save: () => this.save() }
 
     this.renderer = new SceneRenderer(canvas, assets, settings.quality)
     this.world = new WorldView(terrain, layout, assets)
     this.world.setPlantDensity(RENDERING.quality[settings.quality].plants)
     this.playerView = new AdventurerView(assets.heroMotions, assets)
     this.enemyViews = new EnemyViews(enemies, assets)
+    this.villagerViews = new VillagerViews(villagers, assets)
     this.renderer.scene.add(
-      this.world.object, this.playerView.object, this.enemyViews.object, this.effects.object
+      this.world.object, this.playerView.object, this.enemyViews.object, this.villagerViews.object, this.effects.object
     )
 
     this.camera = new FollowCamera(physics, (x, z) => terrain.heightAt(x, z))
@@ -125,10 +149,37 @@ export class GameEngine {
     this.frameRequest = requestAnimationFrame(this.frame)
   }
 
-  /** タイトルまたはポーズから操作可能な状態へ移る。ユーザー操作の中で呼ぶ */
+  /** 続きから始められる記録があるか。画面をつないだ後に呼ぶ */
+  announceSave (): void {
+    const data = this.store.load()
+    this.events.emit('saveChanged', data && describeSave(data))
+  }
+
+  /** 新しい旅を始める。前の記録は、始めた時点の内容に置き換わる。ユーザー操作の中で呼ぶ */
+  startNew (name: string): void {
+    this.name = toHeroName(name)
+    this.reset()
+    this.save(false)
+    this.enter()
+  }
+
+  /** 最後の記録から再開する。ユーザー操作の中で呼ぶ */
+  continueSaved (): void {
+    const data = this.store.load()
+    if (!data) return this.startNew(this.name)
+    this.name = data.name
+    this.simulation.load(data)
+    this.settle(data.yaw)
+    this.enter()
+  }
+
+  /** ポーズ、会話、手帳から操作に戻る。ユーザー操作の中で呼ぶ */
   play (): void {
+    if (this.state !== 'title' && this.state !== 'defeated') this.enter()
+  }
+
+  private enter (): void {
     if (this.state === 'playing') return
-    if (this.state === 'defeated') this.reset()
     this.sound.unlock()
     this.setState('playing')
     if (this.device === 'keyboardMouse') void this.keyboard.requestLock()
@@ -144,6 +195,98 @@ export class GameEngine {
     this.setState('title')
     this.keyboard.releaseLock()
     this.reset()
+  }
+
+  // ---- 会話 ----
+
+  private converse (dialogue: Dialogue): void {
+    this.dialogue = dialogue
+    // マウスの固定を解くとポーズになるため、先に状態を移す
+    this.setState('talking')
+    this.keyboard.releaseLock()
+    this.showDialogue()
+  }
+
+  private showDialogue (): void {
+    const { dialogue, simulation } = this
+    this.events.emit('dialogueChanged', dialogue && { ...dialogue.view, gold: simulation.adventure.inventory.gold })
+  }
+
+  /** 会話の項目を選ぶ */
+  choose (index: number): void {
+    if (!this.dialogue) return
+    if (this.dialogue.choose(index)) this.showDialogue()
+    else this.leaveDialogue()
+  }
+
+  buy (id: ItemId): void {
+    if (this.dialogue instanceof Conversation && this.dialogue.buy(id)) this.showDialogue()
+  }
+
+  sell (id: ItemId): void {
+    if (this.dialogue instanceof Conversation && this.dialogue.sell(id)) this.showDialogue()
+  }
+
+  /** 会話を終える。村での用事は、その場で記録しておく */
+  leaveDialogue (): void {
+    if (!this.dialogue) return
+    const talked = this.dialogue instanceof Conversation
+    this.dialogue = null
+    this.simulation.endDialogue()
+    this.camera.release()
+    if (talked) this.save(false)
+    this.showDialogue()
+    this.enter()
+  }
+
+  // ---- 手帳 ----
+
+  openJournal (page: JournalPage): void {
+    if (this.state !== 'playing' && this.state !== 'journal') return
+    if (!this.simulation.player.alive) return
+    this.journalPage = page
+    this.showJournal()
+    if (this.state === 'journal') return
+    this.setState('journal')
+    this.keyboard.releaseLock()
+  }
+
+  equip (id: ItemId): void {
+    const { inventory } = this.simulation.adventure
+    if (this.state !== 'journal' || !inventory.equip(id)) return
+    this.playerView.wear(inventory.equipment)
+    this.handleCombatEvent({ type: 'equip', position: this.simulation.player.body.position })
+    this.showJournal()
+  }
+
+  /** 手帳の地図を描く。地形は変わらないため、一度描いた絵を使い回す */
+  drawMap (canvas: HTMLCanvasElement): void {
+    if (!this.mapImage) {
+      this.mapImage = document.createElement('canvas')
+      paintMap(this.mapImage, this.simulation.terrain, this.simulation.layout)
+    }
+    canvas.width = this.mapImage.width
+    canvas.height = this.mapImage.height
+    canvas.getContext('2d')?.drawImage(this.mapImage, 0, 0)
+  }
+
+  private showJournal (): void {
+    this.events.emit('journalChanged', describeJournal(this.simulation, this.name, this.journalPage))
+  }
+
+  private turnPage (step: number): void {
+    const { length } = JOURNAL_PAGES
+    this.openJournal(JOURNAL_PAGES[(JOURNAL_PAGES.indexOf(this.journalPage) + step + length) % length]!)
+  }
+
+  // ---- 記録 ----
+
+  private save (announce = true): void {
+    const data = this.simulation.save(this.name)
+    const saved = this.store.save(data)
+    this.events.emit('saveChanged', describeSave(data))
+    if (!saved) this.events.emit('noticed', { tone: 'warning', text: 'ブラウザに記録を残せなかった', detail: 'この画面を閉じると、旅の記録は失われる' })
+    else if (announce) this.events.emit('noticed', { tone: 'record', text: '旅を記録した', detail: '体力と魔力が戻った' })
   }
 
   updateSettings (settings: GameSettings): void {
@@ -163,6 +306,7 @@ export class GameEngine {
     this.world.dispose()
     this.playerView.dispose()
     this.enemyViews.dispose()
+    this.villagerViews.dispose()
     disposeAssets(this.assets)
     this.renderer.dispose()
     this.simulation.dispose()
@@ -170,10 +314,21 @@ export class GameEngine {
 
   private reset (): void {
     this.simulation.reset()
+    this.settle(WORLD.spawn.yaw)
+  }
+
+  /** 進行を入れ替えた後、表示の側に残っている前の旅の状態を捨てる */
+  private settle (yaw: number): void {
+    const { adventure, player } = this.simulation
+    this.dialogue = null
     this.target = null
     this.defeatedFor = 0
+    this.shownBalance = adventure.balance.value
+    this.leaning = adventure.balance.leaning
+    this.questCounts = questCounts(this.simulation)
     this.loop.reset()
-    this.camera.snapTo(this.simulation.player.body.position, WORLD.spawn.yaw)
+    this.camera.release()
+    this.camera.snapTo(player.body.position, yaw)
   }
 
   private setState (state: GameState): void {
@@ -195,21 +350,44 @@ export class GameEngine {
 
   /** 開始ボタンはどのメニューでも、開始、再開、やり直しとして働く。項目の選択は UI に任せる */
   private handleMenu (command: MenuCommand): void {
-    if (command === 'start' || (command === 'back' && this.state === 'paused')) this.play()
+    const { state } = this
+    if (command === 'start' && (state === 'title' || state === 'defeated')) this.continueSaved()
+    else if (command === 'start' || command === 'back') {
+      if (state === 'title' || state === 'defeated') this.events.emit('menuCommand', command)
+      else this.closeOverlay()
+    } else if (state === 'journal' && command === 'previousTab') this.turnPage(-1)
+    else if (state === 'journal' && command === 'nextTab') this.turnPage(1)
     else this.events.emit('menuCommand', command)
+  }
+
+  /** ポーズ、会話、手帳のうち、開いている画面を閉じる */
+  closeOverlay (): void {
+    if (this.dialogue) this.leaveDialogue()
+    else this.play()
   }
 
   private handleAction (action: GameAction): void {
     if (action === 'toggleDebug') this.events.emit('debugToggled', undefined)
-    else if (action === 'pause') this.pause()
+    else if (this.state === 'journal') this.handleJournalKey(action)
+    else if (action === 'pause') this.state === 'talking' ? this.leaveDialogue() : this.pause()
     else if (this.state !== 'playing') return
+    else if (action === 'inventory') this.openJournal('items')
+    else if (action === 'map') this.openJournal('map')
     else if (action === 'target') this.toggleTarget()
     else this.simulation.press(action)
+  }
+
+  /** 手帳は、開いたキーか Esc で閉じ、別の頁のキーで頁をめくる */
+  private handleJournalKey (action: GameAction): void {
+    const page = action === 'inventory' ? 'items' : action === 'map' ? 'map' : null
+    if (action === 'pause' || page === this.journalPage) this.closeOverlay()
+    else if (page) this.openJournal(page)
   }
 
   private readonly handleCombatEvent = (event: CombatEvent): void => {
     this.effects.handle(event)
     this.sound.handle(event)
+    noticesFor(event).forEach((notice) => this.events.emit('noticed', notice))
     const { hit, heavyHit, guard, hurt, roar, stomp, range } = EFFECTS.shake
     if (event.type === 'hit') this.shake = Math.max(this.shake, event.heavy ? heavyHit : hit)
     if (event.type === 'guard') this.shake = Math.max(this.shake, guard)
@@ -274,16 +452,16 @@ export class GameEngine {
     // メニューの操作にも使うため、停止中も読み取る
     this.gamepad.poll(dt)
 
-    if (this.state !== 'paused') {
+    if (this.state !== 'paused' && this.state !== 'journal') {
       const look = this.input.consumeLook()
-      // 選択中は水平の旋回を自動に任せ、上下の操作だけを受け付ける
-      this.camera.look(this.target ? 0 : look.x, look.y, this.settings)
+      // 敵を選択か注視している間は水平の旋回を自動に任せ、上下の操作だけを受け付ける
+      this.camera.look(this.target || this.simulation.focus ? 0 : look.x, look.y, this.settings)
       this.camera.zoom(this.input.consumeZoom())
       this.alpha = this.loop.advance(elapsed, this.step)
       this.present(dt)
       this.checkDefeat(dt)
     }
-    this.renderer.render(this.worldTime, elapsed)
+    this.renderer.render(this.worldTime, elapsed, this.enemyViews.objectOf(this.simulation.focus))
     this.report(elapsed)
   }
 
@@ -293,7 +471,7 @@ export class GameEngine {
       sprint: this.input.isHeld('sprint'),
       guard: this.input.isHeld('guard'),
       cameraYaw: this.camera.yaw
-    }, this.state === 'title')
+    }, this.state === 'title' || this.state === 'talking')
   }
 
   private checkDefeat (dt: number): void {
@@ -306,16 +484,24 @@ export class GameEngine {
 
   private present (dt: number): void {
     this.worldTime += dt
-    const { player, projectiles } = this.simulation
+    const { player, projectiles, bolts, adventure } = this.simulation
     const pose = player.getPose(this.alpha)
     this.updateTarget()
     const targetPosition = this.target?.body.positionAt(this.alpha) ?? null
-    if (targetPosition) this.camera.track(dt, pose.position, targetPosition)
+    const partner = this.dialogue instanceof Conversation ? this.partnerOf(this.dialogue) : null
+    if (partner) this.camera.frame(dt, pose.position, partner)
+    else if (this.simulation.focus) {
+      // 回避では転がる方へ体が向くため、その間は追わない
+      if (pose.action !== 'dodge') this.camera.follow(dt, pose.yaw, true)
+    } else if (targetPosition) this.camera.track(dt, pose.position, targetPosition)
+    else if (pose.action === 'guard' || pose.action === 'guardHit') this.camera.follow(dt, pose.yaw, false)
     this.camera.update(dt, pose.position)
 
+    this.playerView.wear(adventure.inventory.equipment)
     this.playerView.update(dt, pose)
     this.playerView.object.visible = this.camera.distanceTo(pose.position) > CAMERA.hideCharacterDistance
     this.enemyViews.update(dt, this.alpha, this.renderer.camera, pose.position)
+    this.villagerViews.update(dt, this.alpha, this.renderer.camera, pose.position)
     this.sound.setListener(pose.position)
 
     this.shake *= Math.exp(-EFFECTS.shake.damping * dt)
@@ -326,16 +512,47 @@ export class GameEngine {
       this.camera.yaw + Math.sin(this.worldTime * frequency) * this.shake,
       this.camera.pitch + Math.cos(this.worldTime * frequency * 1.3) * this.shake
     )
-    const orbs = projectiles.active.map((orb) => orb.positionAt(this.alpha))
+    const flying = {
+      orbs: projectiles.active.map((orb) => orb.positionAt(this.alpha)), bolts: bolts.active.map((bolt) => bolt.positionAt(this.alpha))
+    }
+    this.showBalance(dt)
     this.effects.update(dt, {
       player: pose,
       foes: this.simulation.enemies,
-      orbs,
+      ...flying,
+      palm: this.playerView.palm,
+      barrier: player.barrierTime,
+      boon: adventure.boon?.id ?? null,
       marker: this.target && targetPosition ? { ...targetPosition, y: targetPosition.y + this.target.markerHeight } : null,
       camera: this.renderer.camera,
       time: this.worldTime
     })
-    this.world.update(this.worldTime, this.renderer.camera, pose.position, this.effects.lights(orbs))
+    const { camera } = this.renderer
+    this.world.updateProgress(dt, camera.position, adventure.openedChests, this.shownBalance)
+    this.world.update(this.worldTime, camera, pose.position, [...this.effects.lights(flying), ...this.villagerViews.lights()])
+  }
+
+  private partnerOf ({ person }: Conversation): Vec3 {
+    return this.simulation.villagers.find(({ id }) => id === person)!.body.positionAt(this.alpha)
+  }
+
+  /** 均衡が傾いても景色を急に変えず、ゆっくり染める */
+  private showBalance (dt: number): void {
+    const { value } = this.simulation.adventure.balance
+    this.shownBalance = Math.abs(value - this.shownBalance) < 0.05 ? value : damp(this.shownBalance, value, BALANCE.easing, dt)
+    this.renderer.setBalance(this.shownBalance)
+  }
+
+  /** 均衡の傾きと依頼の進み具合が変わったら知らせる */
+  private noticeProgress (): void {
+    const { leaning } = this.simulation.adventure.balance
+    if (leaning !== this.leaning) this.events.emit('noticed', { tone: 'balance', text: LEANING_NOTICES[leaning] })
+    this.leaning = leaning
+    const counts = questCounts(this.simulation)
+    for (const [id, count] of counts) {
+      if (count > (this.questCounts.get(id) ?? count)) this.events.emit('noticed', progressNotice(id, count))
+    }
+    this.questCounts = counts
   }
 
   private report (elapsed: number): void {
@@ -345,27 +562,14 @@ export class GameEngine {
     this.fps = this.frames / this.sinceSnapshot
     this.frames = 0
     this.sinceSnapshot = 0
-    const { player, enemies, kills } = this.simulation
-    const { position, speed, grounded } = player.body
+    this.noticeProgress()
     this.events.emit('snapshot', {
+      ...describePlay(this.simulation),
       fps: this.fps,
-      position,
-      speed,
-      grounded,
-      cameraDistance: this.camera.distanceTo(position),
+      cameraDistance: this.camera.distanceTo(this.simulation.player.body.position),
       pointerLocked: this.keyboard.locked,
-      health: player.health,
-      maxHealth: PLAYER_COMBAT.maxHealth,
-      stamina: player.stamina,
-      maxStamina: PLAYER_COMBAT.maxStamina,
-      exhausted: player.exhausted,
-      potions: player.potions,
-      armed: player.armed,
-      action: player.action,
       targetLocked: this.target !== null,
-      targetAvailable: this.findVisibleTarget() !== null,
-      kills,
-      threatened: enemies.some((enemy) => enemy.threatening)
+      targetAvailable: this.findVisibleTarget() !== null
     })
   }
 }

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { BOONS } from '~~/data/balance'
+import { SPELLS } from '~~/data/magic'
 import { useGameStore } from '~/stores/game'
 import { gamepadLabel } from '~/utils/gamepadLabel'
 
@@ -10,6 +12,7 @@ const potionKey = computed(() => {
   if (store.device === 'keyboardMouse') return 'R'
   return store.snapshot?.armed ? null : gamepadLabel(store.device, 'sheatheOrPotion')
 })
+const interactKey = computed(() => store.device === 'keyboardMouse' ? 'E' : gamepadLabel(store.device, 'interact'))
 const emptyPotion = computed(() => store.snapshot?.potions === 0)
 
 const metrics = computed(() => {
@@ -27,6 +30,8 @@ const metrics = computed(() => {
     ['armed', String(s.armed)],
     ['health', s.health.toFixed(0)],
     ['stamina', s.stamina.toFixed(0)],
+    ['mana', s.mana.toFixed(0)],
+    ['balance', s.balance.toFixed(1)],
     ['target', String(s.targetLocked)],
     ['kills', String(s.kills)]
   ]
@@ -41,17 +46,46 @@ const metrics = computed(() => {
         label="スタミナ" :value="store.snapshot.stamina" :max="store.snapshot.maxStamina"
         tone="stamina" :dimmed="store.snapshot.exhausted"
       />
+      <StatusGauge label="魔力" :value="store.snapshot.mana" :max="store.snapshot.maxMana" tone="mana" />
+      <p v-if="store.snapshot.boon" data-testid="boon" class="relative mt-1 w-fit overflow-hidden bg-iron-950/70 px-3 py-1 text-xs">
+        <span class="absolute inset-0 origin-left bg-[#8a6bc4]/30" :style="{ transform: `scaleX(${store.snapshot.boon.ratio})` }" />
+        <span class="relative">{{ BOONS[store.snapshot.boon.id].name }}</span>
+      </p>
+      <p v-if="store.snapshot.barrier > 0" data-testid="barrier" class="relative mt-1 w-fit overflow-hidden bg-iron-950/70 px-3 py-1 text-xs">
+        <span class="absolute inset-0 origin-left bg-[#6f9ccf]/35" :style="{ transform: `scaleX(${store.snapshot.barrier})` }" />
+        <span class="relative">{{ SPELLS.barrier.name }}</span>
+      </p>
     </div>
-    <ActionHelp class="absolute top-5 right-6" />
+    <BalanceScale v-if="store.snapshot" :value="store.snapshot.balance" class="absolute top-3 left-1/2 w-40 -translate-x-1/2" />
+    <NoticeList class="absolute bottom-8 left-5" />
     <p
-      v-if="store.snapshot"
-      class="absolute right-6 bottom-6 flex items-baseline gap-3 border border-iron-500/50 bg-iron-950/70 px-4 py-2"
-      :class="{ 'opacity-50': emptyPotion }"
+      v-if="store.snapshot?.hint" data-testid="hint"
+      class="absolute inset-x-0 bottom-28 mx-auto flex w-fit items-baseline gap-3 border-y border-iron-500/50 bg-iron-950/75 px-6 py-2"
     >
-      <span v-if="potionKey" data-testid="potion-key" class="text-xs text-ember">{{ potionKey }}</span>
-      <span class="text-sm">ポーション</span>
-      <span data-testid="potions" class="text-xl tabular-nums">{{ store.snapshot.potions }}</span>
+      <template v-if="store.snapshot.hint.blocked">
+        <span class="text-sm text-parchment-dim">敵に追われている間は{{ store.snapshot.hint.label === '話す' ? '話せない' : '祈れない' }}</span>
+      </template>
+      <template v-else>
+        <span class="text-ember">{{ interactKey }}</span>
+        <span>{{ store.snapshot.hint.label }}</span>
+        <span class="text-sm text-parchment-dim">{{ store.snapshot.hint.name }}</span>
+      </template>
     </p>
+    <ActionHelp class="absolute top-5 right-6" />
+    <div v-if="store.snapshot" class="absolute right-6 bottom-6 grid justify-items-end gap-3">
+      <SpellBar />
+      <div class="flex items-baseline gap-5 border border-iron-500/50 bg-iron-950/70 px-4 py-2">
+        <p class="flex items-baseline gap-3" :class="{ 'opacity-50': emptyPotion }">
+          <span v-if="potionKey" data-testid="potion-key" class="text-xs text-ember">{{ potionKey }}</span>
+          <span class="text-sm">ポーション</span>
+          <span data-testid="potions" class="text-xl tabular-nums">{{ store.snapshot.potions }}</span>
+        </p>
+        <p class="flex items-baseline gap-3">
+          <span class="text-sm">金貨</span>
+          <span data-testid="hud-gold" class="text-xl tabular-nums text-ember">{{ store.snapshot.gold }}</span>
+        </p>
+      </div>
+    </div>
     <p
       v-if="store.device === 'keyboardMouse' && store.snapshot && !store.snapshot.pointerLocked"
       class="absolute inset-x-0 bottom-12 mx-auto w-fit bg-iron-950/75 px-5 py-2 text-sm"
@@ -61,7 +95,7 @@ const metrics = computed(() => {
     <dl
       v-if="store.debug"
       data-testid="debug"
-      class="absolute top-20 left-5 grid grid-cols-[auto_auto] gap-x-4 bg-iron-950/75 px-4 py-3 font-mono text-xs"
+      class="absolute top-32 left-5 grid grid-cols-[auto_auto] gap-x-4 bg-iron-950/75 px-4 py-3 font-mono text-xs"
     >
       <template v-for="[key, value] in metrics" :key="key">
         <dt class="text-parchment-dim">{{ key }}</dt>

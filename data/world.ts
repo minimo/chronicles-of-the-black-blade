@@ -50,6 +50,8 @@ export interface EnemySpawn {
   z: number
   /** 渡さなければ、向きは乱数で決まる */
   yaw?: number
+  /** 均衡の値がこの範囲にある間だけ現れる。法へ寄ると亡霊が減り、混沌へ寄ると増える */
+  balance?: { from?: number, to?: number }
 }
 
 /** 当たり判定の形。座標は物の足元が原点 */
@@ -180,6 +182,9 @@ const fort = at(FORT)
 const lair = at(LAIR)
 const field = at(FIELD)
 
+/** 主な場所の中心 */
+export const SITES = { village: VILLAGE, camp: CAMP, fort: FORT, lair: LAIR, law: LAW, chaos: CHAOS, field: FIELD } as const
+
 export const WORLD = {
   seed: 7319,
   /** 村の門を出た所。北の遺跡を望む */
@@ -280,14 +285,12 @@ export const WORLD = {
     village,
     road: [
       { model: 'signpost', x: -9.5, z: 80, yaw: 0.4 },
-      { model: 'shrine', x: 5.5, z: 63, yaw: -1.8 },
       { model: 'menhir_b', x: -2.5, z: 45, yaw: 0.6 },
       { model: 'menhir_a', x: 8, z: 42, yaw: 2.2 },
       { model: 'cart_broken', x: 47, z: 90.5, yaw: 1.9 },
       { model: 'menhir_a', x: 61, z: -8, yaw: 1 },
       { model: 'menhir_c', x: 104, z: -26, yaw: 0.2 },
       { model: 'menhir_b', x: 118, z: -47, yaw: 2 },
-      { model: 'shrine', x: -74, z: 84, yaw: 2.9 },
       { model: 'menhir_c', x: -101, z: 56, yaw: 1.2 },
       { model: 'fence', x: -30, z: 84, yaw: 0.08 },
       { model: 'fence', x: -33.2, z: 84.4, yaw: 0.12 },
@@ -388,7 +391,9 @@ export const WORLD = {
     firepit: { cylinders: [[0, 0.16, 0, 0.7, 0.34]] },
     oldtree: { cylinders: [[0, 1, 0, 0.3, 2]] },
     tower: { cylinders: [[0, 6.5, 0, 7.7, 14]] },
-    curtain: { boxes: [[0, 4.3, 0, 14.8, 8.6, 2.2, 0]] }
+    curtain: { boxes: [[0, 4.3, 0, 14.8, 8.6, 2.2, 0]] },
+    chest: { boxes: [[0, 0.3, 0, 0.98, 0.6, 0.56, 0]] },
+    tablet: { boxes: [[0, 0.62, 0, 0.92, 1.24, 0.2, 0]] }
   } satisfies Record<string, Solid> as Record<string, Solid>,
 
   torches: [
@@ -493,12 +498,12 @@ export const WORLD = {
   enemies: [
     // 草原
     { kind: 'hound', x: 22, z: 92 }, { kind: 'hound', x: 26, z: 97 },
-    { kind: 'hound', x: -72, z: 108 }, { kind: 'hound', x: -77, z: 104 },
+    { kind: 'hound', x: -72, z: 108, balance: { to: 60 } }, { kind: 'hound', x: -77, z: 104, balance: { to: 44 } },
     // 遺跡のまわり
     { kind: 'hound', x: 23, z: -16 }, { kind: 'hound', x: 26, z: -12 }, { kind: 'hound', x: -20, z: -14 },
-    { kind: 'wraith', x: 0, z: -16 }, { kind: 'wraith', x: -14.7, z: -0.4 }, { kind: 'wraith', x: 5, z: -31 },
+    { kind: 'wraith', x: 0, z: -14.5 }, { kind: 'wraith', x: -13.2, z: -1.6, balance: { from: -40 } }, { kind: 'wraith', x: 5, z: -31, balance: { from: -24 } },
     // 森と古戦場
-    { kind: 'hound', x: -112, z: 38 }, { kind: 'hound', x: -118, z: 34 }, { kind: 'hound', x: -148, z: -8 },
+    { kind: 'hound', x: -112, z: 38 }, { kind: 'hound', x: -118, z: 34, balance: { to: 52 } }, { kind: 'hound', x: -148, z: -8, balance: { to: 36 } },
     { kind: 'hound', x: -78, z: -134 }, { kind: 'hound', x: -66, z: -143 }, { kind: 'hound', x: -82, z: -144 },
     // 街道の待ち伏せと野営地
     { kind: 'marauder', x: 44, z: 84, yaw: -1.4 }, { kind: 'marauder', x: 51, z: 85.5, yaw: -1.2 },
@@ -507,6 +512,13 @@ export const WORLD = {
     { kind: 'marauder', x: 147, z: -156, yaw: 0.2 }, { kind: 'marauder', x: 153.5, z: -159, yaw: -0.8 },
     // 混沌の祭壇
     { kind: 'wraith', x: -160, z: -79 }, { kind: 'wraith', x: -173, z: -64 },
+    // 混沌へ傾くほど、街道や森にも亡霊が迷い出る
+    { kind: 'wraith', x: 13, z: 71, balance: { from: 22 } }, { kind: 'wraith', x: -94, z: 68, balance: { from: 30 } },
+    { kind: 'wraith', x: -36, z: -66, balance: { from: 38 } }, { kind: 'wraith', x: 112, z: -88, balance: { from: 46 } },
+    { kind: 'wraith', x: -128, z: 82, balance: { from: 54 } }, { kind: 'wraith', x: 70, z: 94, balance: { from: 62 } },
+    // 法へ傾くほど、街道に兵くずれの見張りが立つ
+    { kind: 'marauder', x: 10, z: 54, yaw: 0.3, balance: { to: -26 } }, { kind: 'marauder', x: 54, z: -4, yaw: -1, balance: { to: -38 } },
+    { kind: 'marauder', x: -52, z: 80, yaw: 1.3, balance: { to: -50 } }, { kind: 'marauder', x: 116, z: 76, yaw: -1.5, balance: { to: -62 } },
     { kind: 'beast', x: LAIR.x + 1, z: LAIR.z - 4, yaw: 0 }
   ] satisfies EnemySpawn[] as EnemySpawn[]
 } as const

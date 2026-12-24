@@ -1,3 +1,5 @@
+import type { AltarId } from '../../data/balance'
+import { SPELLS, type SpellId } from '../../data/magic'
 import type { EnemyKind } from '../../data/world'
 import { clamp } from '../core/math'
 import type { Vec3 } from '../types'
@@ -7,7 +9,7 @@ const HEARING_DISTANCE = 26
 /** 咆哮と地響きは遠くまで届く */
 const FAR_HEARING_DISTANCE = 90
 
-/** 戦闘の効果音を Web Audio API で合成する。外部の音声ファイルは使わない */
+/** 戦闘、魔術、探索の効果音を Web Audio API で合成する。外部の音声ファイルは使わない */
 export class SoundSystem {
   private context: AudioContext | null = null
   private master: GainNode | null = null
@@ -120,6 +122,111 @@ export class SoundSystem {
       case 'death':
         this.tone(level * 0.7, 1.6, 92, 34, 'sine')
         break
+      case 'chant':
+      case 'bolt':
+      case 'boltBurst':
+      case 'barrier':
+      case 'absorb':
+      case 'barrierEnd':
+      case 'fizzle':
+        this.magic(event.type, event.type === 'chant' ? event.spell : 'bolt', level, vary)
+        break
+      case 'soul':
+        // 刃が泣き、響きを飲み込む
+        this.swell(level * 0.16, 0.8, 880 * vary, 294)
+        this.swell(level * 0.12, 0.9, 932 * vary, 311, 0.05)
+        this.tone(level * 0.4, 0.5, 98, 55, 'sine', 0.5)
+        break
+      case 'pray':
+        this.prayer(event.altar, level)
+        break
+      case 'boonEnd':
+        this.bell(level * 0.12, 0.9, 440)
+        this.bell(level * 0.1, 1.2, 330, 0.18)
+        break
+      case 'rest':
+        // 祠の、欠けた小さな鐘
+        this.bell(level * 0.24, 2.4, 523)
+        this.bell(level * 0.13, 2, 392, 0.5)
+        break
+      case 'openChest':
+        // 錠が外れ、蝶番がきしむ
+        this.tone(level * 0.3, 0.06, 420, 180, 'square', 0.02)
+        this.growl(level * 0.28, 0.6, 96 * vary)
+        this.hiss(level * 0.2, 0.5, 700, 1500, 3, 0.05)
+        this.tone(level * 0.4, 0.16, 110, 62, 'triangle', 0.55)
+        break
+      case 'read':
+        this.hiss(level * 0.14, 0.5, 1500, 700, 1.2)
+        this.bell(level * 0.1, 1.8, 233, 0.12)
+        break
+      case 'trade':
+        this.coins(level * 0.8, 4)
+        break
+      case 'equip':
+        this.hiss(level * 0.25, 0.16, 900, 420, 1)
+        this.tone(level * 0.12, 0.2, 1180 * vary, 1120, 'sine', 0.08)
+        this.hiss(level * 0.16, 0.12, 2400, 1100, 1.4, 0.14)
+        break
+      case 'gain':
+        if (event.gold > 0) this.coins(level * 0.55, 3)
+        if (Object.keys(event.items).length > 0) [523, 784].forEach((note, i) => this.bell(level * 0.13, 0.9, note, 0.16 + i * 0.1))
+        break
+      case 'quest': {
+        const notes = { active: [294, 392], ready: [392, 523, 587], done: [392, 494, 587, 784] }[event.stage]
+        notes.forEach((note, i) => this.bell(level * 0.15, 1.5, note, 0.1 + i * 0.16))
+        break
+      }
+    }
+  }
+
+  private magic (
+    type: 'chant' | 'bolt' | 'boltBurst' | 'barrier' | 'absorb' | 'barrierEnd' | 'fizzle', spell: SpellId, level: number, vary: number
+  ): void {
+    if (type === 'chant') {
+      const base = { bolt: 294, barrier: 196, heal: 262 }[spell]
+      for (const [i, ratio] of [1, 1.5, 2.01].entries()) this.swell(level * 0.08, SPELLS[spell].castTime + 0.1, base * ratio * 0.86, base * ratio, i * 0.03)
+    } else if (type === 'bolt') {
+      this.tone(level * 0.3, 0.3, 880 * vary, 294, 'triangle')
+      this.hiss(level * 0.35, 0.3, 700, 3200, 1.6)
+    } else if (type === 'boltBurst') {
+      for (const partial of [392, 622, 1046]) this.tone(level * 0.13, 0.4, partial * vary, partial * vary * 0.88, 'sine')
+      this.tone(level * 0.4, 0.2, 170, 55, 'triangle')
+      this.hiss(level * 0.4, 0.2, 2600, 500, 0.9)
+    } else if (type === 'barrier') {
+      for (const [i, partial] of [196, 294, 440, 660].entries()) this.tone(level * 0.13, 1.5, partial, partial * 1.004, 'sine', i * 0.04)
+      this.hiss(level * 0.2, 0.7, 900, 3600, 1.8)
+    } else if (type === 'absorb') this.bell(level * 0.26, 0.8, 660 * vary)
+    else if (type === 'barrierEnd') this.tone(level * 0.14, 0.7, 440, 196, 'sine')
+    else {
+      this.tone(level * 0.18, 0.28, 233, 110, 'triangle')
+      this.hiss(level * 0.16, 0.22, 800, 300, 1.2)
+    }
+  }
+
+  /** 法の祭壇は澄んだ和音、混沌の祭壇は濁ってうねる音で応える */
+  private prayer (altar: AltarId, level: number): void {
+    if (altar === 'law') {
+      for (const [i, note] of [294, 440, 587, 880].entries()) this.bell(level * 0.17, 2.8, note, i * 0.14)
+      return
+    }
+    for (const [i, note] of [73, 78, 110, 156].entries()) this.swell(level * 0.24, 1.9, note, note * 1.12, i * 0.09)
+    this.growl(level * 0.3, 1.8, 55)
+    this.hiss(level * 0.25, 1.7, 300, 1300, 1.4)
+  }
+
+  /** 小さな鐘。整数倍でない倍音を重ねる */
+  private bell (level: number, duration: number, note: number, delay = 0): void {
+    for (const [ratio, share] of [[1, 1], [2.02, 0.45], [2.76, 0.32], [5.4, 0.12]] as const) {
+      this.tone(level * share, duration / Math.sqrt(ratio), note * ratio, note * ratio * 0.997, 'sine', delay)
+    }
+  }
+
+  private coins (level: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const pitch = 2300 + Math.random() * 1500
+      this.tone(level * 0.12, 0.14, pitch, pitch * 0.98, 'sine', i * 0.055 + Math.random() * 0.02)
+      this.tone(level * 0.06, 0.09, pitch * 1.52, pitch * 1.5, 'sine', i * 0.055)
     }
   }
 

@@ -5,9 +5,13 @@ const props = defineProps<{
   label: string
   value: number
   max: number
-  tone: 'health' | 'stamina'
+  tone: 'health' | 'stamina' | 'mana'
   dimmed?: boolean
 }>()
+
+const FILLS = {
+  health: 'from-[#b0432f] to-[#6e2219]', stamina: 'from-[#c29a4b] to-[#7d5f29]', mana: 'from-[#5f86b8] to-[#2d4468]'
+}
 
 const ratio = computed(() => Math.max(0, Math.min(1, props.value / props.max)))
 </script>
@@ -29,10 +33,7 @@ const ratio = computed(() => Math.max(0, Math.min(1, props.value / props.max)))
     />
     <div
       class="relative h-full origin-left transition-transform duration-100 ease-linear"
-      :class="[
-        tone === 'health' ? 'bg-linear-to-b from-[#b0432f] to-[#6e2219]' : 'bg-linear-to-b from-[#c29a4b] to-[#7d5f29]',
-        { 'opacity-45': dimmed }
-      ]"
+      :class="['bg-linear-to-b', FILLS[tone], { 'opacity-45': dimmed }]"
       :style="{ transform: `scaleX(${ratio})` }"
     />
   </div>

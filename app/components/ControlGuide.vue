@@ -15,10 +15,14 @@ const KEYBOARD_CONTROLS = [
   ['Q', '強攻撃'],
   ['右クリック', 'ガード'],
   ['Shift', '回避'],
+  ['F', '魔術'],
+  ['1〜3', '魔術の切り替え'],
+  ['E', '調べる、話す'],
   ['X', '抜刀と納刀'],
   ['R', 'ポーション'],
   ['中クリック', '敵にカメラを向ける'],
   ['Ctrl / C', '全力疾走'],
+  ['I / M', '手帳、地図'],
   ['Esc', 'ポーズ'],
   ['L', '計測表示']
 ] as const
@@ -36,10 +40,14 @@ const controls = computed(() => {
     [label('heavy'), '強攻撃'],
     [label('guard'), 'ガード'],
     [label('dodge'), '回避'],
+    [label('cast'), '魔術'],
+    ['十字キー左右', '魔術の切り替え'],
+    [label('interact'), '調べる、話す'],
     [label('sheathe'), '納刀、全力疾走'],
     [label('sheatheOrPotion'), '納刀、ポーション'],
     [label('sprint'), '全力疾走の切替'],
     [label('target'), '敵にカメラを向ける'],
+    [label('inventory'), '手帳'],
     [label('pause'), 'ポーズ'],
     [label('confirm'), 'メニューの決定']
   ] as const

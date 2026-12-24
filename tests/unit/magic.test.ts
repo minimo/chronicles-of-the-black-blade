@@ -1,0 +1,324 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { BALANCE } from '../../data/balance'
+import { PLAYER_COMBAT } from '../../data/combat'
+import { STARTING_GEAR } from '../../data/items'
+import { MAGIC, SPELLS } from '../../data/magic'
+import { CHESTS, INTERACTION, SHRINES } from '../../data/places'
+import { SIMULATION } from '../../data/simulation'
+import { WORLD, type EnemySpawn } from '../../data/world'
+import { Simulation, type StepIntent } from '../../game/core/Simulation'
+import type { Enemy } from '../../game/entities/Enemy'
+import type { CombatEvent } from '../../game/systems/combatEvents'
+import type { Dialogue } from '../../game/systems/conversation'
+import { parseSave } from '../../game/systems/saveData'
+import type { GameAction } from '../../game/types'
+import { loadMotions } from './loadMotions'
+
+const DT = SIMULATION.fixedStep
+const IDLE: StepIntent = { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }
+let sim: Simulation
+let events: CombatEvent[]
+let dialogues: Dialogue[]
+let saves: number
+
+async function start (spawns: readonly EnemySpawn[]): Promise<void> {
+  events = []
+  dialogues = []
+  saves = 0
+  sim = await Simulation.create((event) => events.push(event), spawns)
+  sim.host = { converse: (dialogue) => dialogues.push(dialogue), save: () => saves++ }
+}
+
+beforeEach(() => start([{ kind: 'hound', x: 0, z: 22, yaw: Math.PI }]))
+afterEach(() => sim.dispose())
+
+function run (seconds: number, intent: Partial<StepIntent> = {}, hidden = true): void {
+  for (let i = 0; i < Math.round(seconds / DT); i++) sim.step(DT, { ...IDLE, ...intent }, hidden)
+}
+
+function place (x: number, z: number, yaw: number, who: { body: Enemy['body'] } = sim.player): void {
+  who.body.teleport({ x, y: sim.terrain.heightAt(x, z) + 0.03, z }, yaw)
+  sim.physics.step()
+}
+
+const count = (type: CombatEvent['type']) => events.filter((event) => event.type === type).length
+
+describe('魔術', () => {
+  it('唱え終える時刻が、演技の長さに収まっている', () => {
+    const motions = loadMotions('hero')
+    for (const [spell, clip] of [['bolt', 'castBolt'], ['barrier', 'castBarrier'], ['heal', 'castHeal']] as const) {
+      const { castTime, cancelFrom, duration } = SPELLS[spell]
+      expect(motions.clip(clip).duration).toBeCloseTo(duration, 1)
+      expect(castTime).toBeLessThan(cancelFrom)
+      expect(cancelFrom).toBeLessThan(duration)
+    }
+    for (const [clip, { duration, touchAt }] of Object.entries(INTERACTION.gestures)) {
+      expect(motions.clip(clip).duration).toBeCloseTo(duration, 1)
+      expect(touchAt).toBeLessThan(duration)
+    }
+  })
+
+  it('数字で直に、前後の切り替えで順に魔術を選べ、唱えている途中でも効果は変わらない', () => {
+    const { player } = sim
+    const after = (action: GameAction) => { sim.press(action); return player.spell }
+    expect([after('spell3'), after('spell2'), after('spell1')]).toEqual(['heal', 'barrier', 'bolt'])
+    expect([after('nextSpell'), after('nextSpell'), after('nextSpell')]).toEqual(['barrier', 'heal', 'bolt'])
+    expect([after('previousSpell'), after('previousSpell')]).toEqual(['heal', 'barrier'])
+    expect(after('attack')).toBe('barrier')
+    run(2)
+    sim.press('cast')
+    run(0.2)
+    expect([player.action, after('spell1')]).toEqual(['cast', 'bolt'])
+    run(1)
+    expect([count('barrier'), count('bolt')]).toEqual([1, 0])
+  })
+
+  it('弾丸は、狙った向きへ体を回しながら唱え、離れた敵に当たる', () => {
+    place(0, 12, 2)
+    const hound = sim.enemies[0]!
+    const { health } = hound
+    sim.player.press('cast')
+    run(SPELLS.bolt.castTime - 0.05)
+    expect(count('bolt')).toBe(0)
+    run(1.2)
+    expect(count('bolt')).toBe(1)
+    // 当たった部位の倍率と、気付かれていない間の回復の分だけ幅がある
+    expect(health - hound.health).toBeGreaterThan(MAGIC.bolt.damage * 0.8)
+    expect(sim.player.mana).toBeLessThan(MAGIC.maxMana)
+    expect(sim.bolts.active).toHaveLength(0)
+  })
+
+  it('続けては唱えられず、魔力が足りなければ途切れる', () => {
+    place(0, 12, 0)
+    sim.player.press('cast')
+    run(1)
+    sim.player.press('cast')
+    run(0.2)
+    expect(count('chant')).toBe(1)
+    run(1.5)
+    sim.player.mana = SPELLS.bolt.cost - 3
+    sim.player.press('cast')
+    run(0.1)
+    expect([count('chant'), count('fizzle')]).toEqual([1, 1])
+    run(4)
+    expect(sim.player.mana).toBeGreaterThan(SPELLS.bolt.cost)
+  })
+
+  it('壁の向こうの敵は狙わず、壁で弾ける', () => {
+    // 遺跡の広間の南の壁を挟む
+    place(-4, -5, Math.PI)
+    place(-4, -13, 0, sim.enemies[0]!)
+    const { health } = sim.enemies[0]!
+    sim.player.press('cast')
+    run(1.4, { cameraYaw: Math.PI })
+    expect(count('boltBurst')).toBe(1)
+    expect(sim.enemies[0]!.health).toBe(health)
+  })
+
+  it('障壁は受ける傷を半分にし、時間が過ぎると消える', () => {
+    const { player } = sim
+    place(0, 12, 0)
+    player.spell = 'barrier'
+    player.press('cast')
+    run(1.4)
+    expect(player.barrierTime).toBeGreaterThan(0)
+    player.receiveHit(40, { x: 0, y: 0, z: 14 })
+    expect(player.health).toBeCloseTo(PLAYER_COMBAT.maxHealth - 40 * (1 - MAGIC.barrier.reduction), 5)
+    run(MAGIC.barrier.duration)
+    expect([player.barrierTime, count('barrierEnd')]).toEqual([0, 1])
+  })
+
+  it('癒やしは体力を戻し、唱える途中でよろめくと、魔力を失わずに途切れる', () => {
+    const { player } = sim
+    place(0, 12, 0)
+    player.health = 30
+    player.spell = 'heal'
+    player.press('cast')
+    run(0.5)
+    player.receiveHit(5, { x: 0, y: 0, z: 14 })
+    expect(player.mana).toBe(MAGIC.maxMana)
+    run(1.6)
+    expect(player.health).toBe(25)
+    player.press('cast')
+    run(1.8)
+    expect(player.health).toBeCloseTo(25 + MAGIC.heal.amount, 5)
+    // 元気なときは唱えない
+    player.health = PLAYER_COMBAT.maxHealth
+    run(SPELLS.heal.cooldown)
+    const { mana } = player
+    player.press('cast')
+    run(0.3)
+    expect(player.action).toBe('move')
+    expect(player.mana).toBeGreaterThanOrEqual(mana)
+  })
+})
+
+describe('装備と呪われた剣', () => {
+  /** 野犬の目の前で斬る */
+  const slash = () => {
+    const hound = sim.enemies[0]!
+    place(0, 12, 0)
+    if (!sim.player.armed) {
+      sim.player.press('toggleWeapon')
+      run(0.7)
+    }
+    place(0, 13.2, Math.PI, hound)
+    const { health } = hound
+    sim.player.press('attack')
+    run(0.8)
+    return health - hound.health
+  }
+
+  it('強い剣ほど深い傷を与え、防具で受ける傷が減る', () => {
+    const { inventory } = sim.adventure
+    const iron = slash()
+    inventory.add('steelSword')
+    inventory.equip('steelSword')
+    sim.enemies[0]!.respawn()
+    expect(slash() / iron).toBeCloseTo(1.3, 1)
+    inventory.add('plateArmor')
+    inventory.equip('plateArmor')
+    sim.player.health = 100
+    sim.player.receiveHit(30, { x: 0, y: 0, z: 20 })
+    expect(100 - sim.player.health).toBeLessThan(26)
+  })
+
+  it('哭き錆で倒すと体力が戻って混沌へ傾き、鉄の剣では起きない', () => {
+    const hound = sim.enemies[0]!
+    for (const sword of ['ironSword', 'weepingRust'] as const) {
+      sim.adventure.inventory.add(sword)
+      sim.adventure.inventory.equip(sword)
+      hound.respawn()
+      sim.player.health = 50
+      sim.adventure.balance.value = 0
+      place(0, 12, 0)
+      if (!sim.player.armed) {
+        sim.player.press('toggleWeapon')
+        run(0.7)
+      }
+      place(0, 13.2, Math.PI, hound)
+      Object.assign(hound, { health: 1 })
+      sim.player.press('attack')
+      run(0.8)
+      expect(hound.alive).toBe(false)
+      const cursed = sword === 'weepingRust'
+      expect(sim.player.health).toBe(cursed ? 50 + BALANCE.soulDrain.heal : 50)
+      expect(sim.adventure.balance.value).toBe(cursed ? BALANCE.soulDrain.shift : 0)
+      expect(count('soul')).toBe(cursed ? 1 : 0)
+    }
+    expect(sim.adventure.inventory.gold).toBeGreaterThan(STARTING_GEAR.gold)
+  })
+})
+
+describe('触れられる物', () => {
+  it('武器を納めてから宝箱を開け、二度は開けられない', () => {
+    const { x, z, yaw } = CHESTS.fort
+    place(x + Math.sin(yaw) * 1.1, z + Math.cos(yaw) * 1.1, yaw + Math.PI)
+    sim.player.press('toggleWeapon')
+    run(0.8)
+    expect(sim.reachable?.spot.kind).toBe('chest')
+    sim.player.press('interact')
+    run(0.3)
+    expect(sim.player.action).toBe('sheathe')
+    run(2.2)
+    expect([sim.player.armed, sim.adventure.openedChests.has('fort'), count('openChest')]).toEqual([false, true, 1])
+    expect(sim.reachable?.spot.kind).not.toBe('chest')
+  })
+
+  it('祠で祈ると傷が癒えて記録される。敵に追われている間は祈れない', () => {
+    const { x, z, yaw } = SHRINES[1]!
+    const front = () => place(x + Math.sin(yaw) * 1.6, z + Math.cos(yaw) * 1.6, yaw + Math.PI)
+    front()
+    sim.player.health = 20
+    place(x + Math.sin(yaw) * 7, z + Math.cos(yaw) * 7, yaw + Math.PI, sim.enemies[0]!)
+    for (let i = 0; i < 120 && !sim.enemies[0]!.threatening; i++) run(DT, {}, false)
+    run(DT, {}, false)
+    expect([sim.reachable?.spot.kind, sim.reachableBlocked]).toEqual(['shrine', true])
+    sim.enemies[0]!.banish()
+    front()
+    run(DT)
+    expect(sim.reachableBlocked).toBe(false)
+    sim.player.press('interact')
+    run(1.4)
+    expect([sim.player.health, saves]).toEqual([PLAYER_COMBAT.maxHealth, 1])
+  })
+
+  it('村の住人に話しかけると会話が開き、話している間は動かずにこちらを向く', () => {
+    const keeper = sim.villagers.find(({ id }) => id === 'keeper')!
+    const { x, z } = keeper.body.position
+    place(x + 1.6, z, -Math.PI / 2)
+    run(0.1)
+    expect(sim.reachable?.spot.name).toBe('セナ')
+    sim.player.press('interact')
+    run(1.5)
+    expect(dialogues).toHaveLength(1)
+    const pose = keeper.getPose(1)
+    expect(pose.activity).toBe('talk')
+    expect(pose.speed).toBeCloseTo(0, 3)
+    expect(Math.sin(pose.yaw)).toBeGreaterThan(0.95)
+    sim.endDialogue()
+    run(0.2)
+    expect(keeper.getPose(1).activity).not.toBe('talk')
+  })
+})
+
+describe('均衡で変わる敵と、保存からの再開', () => {
+  beforeEach(async () => {
+    sim.dispose()
+    await start(WORLD.enemies)
+  })
+
+  const present = (kind: string) => sim.enemies.filter((enemy) => enemy.kind === kind && enemy.present).length
+
+  it('混沌へ傾くと亡霊が増える。目の前では現れも消えもしない', () => {
+    const before = present('wraith')
+    sim.adventure.balance.value = 90
+    run(0.1)
+    expect(present('wraith')).toBeGreaterThan(before + 2)
+    // 近くにいる間は現れず、離れてから現れる
+    place(-160, 90, 0)
+    run(0.1)
+    const index = sim.enemies.findIndex((enemy, i) => enemy.kind === 'wraith' && WORLD.enemies[i]!.balance?.from === 22)
+    const { x, z } = WORLD.enemies[index]!
+    place(x + 12, z, 0)
+    sim.adventure.balance.value = 0
+    run(0.1)
+    expect(sim.enemies[index]!.present).toBe(true)
+    place(-160, 90, 0)
+    run(0.1)
+    expect(sim.enemies[index]!.present).toBe(false)
+  })
+
+  it('地形より低い所の記録を読んでも、地面に埋まらずに立つ', () => {
+    const [x, z] = [-20, 60]
+    const ground = sim.terrain.heightAt(x, z)
+    sim.load({ ...sim.save('灰の人'), position: { x, y: ground - 3, z } })
+    run(1)
+    expect(sim.player.body.position.y).toBeGreaterThan(ground - 0.1)
+    expect(sim.player.body.position.y).toBeLessThan(ground + 0.2)
+  })
+
+  it('保存した所と状態から再開し、倒した鐘喰いは戻らない', () => {
+    place(40, 88, 1.2)
+    sim.player.health = 64
+    sim.adventure.slay('beast')
+    sim.adventure.open('camp')
+    sim.adventure.accept('marauders')
+    const saved = parseSave(JSON.parse(JSON.stringify(sim.save('灰の人'))))!
+    place(-100, 88, 0)
+    sim.adventure.slay('marauder')
+    sim.player.health = 0.1
+    sim.player.receiveHit(20, { x: 0, y: 0, z: 0 })
+    expect(sim.player.alive).toBe(false)
+    sim.load(saved)
+    run(0.1)
+    const { position } = sim.player.body
+    expect(Math.hypot(position.x - 40, position.z - 88)).toBeLessThan(0.1)
+    expect([sim.player.alive, Math.round(sim.player.health)]).toEqual([true, 64])
+    expect(sim.adventure.quests.records.get('marauders')).toEqual({ stage: 'active', count: 0 })
+    expect(sim.adventure.openedChests.has('camp')).toBe(true)
+    expect(present('beast')).toBe(0)
+    sim.reset()
+    expect([present('beast'), sim.adventure.openedChests.size, sim.adventure.inventory.gold]).toEqual([1, 0, STARTING_GEAR.gold])
+  })
+})

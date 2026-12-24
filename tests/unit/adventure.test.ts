@@ -1,0 +1,286 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { BALANCE, BOONS } from '../../data/balance'
+import { ITEMS, MAX_POTIONS, SHOPS, STARTING_GEAR, type ItemId } from '../../data/items'
+import { PEOPLE, type PersonId } from '../../data/people'
+import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
+import { BOUNTY, QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
+import { WORLD } from '../../data/world'
+import { createRandom } from '../../game/core/math'
+import { Adventure } from '../../game/systems/Adventure'
+import type { CombatEvent } from '../../game/systems/combatEvents'
+import { Conversation, Reading } from '../../game/systems/conversation'
+import { DEFAULT_NAME, NAME_LENGTH, parseSave, SAVE_VERSION, toHeroName, type SaveData } from '../../game/systems/saveData'
+
+let adventure: Adventure
+let events: CombatEvent[]
+
+beforeEach(() => {
+  events = []
+  adventure = new Adventure((event) => events.push(event), createRandom(5), () => ({ x: 0, y: 0, z: 0 }))
+})
+
+const record = (): SaveData => ({
+  version: SAVE_VERSION, name: '灰の人', position: { x: 1, y: 2, z: 3 }, yaw: 0.4, health: 80, stamina: 60, mana: 40, ...adventure.record()
+})
+
+describe('所持品と装備', () => {
+  it('旅の始まりの装備では、与える傷も受ける傷も基準のまま', () => {
+    const { inventory } = adventure
+    expect([inventory.attackScale, inventory.damageScale]).toEqual([1, 1])
+    expect(inventory.gold).toBe(STARTING_GEAR.gold)
+  })
+
+  it('装備を替えると攻撃力と防御力が変わり、持っていない物や装備でない物には替えられない', () => {
+    const { inventory } = adventure
+    expect(inventory.equip('steelSword')).toBe(false)
+    expect(inventory.equip('potion')).toBe(false)
+    inventory.add('steelSword')
+    inventory.add('plateArmor')
+    expect([inventory.equip('steelSword'), inventory.equip('plateArmor')]).toEqual([true, true])
+    expect(inventory.attack).toBe(ITEMS.steelSword.power)
+    expect(inventory.attackScale).toBeGreaterThan(1)
+    expect(inventory.damageScale).toBeLessThan(0.9)
+  })
+
+  it('薬は決まった数までしか持てない', () => {
+    const { inventory } = adventure
+    expect(inventory.add('potion', 20)).toBe(MAX_POTIONS - 3)
+    expect(inventory.count('potion')).toBe(MAX_POTIONS)
+  })
+})
+
+describe('商人', () => {
+  it('金貨を払って買い、足りなければ買えず、同じ装備は二つ買えない', () => {
+    const { inventory } = adventure
+    expect(adventure.buy('wardenShield', 'merchant')).toBe(false)
+    inventory.gold = 500
+    expect(adventure.buy('wardenShield', 'merchant')).toBe(true)
+    expect(inventory.gold).toBe(500 - ITEMS.wardenShield.price!)
+    expect(adventure.buy('wardenShield', 'merchant')).toBe(false)
+    // 店に並んでいない物は買えない
+    expect(adventure.buy('steelSword', 'merchant')).toBe(false)
+    expect(adventure.buy('weepingRust', 'smith')).toBe(false)
+  })
+
+  it('遺物は商人だけが買い取り、装備は売れない', () => {
+    adventure.inventory.add('bellShard')
+    expect(adventure.sell('bellShard', 'smith')).toBe(false)
+    expect(adventure.sell('ironSword', 'merchant')).toBe(false)
+    expect(adventure.sell('bellShard', 'merchant')).toBe(true)
+    expect(adventure.inventory.gold).toBe(STARTING_GEAR.gold + ITEMS.bellShard.value!)
+    expect(adventure.sell('bellShard', 'merchant')).toBe(false)
+  })
+})
+
+describe('依頼', () => {
+  const stage = (id: QuestId) => adventure.quests.stageOf(id)
+
+  it('受けてから倒した数だけを数え、そろうと報告でき、報酬は一度だけ受け取れる', () => {
+    adventure.slay('hound')
+    adventure.accept('hounds')
+    for (let i = 0; i < 4; i++) adventure.slay('hound')
+    adventure.slay('marauder')
+    expect([stage('hounds'), adventure.quests.progressOf('hounds', adventure.facts)]).toEqual(['active', [4, 5]])
+    expect(adventure.turnIn('hounds')).toBe(false)
+    adventure.slay('hound')
+    expect(stage('hounds')).toBe('ready')
+    const { gold } = adventure.inventory
+    expect(adventure.turnIn('hounds')).toBe(true)
+    expect(adventure.inventory.gold).toBe(gold + QUESTS.hounds.reward.gold)
+    expect(adventure.inventory.count('potion')).toBe(5)
+    expect(adventure.turnIn('hounds')).toBe(false)
+    expect(adventure.accept('hounds')).toBe(false)
+  })
+
+  it('刻文を先に読み、手鈴を先に拾っていても、受けた時に達成になる', () => {
+    for (const id of Object.keys(INSCRIPTIONS) as InscriptionId[]) adventure.read(id)
+    adventure.open('hunter')
+    adventure.accept('ruins')
+    adventure.accept('handBell')
+    expect([stage('ruins'), stage('handBell')]).toEqual(['ready', 'ready'])
+    adventure.turnIn('handBell')
+    expect(adventure.inventory.count('handBell')).toBe(0)
+  })
+
+  it('鐘喰いの依頼は、二つ果たすと頼まれる。先に倒していても受けられる', () => {
+    expect(stage('bellEater')).toBe('locked')
+    expect(adventure.accept('bellEater')).toBe(false)
+    adventure.slay('beast')
+    for (const id of Object.keys(INSCRIPTIONS) as InscriptionId[]) adventure.read(id)
+    adventure.open('hunter')
+    for (const id of ['ruins', 'handBell'] as const) {
+      adventure.accept(id)
+      adventure.turnIn(id)
+    }
+    expect(stage('bellEater')).toBe('available')
+    adventure.accept('bellEater')
+    expect(stage('bellEater')).toBe('ready')
+  })
+
+  it('依頼と宝箱の品が、実際の配置で果たせる数になっている', () => {
+    for (const id of QUEST_ORDER) {
+      const { goal } = QUESTS[id]
+      if (goal.type === 'slay') {
+        const always = WORLD.enemies.filter(({ kind, balance }) => kind === goal.kind && !balance)
+        expect(always.length, id).toBeGreaterThanOrEqual(goal.count)
+      }
+      if (goal.type === 'inspect') expect(goal.count).toBe(Object.keys(INSCRIPTIONS).length)
+      if (goal.type === 'bring') expect(Object.values(CHESTS).some(({ items }) => items && goal.item in items)).toBe(true)
+    }
+    expect(CHESTS.hall.items).toEqual({ weepingRust: 1 })
+  })
+})
+
+describe('宝箱と報酬', () => {
+  it('宝箱は一度しか開かず、敵からは決まった範囲の金貨を得る', () => {
+    const { gold } = adventure.inventory
+    expect(adventure.open('fort')).toBe(true)
+    expect(adventure.open('fort')).toBe(false)
+    expect(adventure.inventory.gold).toBe(gold + CHESTS.fort.gold!)
+    expect(adventure.inventory.count('starPlate')).toBe(1)
+    for (let i = 0; i < 40; i++) {
+      const before = adventure.inventory.gold
+      adventure.slay('marauder')
+      const earned = adventure.inventory.gold - before
+      expect(earned).toBeGreaterThanOrEqual(BOUNTY.marauder.min)
+      expect(earned).toBeLessThanOrEqual(BOUNTY.marauder.max)
+    }
+  })
+
+  it('序盤の依頼と敵だけで、最初の装備が買える', () => {
+    const first = Math.min(...[...SHOPS.merchant.goods, ...SHOPS.smith.goods].filter((id) => ITEMS[id].kind !== 'potion').map((id) => ITEMS[id].price!))
+    expect(STARTING_GEAR.gold + QUESTS.hounds.reward.gold + QUESTS.ruins.reward.gold).toBeGreaterThanOrEqual(first)
+    expect(STARTING_GEAR.gold).toBeLessThan(first)
+  })
+})
+
+describe('宇宙の均衡', () => {
+  it('祭壇で傾き、加護は時間が過ぎると切れる', () => {
+    adventure.pray('chaos')
+    expect(adventure.balance.value).toBe(BALANCE.altar.chaos)
+    expect(adventure.modifiers.dealt).toBeGreaterThan(1)
+    adventure.pray('law')
+    expect(adventure.modifiers.taken).toBeLessThan(1)
+    expect(adventure.balance.value).toBe(0)
+    adventure.update(BOONS.law.duration - 1)
+    expect(adventure.boon?.id).toBe('law')
+    adventure.update(2)
+    expect([adventure.boon, adventure.modifiers.taken]).toEqual([null, 1])
+    expect(events.at(-1)?.type).toBe('boonEnd')
+  })
+
+  it('上限を超えて傾かず、傾きに応じて呼び名と現れる敵が変わる', () => {
+    for (let i = 0; i < 20; i++) adventure.pray('law')
+    expect([adventure.balance.value, adventure.balance.leaning]).toEqual([-BALANCE.limit, 'law'])
+    const present = (value: number, kind: string) => {
+      adventure.balance.value = value
+      return WORLD.enemies.filter((spawn) => spawn.kind === kind && adventure.balance.allows(spawn.balance)).length
+    }
+    expect(present(90, 'wraith')).toBeGreaterThan(present(0, 'wraith') + 4)
+    expect(present(-90, 'wraith')).toBeLessThan(present(0, 'wraith'))
+    expect(present(-90, 'marauder')).toBeGreaterThan(present(0, 'marauder'))
+    expect(present(90, 'hound')).toBeLessThan(present(0, 'hound'))
+  })
+})
+
+describe('会話', () => {
+  const open = (person: PersonId) => new Conversation(person, adventure)
+  const pick = (talk: Conversation, label: string) => {
+    const index = talk.view.options.findIndex((option) => option.includes(label))
+    expect(index, `${label} / ${talk.view.options.join('、')}`).toBeGreaterThanOrEqual(0)
+    return talk.choose(index)
+  }
+
+  it('依頼を聞いて引き受け、果たした後に報告すると報酬を得る', () => {
+    const talk = open('keeper')
+    pick(talk, QUESTS.hounds.title)
+    expect(talk.view.text).toBe(QUESTS.hounds.offer)
+    pick(talk, '今はやめておく')
+    expect(adventure.quests.stageOf('hounds')).toBe('available')
+    pick(talk, QUESTS.hounds.title)
+    pick(talk, '引き受ける')
+    expect(adventure.quests.stageOf('hounds')).toBe('active')
+    for (let i = 0; i < 5; i++) adventure.slay('hound')
+    const later = open('keeper')
+    pick(later, '報告する')
+    expect(later.view.text).toBe(QUESTS.hounds.thanks)
+    expect(adventure.quests.stageOf('hounds')).toBe('done')
+    expect(pick(later, '立ち去る')).toBe(false)
+  })
+
+  it('店を開いている間だけ買え、買えない品はそう示す', () => {
+    const talk = open('merchant')
+    expect(talk.buy('potion')).toBe(false)
+    pick(talk, '品物を見せてもらう')
+    expect(talk.view.shop!.goods.map(({ id, available }) => [id, available])).toEqual([['potion', true], ['wardenShield', false]])
+    expect(talk.buy('potion')).toBe(true)
+    expect(adventure.inventory.count('potion')).toBe(4)
+    pick(talk, '品物を戻す')
+    expect(talk.view.shop).toBeNull()
+  })
+
+  it('均衡と鐘喰いの討伐で挨拶が変わる', () => {
+    const { greeting } = PEOPLE.keeper
+    expect(open('keeper').view.text).toBe(greeting.even)
+    adventure.balance.value = 60
+    expect(open('keeper').view.text).toBe(greeting.chaos)
+    adventure.balance.value = 0
+    adventure.beastSlain = true
+    expect(open('keeper').view.text).toBe(greeting.peace)
+  })
+
+  it('刻文は読んだら閉じる', () => {
+    const reading = new Reading('hall')
+    expect(reading.view.text).toBe(INSCRIPTIONS.hall.text)
+    expect(reading.choose()).toBe(false)
+  })
+})
+
+describe('保存', () => {
+  it('文字にして読み戻すと、旅の状態が元どおりになる', () => {
+    adventure.accept('hounds')
+    adventure.slay('hound')
+    adventure.open('hall')
+    adventure.read('hall')
+    adventure.pray('chaos')
+    adventure.inventory.equip('weepingRust')
+    adventure.slay('beast')
+    const saved = record()
+    const loaded = parseSave(JSON.parse(JSON.stringify(saved)))
+    expect(loaded).toEqual(saved)
+    const other = new Adventure(() => {}, createRandom(1), () => ({ x: 0, y: 0, z: 0 }))
+    other.restore(loaded!)
+    expect(other.record()).toEqual(adventure.record())
+    // 加護は保存しない
+    expect(other.boon).toBeNull()
+  })
+
+  it('形式が違うか、壊れた内容は読み込まない', () => {
+    const saved = record()
+    const broken: unknown[] = [
+      null, 'text', [], {}, { ...saved, version: 0 }, { ...saved, position: { x: 1, y: 2 } }, { ...saved, position: { x: 9999, y: 0, z: 0 } },
+      { ...saved, health: 'full' }, { ...saved, gold: null }, { ...saved, equipment: { ...saved.equipment, sword: 'leatherArmor' } },
+      { ...saved, equipment: { ...saved.equipment, sword: 'steelSword' } }
+    ]
+    for (const value of broken) expect(parseSave(value), JSON.stringify(value)?.slice(0, 80)).toBeNull()
+  })
+
+  it('範囲を外れた値は収め、知らない品物や依頼は捨てる', () => {
+    const saved = record()
+    const loaded = parseSave({
+      ...saved, health: 900, mana: -5, balance: 400, gold: 12.7, items: { ...saved.items, potion: 99, excalibur: 1 },
+      quests: { hounds: { stage: 'active', count: 2 }, unknown: { stage: 'done', count: 0 }, ruins: { stage: 'odd', count: 1 } }, openedChests: ['hall', 'hall', 'nowhere']
+    })!
+    expect([loaded.health, loaded.mana, loaded.balance, loaded.gold]).toEqual([100, 0, BALANCE.limit, 12])
+    expect(loaded.items.potion).toBe(MAX_POTIONS)
+    expect(Object.keys(loaded.items) as ItemId[]).not.toContain('excalibur')
+    expect(loaded.quests).toEqual({ hounds: { stage: 'active', count: 2 } })
+    expect(loaded.openedChests).toEqual(['hall'] satisfies ChestId[])
+  })
+
+  it('名前は前後の空白を除き、長すぎる分を切り、空なら既定の名にする', () => {
+    expect(toHeroName('  灰の人 ')).toBe('灰の人')
+    expect(toHeroName('')).toBe(DEFAULT_NAME)
+    expect([...toHeroName('あ'.repeat(40))].length).toBe(NAME_LENGTH)
+  })
+})

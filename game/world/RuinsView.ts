@@ -1,6 +1,7 @@
 import {
   DoubleSide, Euler, Group, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3, type BufferGeometry, type IUniform, type MeshStandardMaterial
 } from 'three'
+import { RELICS } from '../../data/places'
 import { PALETTE } from '../../data/rendering'
 import { RUINS, WORLD } from '../../data/world'
 import { createRandom, lerp, smoothstep, valueNoise } from '../core/math'
@@ -11,6 +12,9 @@ import { createBlockGeometry, createFacetGeometry, createPillarGeometry } from '
 import { createStoneMaterial } from './surfaceMaterials'
 import type { Terrain } from './Terrain'
 import { createRampPoints } from './worldLayout'
+
+/** 宝箱と石板のまわりで、瓦礫を置かない半径 (m) */
+const CLEARING = 1.1
 
 /** 原点にある石造りの遺跡。広間、柱の輪、基壇、瓦礫、垂れ幕 */
 export class RuinsView {
@@ -82,10 +86,14 @@ export class RuinsView {
       const y = this.terrain.heightAt(x, z) - size * 0.22
       return geometry.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), tilt, new Vector3(1, 1, 1)))
     }
+    const relics = [...RELICS.chests, ...RELICS.tablets]
     const scattered = (count: number, at: () => [number, number]) => Array.from({ length: count }, () => {
       const [x, z] = at()
-      return stone(x, z, lerp(rubble.size.min, rubble.size.max, random() ** 2.2))
-    })
+      const geometry = stone(x, z, lerp(rubble.size.min, rubble.size.max, random() ** 2.2))
+      if (relics.every((relic) => Math.hypot(relic.x - x, relic.z - z) > CLEARING)) return [geometry]
+      geometry.dispose()
+      return []
+    }).flat()
     return [
       ...walls.flatMap((wall) => {
         const length = Math.max(wall.width, wall.depth)

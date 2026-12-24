@@ -91,7 +91,7 @@ describe('攻撃データ', () => {
     for (let time = 0; time <= attack.activeTo + 0.001; time += DT) {
       view.update(DT, {
         position, yaw, speed: 0, yawRate: 0, verticalSpeed: 0, grounded: true,
-        action: 'attack', actionTime: time, attack: id, armed: true, wantsMove: false, moveAngle: 0
+        action: 'attack', actionTime: time, attack: id, spell: 'bolt', gesture: 'touch', armed: true, wantsMove: false, moveAngle: 0
       })
       if (time < attack.activeFrom) continue
       view.object.updateMatrixWorld(true)
@@ -489,6 +489,159 @@ describe('防御と回避', () => {
     run(0.3, { x: 1, guard: true })
     expect(sim.player.action).toBe('attack')
     expect(sim.player.body.yaw).toBeCloseTo(yaw, 5)
+  })
+
+  describe('ガード中の注視', () => {
+    const spot = (index: number, distance: number, degrees: number) => {
+      const { x, z } = sim.player.body.position
+      const angle = (degrees * Math.PI) / 180
+      place(sim.enemies[index]!.body, x + Math.sin(angle) * distance, z + Math.cos(angle) * distance, 0)
+    }
+    /** 体の正面から見た、敵のいる向き (rad) */
+    const offsetTo = (enemy: Enemy) => {
+      const { position, yaw } = sim.player.body
+      return wrapAngle(Math.atan2(enemy.body.position.x - position.x, enemy.body.position.z - position.z) - yaw)
+    }
+
+    it('構えると、正面から左右90度以内で最も近い敵へ向き直る', () => {
+      ready()
+      spot(0, 6, 80)
+      spot(1, 9, -20)
+      // 最も近くても、背後の敵は選ばない
+      spot(2, 3, 120)
+      expect(sim.focus).toBeNull()
+      run(0.6, { guard: true })
+      expect(sim.focus).toBe(sim.enemies[0])
+      expect(Math.abs(offsetTo(sim.enemies[0]!))).toBeLessThan(0.05)
+      run(DT)
+      expect(sim.focus).toBeNull()
+    })
+
+    it('納刀中に構えたときも、抜き終えてから注視する', () => {
+      place(sim.player.body, 0, 12, 0)
+      spot(0, 6, 60)
+      run(1, { guard: true })
+      expect(sim.player.action).toBe('guard')
+      expect(sim.focus).toBe(sim.enemies[0])
+      expect(Math.abs(offsetTo(sim.enemies[0]!))).toBeLessThan(0.05)
+    })
+
+    it('範囲の外の敵と、壁の向こうの敵は注視せず、構えたときの向きを保つ', () => {
+      ready()
+      const { yaw } = sim.player.body
+      const { distance } = PLAYER_COMBAT.guard.focus
+      spot(0, distance + 1, 0)
+      spot(1, 5, 130)
+      run(0.4, { guard: true })
+      expect(sim.focus).toBeNull()
+      expect(sim.player.body.yaw).toBe(yaw)
+      run(DT)
+      const { x, y, z } = sim.player.body.position
+      spot(0, 6, 40)
+      const wall = { x: x + Math.sin(0.7) * 3, y: y + 1.5, z: z + Math.cos(0.7) * 3 }
+      sim.physics.addBox(wall, { x: 2, y: 3, z: 2 })
+      sim.physics.step()
+      run(0.4, { guard: true })
+      expect(sim.focus).toBeNull()
+    })
+
+    it('別の敵が近づいても相手を変えず、構え直すと選び直す', () => {
+      ready()
+      spot(0, 7, 30)
+      run(0.5, { guard: true })
+      expect(sim.focus).toBe(sim.enemies[0])
+      spot(1, 2.5, -30)
+      run(0.5, { guard: true })
+      expect(sim.focus).toBe(sim.enemies[0])
+      expect(Math.abs(offsetTo(sim.enemies[0]!))).toBeLessThan(0.05)
+      // 攻撃を受け止めても、構えたまま攻撃や回避をしても、押し続けていれば変わらない
+      expect(sim.player.receiveHit(16, sim.enemies[0]!.body.position)).toBe('guarded')
+      run(0.5, { guard: true })
+      sim.player.press('attack')
+      run(1.2, { guard: true })
+      sim.player.press('dodge')
+      run(1.2, { guard: true })
+      expect(sim.player.action).toBe('guard')
+      expect(sim.focus).toBe(sim.enemies[0])
+      expect(Math.abs(offsetTo(sim.enemies[0]!))).toBeLessThan(0.05)
+      spot(1, 2.5, 0)
+      run(DT)
+      run(0.3, { guard: true })
+      expect(sim.focus).toBe(sim.enemies[1])
+    })
+
+    it('回り込む敵を正面に捉え続けながら、入力した方向へ歩く', () => {
+      ready()
+      const orbit = (i: number) => spot(0, 4, i * 1.4)
+      orbit(0)
+      run(0.4, { guard: true })
+      const from = { ...sim.player.body.position }
+      let i = 0
+      // カメラが敵と違う方を向いている間は、カメラから見た右 (-cos, sin) へまっすぐ進む
+      const cameraYaw = -1.3
+      run(1.5, { guard: true, x: 1, cameraYaw }, () => {
+        orbit(++i)
+        if (i > 20) expect(Math.abs(offsetTo(sim.enemies[0]!))).toBeLessThan(0.25)
+      })
+      expect(Math.abs(sim.player.body.yaw)).toBeGreaterThan(1.8)
+      const x = sim.player.body.position.x - from.x
+      const z = sim.player.body.position.z - from.z
+      expect(-x * Math.cos(cameraYaw) + z * Math.sin(cameraYaw)).toBeGreaterThan(1.5)
+      expect(Math.abs(x * Math.sin(cameraYaw) + z * Math.cos(cameraYaw))).toBeLessThan(0.1)
+    })
+
+    it.each([[1, 0.35], [-1, 0.35], [1, -0.35], [-1, -0.35]])('カメラが敵を少し横から映していても、横歩き (%s) で間合いが変わらない (カメラのずれ %s)', (x, gap) => {
+      ready()
+      spot(0, 3, 0)
+      run(0.4, { guard: true })
+      const foe = { ...sim.enemies[0]!.body.position }
+      const distance = () => Math.hypot(foe.x - sim.player.body.position.x, foe.z - sim.player.body.position.z)
+      const walk = (seconds: number, input: { x?: number, y?: number }) => {
+        for (let i = 0; i < seconds / DT; i++) {
+          sim.enemies[0]!.body.teleport(foe, 0)
+          sim.step(DT, { ...IDLE, ...input, guard: true, cameraYaw: sim.player.body.yaw + gap }, true)
+        }
+      }
+      const { yaw } = sim.player.body
+      walk(4, { x })
+      expect(Math.abs(wrapAngle(sim.player.body.yaw - yaw))).toBeGreaterThan(1.5)
+      expect(Math.abs(distance() - 3)).toBeLessThan(0.3)
+      const before = distance()
+      walk(0.6, { y: 1 })
+      expect(before - distance()).toBeGreaterThan(0.8)
+    })
+
+    it('構えたまま攻撃すると、注視している敵を斬る', () => {
+      ready()
+      spot(0, 4, 0)
+      run(0.4, { guard: true })
+      spot(0, 1.4, 50)
+      spot(1, 1.3, -40)
+      sim.player.press('attack')
+      run(DT * 2, { guard: true })
+      run(ATTACKS.light1.activeFrom, { guard: true }, () => {
+        spot(0, 1.4, 50)
+        spot(1, 1.3, -40)
+      })
+      expect(Math.abs(offsetTo(sim.enemies[0]!))).toBeLessThan(0.1)
+    })
+
+    it('相手が倒れるか、やり直すと外れる。倒れた後は、構え直すまで次を選ばない', () => {
+      ready()
+      spot(0, 4, 0)
+      spot(1, 6, 20)
+      run(0.4, { guard: true })
+      const [first, second] = sim.enemies as [Enemy, Enemy]
+      expect(sim.focus).toBe(first)
+      first.receiveHit({ part: 'body', damage: 9999, stagger: 0, heavy: false, direction: { x: 0, y: 0, z: 1 }, knockback: 0 })
+      run(0.4, { guard: true })
+      expect(sim.focus).toBeNull()
+      run(DT)
+      run(0.3, { guard: true })
+      expect(sim.focus).toBe(second)
+      sim.reset()
+      expect(sim.focus).toBeNull()
+    })
   })
 
   it('スタミナが足りないとガードを崩される', () => {

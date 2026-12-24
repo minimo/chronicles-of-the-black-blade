@@ -1,3 +1,4 @@
+import { RELICS } from '../../data/places'
 import rockHulls from '../../data/rockHulls.json'
 import structureSolids from '../../data/structureSolids.json'
 import { RUINS, WORLD, type BlockSpec, type Placement, type RampSpec, type Solid } from '../../data/world'
@@ -50,6 +51,9 @@ export interface WorldLayout {
   sites: Record<string, PlacedObject[]>
   furnishings: PlacedObject[]
   masonry: PlacedObject[]
+  /** 宝箱と石板。並びは data/places.ts の順 */
+  chests: PlacedObject[]
+  tablets: PlacedObject[]
   footprints: Footprint[]
 }
 
@@ -63,15 +67,17 @@ const SOLIDS = { ...structureSolids, ...WORLD.solids } as unknown as Record<stri
 /** 乱数で決まる配置を含め、描画と物理の両方が参照する配置を確定する */
 export function createWorldLayout (terrain: Terrain): WorldLayout {
   const place = (list: readonly Placement[]) => list.map((item) => placeObject(terrain, item))
-  const sites = Object.fromEntries(Object.entries(WORLD.sites).map(([name, list]) => [name, place(list)]))
+  const sites = Object.fromEntries(Object.entries({ ...WORLD.sites, shrines: RELICS.shrines }).map(([name, list]) => [name, place(list)]))
   const furnishings = place(WORLD.furnishings)
   const masonry = place(WORLD.masonry)
+  const chests = place(RELICS.chests)
+  const tablets = place(RELICS.tablets)
   const blocks = [...RUINS.walls, RUINS.platform, ...RUINS.stairs]
-  const objects = [...Object.values(sites).flat(), ...furnishings, ...masonry]
+  const objects = [...Object.values(sites).flat(), ...furnishings, ...masonry, ...chests, ...tablets]
   const isFree = createSpaceCheck(terrain, blocks, objects)
   const random = createRandom(WORLD.rocks.seed)
   return {
-    blocks, sites, furnishings, masonry,
+    blocks, sites, furnishings, masonry, chests, tablets,
     trees: placeTrees(terrain, isFree),
     rocks: [...placeRocks(terrain, random, isFree), ...placeCrags(terrain, random), ...placeOutcrops(terrain, random)],
     footprints: [
@@ -265,7 +271,8 @@ export function buildWorldColliders (physics: PhysicsWorld, terrain: Terrain, la
     const y = terrain.heightAt(point.x, point.z) + torch.height / 2
     physics.addCylinder({ x: point.x, y, z: point.z }, torch.poleRadius * 2, torch.height, true)
   }
-  for (const object of [...Object.values(layout.sites).flat(), ...layout.furnishings, ...layout.masonry]) addSolid(physics, object)
+  const { sites, furnishings, masonry, chests, tablets } = layout
+  for (const object of [...Object.values(sites).flat(), ...furnishings, ...masonry, ...chests, ...tablets]) addSolid(physics, object)
   for (const tree of layout.trees) {
     const height = forests.colliderHeight * tree.scale
     physics.addCylinder({ x: tree.x, y: tree.y + height / 2, z: tree.z }, forests.trunkRadius * tree.scale, height)

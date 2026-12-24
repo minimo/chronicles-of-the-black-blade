@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, shallowRef } from 'vue'
-import type { GameSettings, GameSnapshot, GameState, InputDevice } from '~~/game/types'
+import type { DialogueView } from '~~/game/systems/conversation'
+import type { GameSettings, GameSnapshot, GameState, InputDevice, JournalView, Notice, SaveSummary } from '~~/game/types'
+
+/** 知らせを出しておく時間 (ミリ秒) と、同時に出す数 */
+const NOTICE_TIME = 4600
+const NOTICE_LIMIT = 5
 
 /** エンジンから受け取った状態のうち、UIの表示に必要なものだけを持つ */
 export const useGameStore = defineStore('game', () => {
@@ -13,7 +18,21 @@ export const useGameStore = defineStore('game', () => {
   const debug = ref(false)
   // 毎回丸ごと差し替えるため、深いリアクティブ化はしない
   const snapshot = shallowRef<GameSnapshot | null>(null)
+  const dialogue = shallowRef<DialogueView & { gold: number } | null>(null)
+  const journal = shallowRef<JournalView | null>(null)
+  const save = shallowRef<SaveSummary | null>(null)
+  const notices = ref<(Notice & { key: number })[]>([])
+  let noticeKey = 0
+
+  function notify (notice: Notice): void {
+    // 同じ知らせが続くときは、出し直して1つにまとめる
+    notices.value = notices.value.filter(({ text }) => text !== notice.text)
+    const key = noticeKey++
+    notices.value = [...notices.value, { ...notice, key }].slice(-NOTICE_LIMIT)
+    setTimeout(() => { notices.value = notices.value.filter((item) => item.key !== key) }, NOTICE_TIME)
+  }
+
   const settings = reactive<GameSettings>({ sensitivity: 1, invertY: false, volume: 0.7, quality: 'high' })
 
-  return { state, device, ready, progress, error, debug, snapshot, settings }
+  return { state, device, ready, progress, error, debug, snapshot, dialogue, journal, save, notices, notify, settings }
 })

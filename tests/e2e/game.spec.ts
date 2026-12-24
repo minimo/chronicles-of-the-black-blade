@@ -140,7 +140,7 @@ test('開始地点から村の門をくぐり、広場まで歩いて行ける',
   expect(await metric(page, 'health')).toBe(100)
 })
 
-test('野犬に倒されると結果画面が出て、やり直すと全快する', async ({ page }) => {
+test('野犬に倒されると結果画面が出て、最後の記録から再開できる', async ({ page }) => {
   await waitForLock(page)
   // ポーションの案内は、傷ついて飲めるようになるまで出ない
   const help = page.getByTestId('action-help')

@@ -1,0 +1,129 @@
+import { expect, test, type Page } from '@playwright/test'
+import { PEOPLE } from '../../data/people'
+import { CHESTS, SHRINES } from '../../data/places'
+import { facing, placeSave, SAVE_KEY } from './savedGame'
+
+test.setTimeout(150_000)
+
+test.beforeEach(async ({ page }) => {
+  const problems: string[] = []
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type())) problems.push(message.text())
+  })
+  page.on('pageerror', (error) => problems.push(error.message))
+  Object.assign(page, { problems })
+  await page.addInitScript(() => { navigator.getGamepads = () => [] })
+})
+
+test.afterEach(async ({ page }) => {
+  expect((page as Page & { problems: string[] }).problems).toEqual([])
+})
+
+const resume = async (page: Page) => {
+  await page.getByTestId('continue').click({ timeout: 90_000 })
+  await expect(page.getByTestId('title-screen')).toBeHidden()
+}
+const gauge = async (page: Page, name: string) => Number(await page.getByRole('meter', { name }).getAttribute('aria-valuenow'))
+const saved = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), SAVE_KEY)
+
+test('名前を付けて旅を始め、記録があれば続きからも始められる', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('hero-name').fill('アルド', { timeout: 90_000 })
+  await page.getByTestId('hero-name').press('Enter')
+  await expect(page.getByTestId('title-screen')).toBeHidden()
+  await page.keyboard.press('KeyI')
+  await expect(page.getByTestId('journal-name')).toHaveText('アルド')
+  await expect(page.getByTestId('attack')).toHaveText('10')
+  await expect(page.getByTestId('defense')).toHaveText('10')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('journal')).toBeHidden()
+
+  await page.keyboard.press('Escape')
+  await page.getByTestId('to-title').click()
+  await expect(page.getByTestId('save-summary')).toContainText('アルド')
+  await page.getByTestId('new-game').click()
+  await expect(page.getByTestId('hero-name')).toBeFocused()
+  await page.getByTestId('cancel-new').click()
+  await resume(page)
+})
+
+test('商人と売り買いし、装備を替え、読み直しても続きから始められる', async ({ page }) => {
+  await placeSave(page, {
+    ...facing(PEOPLE.merchant.stops[0]!, 2.2), gold: 200,
+    items: { ironSword: 1, weepingRust: 1, kiteShield: 1, leatherArmor: 1, potion: 1, bellShard: 1 }
+  })
+  await page.goto('/')
+  await resume(page)
+  await expect(page.getByTestId('hint')).toContainText('話す')
+  await page.keyboard.press('KeyE')
+  await expect(page.getByTestId('dialogue')).toContainText('オルベ')
+  await page.getByText('品物を見せてもらう').click()
+  await page.getByTestId('buy-wardenShield').click()
+  await expect(page.getByTestId('shop-gold')).toHaveText('60')
+  // 金貨が足りない物と、もう持っている装備は買えない
+  await expect(page.getByTestId('buy-wardenShield')).toBeDisabled()
+  await page.getByTestId('sell-bellShard').click()
+  await expect(page.getByTestId('shop-gold')).toHaveText('105')
+  await expect(page.getByTestId('sell-bellShard')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('dialogue')).toBeHidden()
+
+  await page.keyboard.press('KeyI')
+  await page.getByTestId('item-wardenShield').click()
+  await expect(page.getByTestId('defense')).toHaveText('14')
+  await page.getByTestId('item-weepingRust').click()
+  await expect(page.getByTestId('attack')).toHaveText('14')
+  await expect(page.getByTestId('item-ironSword')).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('KeyM')
+  await expect(page.getByTestId('map')).toBeVisible()
+  await expect(page.getByTestId('map-here')).toBeVisible()
+  await page.keyboard.press('KeyM')
+  await expect(page.getByTestId('journal')).toBeHidden()
+
+  // 話し終えると記録される
+  await page.keyboard.press('KeyE')
+  await expect(page.getByTestId('dialogue')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('dialogue')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('to-title').click()
+  await expect(page.getByTestId('save-summary')).toContainText('105')
+  await page.reload()
+  await resume(page)
+  await expect(page.getByTestId('hud-gold')).toHaveText('105')
+  await page.keyboard.press('KeyI')
+  await expect(page.getByTestId('attack')).toHaveText('14')
+  await expect(page.getByTestId('defense')).toHaveText('14')
+})
+
+test('宝箱を開けると依頼の品が手に入り、届け先が示される', async ({ page }) => {
+  await placeSave(page, { ...facing(CHESTS.hunter, 1.3), quests: { handBell: { stage: 'active', count: 0 } } })
+  await page.goto('/')
+  await resume(page)
+  await expect(page.getByTestId('hint')).toContainText('開ける')
+  await page.keyboard.press('KeyE')
+  await expect(page.getByTestId('notices')).toContainText('欠けた手鈴')
+  await expect(page.getByTestId('hud-gold')).toHaveText('40')
+  await expect(page.getByTestId('hint')).toBeHidden()
+  await page.keyboard.press('KeyI')
+  await page.getByTestId('tab-quests').click()
+  await expect(page.getByTestId('quest-handBell')).toHaveAttribute('data-stage', 'ready')
+  await expect(page.getByTestId('quest-handBell')).toContainText('リウに報告する')
+})
+
+test('癒やしの魔術で傷が塞がり、祠で祈ると全快して旅が記録される', async ({ page }) => {
+  await placeSave(page, { ...facing(SHRINES[0]!, 1.7), health: 30 })
+  await page.goto('/')
+  await resume(page)
+  await page.keyboard.press('Digit3')
+  await expect(page.getByTestId('spell-heal')).toHaveAttribute('data-selected', 'true')
+  await page.keyboard.press('KeyF')
+  await expect.poll(() => gauge(page, '体力')).toBe(72)
+  expect(await gauge(page, '魔力')).toBeLessThan(80)
+  await expect(page.getByTestId('hint')).toContainText('祈る')
+  await page.keyboard.press('KeyE')
+  await expect(page.getByTestId('notices')).toContainText('旅を記録した')
+  await expect.poll(() => gauge(page, '体力')).toBe(100)
+  expect(await gauge(page, '魔力')).toBe(100)
+  expect((await saved(page)).health).toBe(100)
+})

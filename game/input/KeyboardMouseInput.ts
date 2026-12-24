@@ -110,6 +110,8 @@ export class KeyboardMouseInput implements InputSource {
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     const action = ACTION_BY_CODE.get(event.code)
+    // 名前の入力中は、文字として打たれたキーを操作にしない
+    if (event.target instanceof HTMLInputElement && event.target.type === 'text') return
     // macOS では Command 併用時に keyup が届かないため、ショートカットとして無視する
     if (!action || event.metaKey) return
     if (this.enabled) {

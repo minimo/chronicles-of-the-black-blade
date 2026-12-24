@@ -1,5 +1,9 @@
+import type { AltarId } from '../../data/balance'
+import type { SpellId } from '../../data/magic'
+import type { QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
 import type { Vec3 } from '../types'
+import type { ItemCounts } from './Inventory'
 
 /** 演出と音のきっかけになる出来事。ロジックは発生を知らせるだけで、結果を待たない */
 export type CombatEvent =
@@ -15,3 +19,16 @@ export type CombatEvent =
   /** 大型の獣の咆哮と、地響き */
   | { type: 'roar', position: Vec3 }
   | { type: 'stomp', position: Vec3, heavy: boolean }
+  /** 魔術を唱え始める、魔力が足りずに途切れる */
+  | { type: 'chant', position: Vec3, spell: SpellId }
+  | { type: 'fizzle', position: Vec3 }
+  /** 魔力の弾丸を撃つ、弾ける。障壁を張る、障壁で受け止める、障壁が消える */
+  | { type: 'bolt' | 'boltBurst' | 'barrier' | 'absorb' | 'barrierEnd', position: Vec3 }
+  /** 哭き錆が、倒した相手の響きを吸う。position は倒れた相手の位置 */
+  | { type: 'soul', position: Vec3 }
+  /** 祭壇で祈る、加護が切れる */
+  | { type: 'pray' | 'boonEnd', position: Vec3, altar: AltarId }
+  /** 祠で休む、宝箱を開ける、刻文に触れる、売り買い、装備の変更 */
+  | { type: 'rest' | 'openChest' | 'read' | 'trade' | 'equip', position: Vec3 }
+  | { type: 'gain', position: Vec3, gold: number, items: ItemCounts }
+  | { type: 'quest', position: Vec3, id: QuestId, stage: 'active' | 'ready' | 'done' }

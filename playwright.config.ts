@@ -6,7 +6,8 @@ export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
   fullyParallel: true,
-  workers: 3,
+  // 1画面ごとに3Dの描画が動く。増やすと進行が遅れ、時間切れになる
+  workers: 2,
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1280, height: 720 },

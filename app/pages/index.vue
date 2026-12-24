@@ -8,7 +8,7 @@ const root = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const store = useGameStore()
 const { navigate } = useMenuNavigation(root)
-const { play, returnToTitle } = useGameEngine(canvas, navigate)
+const engine = useGameEngine(canvas, navigate)
 </script>
 
 <template>
@@ -18,9 +18,14 @@ const { play, returnToTitle } = useGameEngine(canvas, navigate)
       ref="canvas" class="block size-full"
       :class="{ 'cursor-none': store.state === 'playing' && store.device !== 'keyboardMouse' }"
     />
-    <TitleScreen v-if="store.state === 'title'" @start="play" />
+    <TitleScreen v-if="store.state === 'title'" @start="engine.startNew" @continue="engine.continueSaved" />
     <PlayHud v-if="store.state === 'playing'" />
-    <DefeatScreen v-if="store.state === 'defeated'" @retry="play" @title="returnToTitle" />
-    <PauseMenu v-if="store.state === 'paused'" @resume="play" @title="returnToTitle" />
+    <DialoguePanel v-if="store.state === 'talking'" @choose="engine.choose" @buy="engine.buy" @sell="engine.sell" />
+    <JournalScreen
+      v-if="store.state === 'journal'" :draw-map="engine.drawMap" @close="engine.play" @page="engine.openJournal" @equip="engine.equip"
+    />
+    <NoticeList v-if="store.state === 'talking'" class="absolute top-6 left-5" />
+    <DefeatScreen v-if="store.state === 'defeated'" @retry="engine.continueSaved" @title="engine.returnToTitle" />
+    <PauseMenu v-if="store.state === 'paused'" @resume="engine.play" @title="engine.returnToTitle" />
   </main>
 </template>

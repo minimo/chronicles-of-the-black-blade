@@ -1,10 +1,9 @@
 import {
-  Group, InstancedMesh, Mesh, type BufferGeometry, type IUniform, type Object3D
+  Group, InstancedMesh, Mesh, type BufferGeometry, type IUniform, type Material, type Object3D
 } from 'three'
 import type { GameAssets, ModelPart } from '../rendering/AssetLibrary'
 import { createClothMaterial } from '../rendering/clothMaterial'
 import type { Vec3 } from '../types'
-import { createBuildingMaterials } from './buildingMaterials'
 import { merge, transform } from './instancing'
 import { createBannerGeometry } from './RuinsView'
 import type { PlacedObject, WorldLayout } from './worldLayout'
@@ -22,7 +21,10 @@ export class StructureView {
   readonly object = new Group()
   private readonly furnishings: { object: Object3D, x: number, z: number, range: number }[] = []
 
-  constructor (layout: WorldLayout, private readonly assets: GameAssets, private readonly time: IUniform<number>) {
+  constructor (
+    layout: WorldLayout, private readonly assets: GameAssets, private readonly time: IUniform<number>,
+    private readonly materials: Record<string, Material>
+  ) {
     const structures = Object.values(layout.sites).flat()
     this.addStructures(structures)
     this.addFlags(structures.filter(({ model }) => model === 'standard'))
@@ -36,7 +38,6 @@ export class StructureView {
 
   /** 近くにある物同士を材質ごとに1つの形へまとめ、描画の回数を抑える */
   private addStructures (list: readonly PlacedObject[]): void {
-    const materials = createBuildingMaterials(this.assets, this.time)
     const groups = new Map<string, BufferGeometry[]>()
     for (const { model, position, yaw, scale } of list) {
       const matrix = transform(position, yaw, scale)
@@ -51,7 +52,7 @@ export class StructureView {
     }
     for (const [key, geometries] of groups) {
       const name = key.split('|')[0]!
-      const material = materials[name]
+      const material = this.materials[name]
       if (!material) throw new Error(`構造物の材質がありません: ${name}`)
       const mesh = new Mesh(merge(geometries), material)
       mesh.castShadow = name !== 'glow' && name !== 'rune'

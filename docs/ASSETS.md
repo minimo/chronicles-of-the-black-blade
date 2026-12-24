@@ -1,6 +1,6 @@
 # 素材
 
-主人公と人型の敵の動きを除き、素材はすべて CC0 (著作権を放棄し、商用利用と改変が自由で、帰属表示も不要) として配布されているものを使う。
+主人公、村人、人型の敵の動きを除き、素材はすべて CC0 (著作権を放棄し、商用利用と改変が自由で、帰属表示も不要) として配布されているものを使う。
 この動きだけは Mixamo のもので、利用条件が異なる (下の「Mixamo」を参照)。
 利用条件は 2026-12-24 に各配布ページで確認した。新しい素材を加えるときも、条件を確認してこの表に追記する。
 
@@ -22,6 +22,7 @@
 | 倒木、切り株、像、砦 | `dead_tree_trunk_02`, `tree_stump_01`, `gothic_statue`, `modular_fort_01` |
 | 剣、盾 | `antique_estoc`, `kite_shield` |
 | 略奪者の剣、獣の尾の革 | `wooden_handle_saber`, `brown_leather` |
+| 宝箱、鍛冶屋の槌、灯守の灯籠 | `treasure_chest`, `cross_pein_hammer`, `wooden_lantern_01` |
 | 空と環境光 | `belfast_sunset_puresky` |
 
 ### Grab3D (https://grab3d.com)
@@ -34,19 +35,24 @@
 | 略奪者 | https://grab3d.com/models/characters/barbarian/ (骨入り) |
 | 亡霊の下地 | https://grab3d.com/models/characters/druid/ (骨入り) |
 | 鐘喰いの下地と、歩きと駆け足の動き | https://grab3d.com/models/animals/grizzly-bear/ |
+| 商人 | https://grab3d.com/models/characters/medieval-villager/ (骨入り) |
+| 鍛冶屋 | https://grab3d.com/models/characters/leather-armor-warrior/ (骨入り) |
+| 灯守 | https://grab3d.com/models/characters/hooded-rogue/ (骨入り) |
+| 薬草摘み | https://grab3d.com/models/characters/witch/ (骨入り) |
 
 これらのモデルは「High Detail」に分類されたモデル。配布元は、AI (Meshy) で生成した下地を Blender で手直ししたものだと説明している。
 AI 生成物の申告を求める配信先で公開する場合は、申告の対象になりうる。
 
-### Quaternius (Poly Pizza で配布)
+### Quaternius (https://quaternius.com)
 
 | 用途 | ページ |
 | --- | --- |
 | 野犬の動き (待機、歩き、飛びかかり、被弾) | https://poly.pizza/m/P1gU3Qkr9r |
+| 主人公の動き (魔術、箱を開ける、手を触れる)、村人の動き (会話、腕組み、槌打ち) | https://quaternius.com/packs/universalanimationlibrary.html 、 https://quaternius.com/packs/universalanimationlibrary2.html |
 
 ### Mixamo (https://www.mixamo.com、Adobe) — CC0 ではない
 
-主人公、略奪者、亡霊の動きに使っている。Adobe ID で取得した FBX を、それぞれのモデル専用の形式 (`public/assets/motions/` の `hero.bin`、`marauder.bin`、`wraith.bin`) に変換した。
+主人公、略奪者、亡霊の動きと、村人の待機と歩きに使っている。Adobe ID で取得した FBX を、それぞれのモデル専用の形式 (`public/assets/motions/` の `hero.bin`、`marauder.bin`、`wraith.bin` と、村人4人の `merchant.bin`、`smith.bin`、`keeper.bin`、`herbalist.bin`) に変換した。
 
 - ゲームへの組み込みは商用を含めて無料で、表示も要らない
 - 元のファイルを素材として配布することは禁止。**FBX や変換途中の glb をリポジトリに入れない**
@@ -65,6 +71,9 @@ AI 生成物の申告を求める配信先で公開する場合は、申告の�
 - 略奪者: 三角形を減らし、手を握った形に曲げ、計算で作った丸盾と、素材の剣を持たせた。動きは Sword and Shield Pack の別の演技を使い、予備動作を長めに取った
 - 亡霊: 服と体の色を抜いて透ける材質に替え、裾を溶かした。動きは同じパックの casting と power up
 - 鐘喰い: 熊の体を約2倍にし、耳と尾を落とし、肩を盛り上げ、角、牙、鐘の破片、節のある尾を計算で作って足した。歩きと駆け足は熊の動きを直したもの。攻撃、咆哮、転倒は、立ち姿から体の各部を時刻ごとに動かして作った
+- 村人: 三角形を減らし、服、髪、革の色を塗り替えた。商人は鼻と顔の大きさ、薬草摘みはとんがり帽子の山を作り直した。鍛冶屋は槌を握った形に手を曲げた
+- 哭き錆、鐘番の丸盾、結晶、異形の草: 形も材質も計算で作った。刻文の石板と街道の祠は構造物と同じ手順で作った
+- 鎧の3種類は、同じモデルを描画のときに染め分けている
 - 建物、祭壇、柵、大鐘、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) も同じ寸法から書き出した。緑青の浮いた青銅の画像は計算で作った
 - 野犬の動き: 2つの素材を1つの骨格へ移し替え、脚ごとの歩幅をそろえ、足が地面に埋まらないようにした
 - 樅の木: 枝を撮影した画像を板に貼って組み立て直した。遠景用の1枚絵も同じ木から作った
@@ -74,7 +83,7 @@ AI 生成物の申告を求める配信先で公開する場合は、申告の�
 ## 作り直す手順
 
 Blender 5.1、Python (numpy、scipy、Pillow)、`@gltf-transform/cli` が必要。
-`素材` は取得した元データ、`変換` は途中のファイルを置くフォルダ。どちらもこのフォルダの外に作る。
+`素材` は取得した元データ、`変換` は途中のファイルを置くフォルダ、`変換/ual` は Universal Animation Library 1 と 2 の glb (`ual1.glb`、`ual2.glb`) を置くフォルダ。どちらもこのフォルダの外に作る。
 
 ```bash
 python tools/assets/fetch_polyhaven.py 素材 model:rock_moss_set_01:2k tex:medieval_blocks_03:2k hdri:belfast_sunset_puresky:1k
@@ -87,17 +96,21 @@ blender -b -P tools/assets/build_props.py -- 素材 変換 data/rockHulls.json
 python tools/assets/pack_textures.py 素材 変換 空の画像 public/assets/textures
 npx gltf-transform webp 変換/hero.glb public/assets/models/hero.glb --quality 88
 blender -b -P tools/assets/convert_fbx.py -- MixamoのFBX 変換/mixamo
-python tools/assets/build_hero_motions.py 変換/mixamo public/assets/models/hero.glb public/assets/motions/hero.bin data/attackPaths.json
+python tools/assets/build_hero_motions.py 変換/mixamo 変換/ual public/assets/models/hero.glb public/assets/motions/hero.bin data/attackPaths.json
 python tools/assets/build_wolf_motions.py arctic-wolf.glb quaternius-wolf.glb public/assets/models/wolf.glb public/assets/motions/wolf.bin
 blender -b -P tools/assets/build_foes.py -- marauder barbarian.glb 素材 変換/marauder.glb
 blender -b -P tools/assets/build_foes.py -- wraith druid.glb 素材 変換/wraith.glb
 python tools/assets/build_foe_motions.py marauder 変換/mixamo 変換/marauder.glb 変換/marauder.json public/assets/motions/marauder.bin data/marauderPaths.json
 python tools/assets/build_foe_motions.py wraith 変換/mixamo 変換/wraith.glb 変換/wraith.json public/assets/motions/wraith.bin
+blender -b -P tools/assets/build_people.py -- merchant medieval-villager.glb 素材 変換/merchant.glb   # smith、keeper、herbalist も同じ
+python tools/assets/build_people_motions.py merchant 変換/mixamo 変換/ual 変換/merchant.glb 変換/merchant.json public/assets/motions/merchant.bin
+blender -b -P tools/assets/build_relics.py -- 素材 変換/relics.glb
 blender -b -P tools/assets/build_beast.py -- grizzly-bear.glb 素材 変換/beast.glb
 python tools/assets/build_beast_motions.py grizzly-bear.glb 変換/beast.glb public/assets/motions/beast.bin data/beastParts.json
 blender -b -P tools/assets/build_structures.py -- 変換/structures.glb data/structureSolids.json
 blender -b -P tools/assets/build_furnishings.py -- 素材 変換/furnishings.glb
-npx gltf-transform webp 変換/marauder.glb public/assets/models/marauder.glb --quality 86   # wraith、beast も同じ。furnishings は 84
+npx gltf-transform webp 変換/marauder.glb public/assets/models/marauder.glb --quality 86   # wraith、beast、relics も同じ。furnishings と村人は 84
+npx gltf-transform quantize 変換/merchant.webp.glb public/assets/models/merchant.glb   # 村人と relics は、webp の後に続けて行う
 npx gltf-transform quantize 変換/structures.glb public/assets/models/structures.glb
 ```
 

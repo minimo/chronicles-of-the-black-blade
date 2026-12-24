@@ -4,6 +4,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import type { PersonId } from '../../data/people'
 import { MotionSet } from '../animation/MotionSet'
 import { toFloatAttributes } from '../world/instancing'
 import { disposeObject } from './disposeObject'
@@ -46,6 +47,8 @@ export interface GameAssets {
   marauderMotions: MotionSet
   wraithMotions: MotionSet
   beastMotions: MotionSet
+  /** 村の住人 */
+  people: Record<PersonId, { model: Group, motions: MotionSet }>
   rocks: Record<string, ModelPart>
   plants: Record<string, ModelPart>
   arms: Record<string, ModelPart>
@@ -53,6 +56,8 @@ export interface GameAssets {
   /** 名前だけの材質を持つ構造物。実際の材質は描画側で割り当てる */
   structures: Record<string, ModelPart[]>
   furnishings: Record<string, ModelPart[]>
+  /** 宝箱、灯籠、手に入る武具、均衡で育つ物 */
+  relics: Record<string, ModelPart[]>
   trees: Record<string, BufferGeometry>
   groundColor: DataArrayTexture
   groundDetail: DataArrayTexture
@@ -70,6 +75,7 @@ export interface GameAssets {
 
 /** 建物と祭壇の材料 */
 const SURFACES = ['plaster', 'timber', 'planks', 'thatch', 'masonry', 'rock', 'bronze'] as const
+const PEOPLE: readonly PersonId[] = ['merchant', 'smith', 'keeper', 'herbalist']
 const HEIGHT_SAMPLE = 512
 const ANISOTROPY = 8
 
@@ -158,7 +164,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
   const [
     hero, wolf, heroMotions, wolfMotions, rocks, plants, arms, ruins, trees, groundColor, groundDetail, wall, floor, cloth,
-    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces
+    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, people
   ] = await Promise.all([
     model('hero'), model('wolf'), motions('hero'), motions('wolf'), model('rocks'), model('plants'), model('arms'), model('ruins'), model('trees'),
     image('ground_color.webp', true), image('ground_detail.jpg'), surface('wall'), surface('floor'), surface('cloth'),
@@ -166,7 +172,11 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     image('sky.webp', true, false),
     track(new HDRLoader().loadAsync(`${root}textures/sky_light.hdr`)),
     model('structures'), model('furnishings'), model('marauder'), model('wraith'), model('beast'),
-    motions('marauder'), motions('wraith'), motions('beast'), Promise.all(SURFACES.map(surface))
+    motions('marauder'), motions('wraith'), motions('beast'), Promise.all(SURFACES.map(surface)),
+    model('relics'), Promise.all(PEOPLE.map(async (id) => {
+      const [person, moves] = await Promise.all([model(id), motions(id)])
+      return [id, { model: person, motions: moves }] as const
+    }))
   ])
   sky.wrapS = RepeatWrapping
   skyLight.wrapS = RepeatWrapping
@@ -177,6 +187,8 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     surfaces: Object.fromEntries(SURFACES.map((name, i) => [name, surfaces[i]!])) as GameAssets['surfaces'],
     structures: collectParts(structures),
     furnishings: collectParts(furnishings),
+    relics: collectParts(relics),
+    people: Object.fromEntries(people) as GameAssets['people'],
     rocks: only(collectParts(rocks)),
     plants: only(collectParts(plants)),
     arms: only(collectParts(arms)),
@@ -191,8 +203,8 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
 /** 読み込んだ素材を、入れ子の構造をたどってすべて解放する */
 export function disposeAssets (assets: GameAssets): void {
-  const { hero, wolf, marauder, wraith, beast, ...rest } = assets
-  for (const model of [hero, wolf, marauder, wraith, beast]) disposeObject(model)
+  const { hero, wolf, marauder, wraith, beast, people, ...rest } = assets
+  for (const model of [hero, wolf, marauder, wraith, beast, ...Object.values(people).map((person) => person.model)]) disposeObject(model)
   const visit = (value: unknown): void => {
     if (value instanceof Texture || value instanceof BufferGeometry) value.dispose()
     else if (value instanceof Material) {

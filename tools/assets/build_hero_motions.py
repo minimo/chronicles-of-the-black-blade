@@ -1,8 +1,9 @@
 """主人公の動きを作る。
 
-使い方: python build_hero_motions.py Mixamoのglbフォルダ hero.glb 出力.bin 攻撃の軌道.json
+使い方: python build_hero_motions.py Mixamoのglbフォルダ UALのglbフォルダ hero.glb 出力.bin 攻撃の軌道.json
 
-convert_fbx.py で直した Mixamo の演技を、主人公の骨格へ移し替える。
+convert_fbx.py で直した Mixamo の演技を、主人公の骨格へ移し替える。箱を開ける、触れるなどの日常の動きは
+Universal Animation Library (UAL、CC0) から取る。
 手足は元の骨の向きを写したうえで、足先が元の接地位置に届くように曲げ直す。
 攻撃は判定の時刻に合わせて時間を伸び縮みさせ、剣の軌道と前進量も同じ動きから書き出す。
 """
@@ -63,13 +64,18 @@ def axis_angle(axis, angle):
 class Source:
     """Mixamo の動き。ファイルごとに1つの動きが入っている。曲がる軸は、実際に曲がっている動きから求める"""
 
+    # 手足がよく曲がる動き。先頭の物を基準の姿勢にも使う
+    BENDING = ('walking', 'running', 'sprint', 'stand_to_roll', 'sword_and_shield_slash_2', 'sword_and_shield_block')
+    # Blender は1コマ目から書き出すため、先頭に空白がある
+    BEGIN = 1 / 60
+
     def __init__(self, folder):
         self.folder = folder
         self.rigs = {}
         self.hinges = {}
-        self.reference = self.pose('walking', None)
+        self.reference = self.pose(self.BENDING[0], None)
         poses = []
-        for clip in ('running', 'sprint', 'walking', 'stand_to_roll', 'sword_and_shield_slash_2', 'sword_and_shield_block'):
+        for clip in self.BENDING:
             poses.append(self.pose(clip, np.linspace(0, self.duration(clip), 24)))
         for side in SIDES:
             for upper, lower, end in (ARM[1:], LEG[:3]):
@@ -100,6 +106,36 @@ class Source:
         rig, action, index = self.rig(clip)
         world = rig.sample(None, 0) if times is None else rig.sample(action, times)
         return {n: world[:, i, :3, 3] for n, i in index.items()}, {n: rotation_of(world[:, i]) for n, i in index.items()}
+
+
+class Library(Source):
+    """Universal Animation Library の動き。1つのファイルに多くの動きが入っている。骨の名前は1と2で違う"""
+
+    BENDING = ('Walk_Loop', 'Jog_Fwd_Loop', 'Fixing_Kneeling', 'Walk_Carry_Loop', 'Farm_Harvest', 'TreeChopping_Loop', 'Idle_FoldArms_Loop')
+    BEGIN = 0
+    TORSOS = (
+        ('DEF-hips', 'DEF-spine.001', 'DEF-spine.002', 'DEF-spine.003', 'DEF-neck', 'DEF-head'),
+        ('pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head')
+    )
+    LIMBS = {
+        'Shoulder': ('DEF-shoulder.L', 'clavicle_l'), 'Arm': ('DEF-upper_arm.L', 'upperarm_l'), 'ForeArm': ('DEF-forearm.L', 'lowerarm_l'),
+        'Hand': ('DEF-hand.L', 'hand_l'), 'Index': ('DEF-f_index.01.L', 'index_01_l'), 'Pinky': ('DEF-f_pinky.01.L', 'pinky_01_l'),
+        'UpLeg': ('DEF-thigh.L', 'thigh_l'), 'Leg': ('DEF-shin.L', 'calf_l'), 'Foot': ('DEF-foot.L', 'foot_l'), 'ToeBase': ('DEF-toe.L', 'ball_l')
+    }
+
+    def __init__(self, path):
+        self.file = Rig(path)
+        kind = 0 if self.TORSOS[0][0] in self.file.index else 1
+        self.bones = dict(zip(TORSO, self.TORSOS[kind]))
+        for part, names in self.LIMBS.items():
+            left = names[kind]
+            self.bones['Left' + part] = left
+            self.bones['Right' + part] = left[:-1] + ('R' if kind == 0 else 'r')
+        self.BENDING = [clip for clip in self.BENDING if clip in self.file.clips]
+        super().__init__(path)
+
+    def rig(self, clip):
+        return self.file, clip, {name: self.file.index[bone] for name, bone in self.bones.items()}
 
 
 class Target:
@@ -237,8 +273,7 @@ def loop(source, target, name, parts, align=False):
     """繰り返す動き。parts に並べた動きは、始まりと終わりの姿勢が同じ物同士をつなぐ"""
     P, R, lengths = [], [], []
     for clip in parts:
-        # Blender は1コマ目から書き出すため、先頭の空白を除く
-        begin, end = 1 / 60, source.duration(clip)
+        begin, end = source.BEGIN, source.duration(clip)
         p, r = retarget(source, target, clip, np.linspace(begin, end, round((end - begin) * LOOP_STEP) + 1))
         lengths.append(end - begin)
         P.append(p[:-1])
@@ -274,7 +309,7 @@ def guard_walk(source, target, name, clip, turn, drop, hold):
     turn は腰を構えの向きへひねる角度 (度)、drop は腰を落とす深さ (m)、hold は胸と頭を構えの向きに保つ割合。
     足は元の接地位置に残し、腰を動かした分だけ脚を曲げ直す。
     """
-    begin, end = 1 / 60, source.duration(clip)
+    begin, end = source.BEGIN, source.duration(clip)
     P, R = retarget(source, target, clip, np.linspace(begin, end, round((end - begin) * LOOP_STEP) + 1))
     _, guard = retarget(source, target, PACK + 'block_idle', np.array([begin]))
     guard = guard[0]
@@ -458,12 +493,21 @@ ACTIONS = (
     ('sheathe', [('sheath_sword_1', [(0, 0.12), (0.4, 1.0)]), ('sheath_sword_2', [(0.4, 0.05), (0.66, 0.5)])], False),
     ('drink', [('drinking', [(0, 2.3), (0.45, 3.7), (0.95, 4.9), (1.4, 5.6)])], False),
     ('land', [('landing', [(0, 0.47), (0.7, 1.4)])], False),
-    ('hardLand', [('hard_landing', [(0, 0.22), (1.1, 1.75)])], False)
+    ('hardLand', [('hard_landing', [(0, 0.22), (1.1, 1.75)])], False),
+    # 魔術。2点目を data/magic.ts の castTime に合わせる
+    ('castBolt', [(PACK + 'casting_2', [(0, 0.02), (0.42, 0.27), (0.62, 0.5), (0.95, 1.0)])], False),
+    ('castBarrier', [(PACK + 'power_up', [(0, 0.05), (0.6, 0.62), (0.95, 1.5), (1.3, 2.3)])], False),
+    ('castHeal', [(PACK + 'casting', [(0, 0.08), (0.4, 0.5), (1.15, 1.2)]), (PACK + 'power_up', [(1.15, 1.75), (1.6, 2.3)])], False)
+)
+# 日常の動き。UAL から取る
+CHORES = (
+    ('ual2.glb', 'open', [('Chest_Open', [(0, 0.05), (0.55, 0.62), (1.3, 1.35)])]),
+    ('ual1.glb', 'touch', [('Interact', [(0, 0.1), (0.4, 0.6), (0.85, 1.05), (1.25, 1.8)])])
 )
 
 
 def main():
-    folder, hero, output, path_output = sys.argv[1:]
+    folder, library, hero, output, path_output = sys.argv[1:]
     source, target = Source(folder), Target(hero)
     clips = [loop(source, target, name, parts, align) for name, parts, align in LOOPS]
     clips += [guard_walk(source, target, *walk) for walk in GUARD_WALKS]
@@ -494,6 +538,7 @@ def main():
         if moves:
             print(f'{name}: 前進 {advance[-1]:.2f}m')
             paths[name] = {'step': 1 / STEP, 'advance': rounded(advance)}
+    clips += [action(Library(os.path.join(library, file)), target, name, parts)[0] for file, name, parts in CHORES]
     for clip in clips:
         P = forward(target, clip['root'], clip['rotation'])
         toes = P[:, [AT['LeftToeBase'], AT['RightToeBase']], 1]

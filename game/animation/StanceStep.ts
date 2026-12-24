@@ -3,6 +3,8 @@ import { clamp, smoothstep } from '../core/math'
 import type { Pose } from './Pose'
 import type { Chain, Skeleton } from './Skeleton'
 
+const UP = new Vector3(0, 1, 0)
+
 interface StanceStepSettings {
   /** 片足を踏み替える時間と、もう片方が動き出すまでの時間 (秒) */
   duration: number
@@ -38,14 +40,17 @@ export class StanceStep {
     this.elapsed = Infinity
   }
 
-  /** pose の足を、踏み替えの途中の位置へ動かす。goals は落ち着いた後の両足の位置。動かしたら true を返す */
-  apply (dt: number, pose: Pose, goals: readonly Vector3[]): boolean {
+  /**
+   * pose の足を、踏み替えの途中の位置へ動かす。goals は落ち着いた後の両足の位置。動かしたら true を返す。
+   * turned はこのコマで体が回った角度。踏み替える前の足を、体と一緒に回さず地面に残す
+   */
+  apply (dt: number, pose: Pose, goals: readonly Vector3[], turned = 0): boolean {
     const { duration, delay, lift, liftDistance } = this.settings
     if (this.elapsed > duration + delay) return false
     this.elapsed += dt
     this.skeleton.update(pose)
     this.legs.forEach((leg, i) => {
-      const from = this.from[i]!
+      const from = this.from[i]!.applyAxisAngle(UP, -turned)
       const goal = goals[i]!
       const time = clamp((this.elapsed - (i === this.first ? 0 : delay)) / duration, 0, 1)
       const height = lift * Math.min(1, Math.hypot(goal.x - from.x, goal.z - from.z) / liftDistance)

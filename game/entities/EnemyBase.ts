@@ -71,6 +71,7 @@ export abstract class EnemyBase implements Enemy {
   private staggers = 0
   private lookYaw: number | null = null
   private hitFromLeft = false
+  private absent = false
 
   constructor (
     environment: EnemyEnvironment, protected readonly home: Vec3, private readonly homeYaw: number | null,
@@ -91,12 +92,16 @@ export abstract class EnemyBase implements Enemy {
     return this.state !== 'dead'
   }
 
+  get present (): boolean {
+    return !this.absent
+  }
+
   get movable (): boolean {
     return this.alive
   }
 
   get solid (): boolean {
-    return this.alive || this.stateTime < this.settings.fallTime
+    return this.present && (this.alive || this.stateTime < this.settings.fallTime)
   }
 
   get attacking (): boolean {
@@ -121,7 +126,7 @@ export abstract class EnemyBase implements Enemy {
 
   /** 倒れてから再び現れるまでの時間が過ぎたか */
   get readyToRespawn (): boolean {
-    return this.state === 'dead' && this.stateTime >= this.settings.respawnTime
+    return this.absent || (this.state === 'dead' && this.stateTime >= this.settings.respawnTime)
   }
 
   hold (): void {
@@ -314,7 +319,14 @@ export abstract class EnemyBase implements Enemy {
     }
   }
 
+  banish (): void {
+    this.health = 0
+    this.absent = true
+    this.enter('dead')
+  }
+
   respawn (): void {
+    this.absent = false
     this.health = this.settings.maxHealth
     this.sinceHit = Infinity
     this.velocityX = 0

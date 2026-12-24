@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
 import type { GameEngine } from '~~/game/core/GameEngine'
-import type { MenuCommand } from '~~/game/types'
+import type { ItemId } from '~~/data/items'
+import type { JournalPage, MenuCommand } from '~~/game/types'
 import { useGameStore } from '~/stores/game'
 
 /** エンジンの生成と破棄を画面の寿命に合わせ、イベントをストアへ橋渡しする */
@@ -12,7 +13,7 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
   let disposed = false
 
   const confirmLeave = (event: BeforeUnloadEvent) => {
-    if (store.state === 'playing') event.preventDefault()
+    if (store.state === 'playing' || store.state === 'talking') event.preventDefault()
   }
 
   onMounted(async () => {
@@ -34,6 +35,11 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
       engine.events.on('debugToggled', () => { store.debug = !store.debug })
       engine.events.on('deviceChanged', (device) => { store.device = device })
       engine.events.on('menuCommand', onMenuCommand)
+      engine.events.on('dialogueChanged', (dialogue) => { store.dialogue = dialogue })
+      engine.events.on('journalChanged', (journal) => { store.journal = journal })
+      engine.events.on('saveChanged', (save) => { store.save = save })
+      engine.events.on('noticed', store.notify)
+      engine.announceSave()
       store.ready = true
     } catch (cause) {
       console.error(cause)
@@ -52,10 +58,21 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
     store.progress = 0
     store.state = 'title'
     store.device = 'keyboardMouse'
+    store.dialogue = null
+    store.journal = null
+    store.notices = []
   })
 
   return {
     play: () => engine?.play(),
-    returnToTitle: () => engine?.returnToTitle()
+    startNew: (name: string) => engine?.startNew(name),
+    continueSaved: () => engine?.continueSaved(),
+    returnToTitle: () => engine?.returnToTitle(),
+    choose: (index: number) => engine?.choose(index),
+    buy: (id: ItemId) => engine?.buy(id),
+    sell: (id: ItemId) => engine?.sell(id),
+    openJournal: (page: JournalPage) => engine?.openJournal(page),
+    equip: (id: ItemId) => engine?.equip(id),
+    drawMap: (canvas: HTMLCanvasElement) => engine?.drawMap(canvas)
   }
 }

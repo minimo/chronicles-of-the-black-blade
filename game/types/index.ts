@@ -1,3 +1,9 @@
+import type { AltarId } from '../../data/balance'
+import type { ItemId } from '../../data/items'
+import type { SpellId } from '../../data/magic'
+import type { QuestId } from '../../data/quests'
+import type { DialogueView } from '../systems/conversation'
+
 export interface Vec3 {
   x: number
   y: number
@@ -24,6 +30,17 @@ export type GameAction =
   /** 構えていれば納め、納刀中ならポーションを飲む */
   | 'sheatheOrPotion'
   | 'potion'
+  | 'cast'
+  /** 魔術を番号で選ぶ。next と previous は順に切り替える */
+  | 'spell1'
+  | 'spell2'
+  | 'spell3'
+  | 'nextSpell'
+  | 'previousSpell'
+  | 'interact'
+  /** 手帳を開く。所持品、依頼、地図の頁がある */
+  | 'inventory'
+  | 'map'
   | 'target'
   | 'pause'
   | 'toggleDebug'
@@ -34,9 +51,13 @@ export type InputDevice = 'keyboardMouse' | GamepadKind
 export type GamepadKind = 'xbox' | 'playstation'
 
 /** コントローラーによるメニューの操作 */
-export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'start'
+export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'start' | 'previousTab' | 'nextTab'
 
-export type GameState = 'title' | 'playing' | 'paused' | 'defeated'
+/** talking は会話や刻文、journal は手帳を開いている間 */
+export type GameState = 'title' | 'playing' | 'talking' | 'journal' | 'paused' | 'defeated'
+
+/** 手帳の頁 */
+export type JournalPage = 'items' | 'quests' | 'map'
 
 export type GraphicsQuality = 'high' | 'low'
 
@@ -48,28 +69,90 @@ export interface GameSettings {
   quality: GraphicsQuality
 }
 
-/** エンジンからUIへ一定間隔で渡す、読み取り専用の状態 */
-export interface GameSnapshot {
-  fps: number
+/** 操作中の画面に出す、進行の状態 */
+export interface PlaySnapshot {
   position: Vec3
   speed: number
   grounded: boolean
-  cameraDistance: number
-  pointerLocked: boolean
   health: number
   maxHealth: number
   stamina: number
   maxStamina: number
   exhausted: boolean
+  mana: number
+  maxMana: number
   potions: number
+  gold: number
+  /** -100 (法) から 100 (混沌) */
+  balance: number
+  spell: SpellId
+  /** cooldown は、また唱えられるまでの残りの割合 */
+  spells: { id: SpellId, cooldown: number, affordable: boolean }[]
+  /** 障壁の残りの割合 */
+  barrier: number
+  boon: { id: AltarId, ratio: number } | null
+  /** 目の前の物に対してできること。blocked は敵に追われていて使えない状態 */
+  hint: { label: string, name: string, blocked: boolean } | null
   armed: boolean
   action: string
-  targetLocked: boolean
-  /** カメラを向けられる敵が視界にいるか */
-  targetAvailable: boolean
   kills: number
   /** 追跡中や攻撃中の敵がいるか */
   threatened: boolean
+}
+
+/** エンジンからUIへ一定間隔で渡す、読み取り専用の状態 */
+export interface GameSnapshot extends PlaySnapshot {
+  fps: number
+  cameraDistance: number
+  pointerLocked: boolean
+  targetLocked: boolean
+  /** カメラを向けられる敵が視界にいるか */
+  targetAvailable: boolean
+}
+
+export interface JournalQuest {
+  id: QuestId
+  stage: 'active' | 'ready' | 'done'
+  /** [今の数, 必要な数] */
+  progress: [number, number]
+}
+
+/** 地図に付ける、依頼の印。ready は報告を待つ相手のいる所 */
+export interface MapMark {
+  x: number
+  z: number
+  label: string
+  ready: boolean
+}
+
+/** 手帳の内容 */
+export interface JournalView {
+  page: JournalPage
+  name: string
+  attack: number
+  defense: number
+  gold: number
+  balance: number
+  items: { id: ItemId, count: number, equipped: boolean }[]
+  quests: JournalQuest[]
+  position: { x: number, z: number }
+  yaw: number
+  marks: MapMark[]
+}
+
+/** 画面の端に短く出す知らせ */
+export interface Notice {
+  tone: 'gain' | 'quest' | 'balance' | 'record' | 'warning'
+  text: string
+  detail?: string
+}
+
+/** 記録の概要 */
+export interface SaveSummary {
+  name: string
+  gold: number
+  /** 最も近い地名 */
+  place: string
 }
 
 export type GameEvents = {
@@ -78,4 +161,9 @@ export type GameEvents = {
   debugToggled: undefined
   deviceChanged: InputDevice
   menuCommand: MenuCommand
+  dialogueChanged: DialogueView & { gold: number } | null
+  journalChanged: JournalView
+  noticed: Notice
+  /** 続きから始められる記録。なければ null */
+  saveChanged: SaveSummary | null
 }

@@ -1,4 +1,8 @@
+import { BALANCE, type AltarId } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { MAGIC } from '../../data/magic'
+import { PEOPLE, VILLAGER, type PersonId } from '../../data/people'
+import { ALTARS, CHESTS, INSCRIPTIONS, INTERACTION, SHRINES, type ChestId, type InscriptionId } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
 import { WORLD, type EnemySpawn } from '../../data/world'
@@ -8,15 +12,31 @@ import type { EnemyEnvironment } from '../entities/EnemyBase'
 import { Hound } from '../entities/Hound'
 import { Marauder } from '../entities/Marauder'
 import { Player, type Bearing, type PlayerIntent } from '../entities/Player'
+import { Villager } from '../entities/Villager'
 import { Wraith } from '../entities/Wraith'
+import { Adventure } from '../systems/Adventure'
+import { Bolts } from '../systems/Bolts'
 import type { CombatEvent } from '../systems/combatEvents'
 import { resolveCombat } from '../systems/CombatSystem'
+import { Conversation, Reading, type Dialogue } from '../systems/conversation'
+import { altarReach, findSpot, reachOf, type Spot } from '../systems/interactions'
 import { PhysicsWorld } from '../systems/PhysicsWorld'
 import { Projectiles } from '../systems/Projectiles'
+import { SAVE_VERSION, type SaveData } from '../systems/saveData'
 import type { GameAction, Vec3 } from '../types'
 import { Terrain } from '../world/Terrain'
 import { buildWorldColliders, createWorldLayout, type WorldLayout } from '../world/worldLayout'
 import { createRandom, wrapAngle } from './math'
+
+/** 進行の側から、画面や保存の仕組みへ頼むこと */
+export interface SimulationHost {
+  /** 会話や刻文の画面を開く */
+  converse: (dialogue: Dialogue) => void
+  /** 祠で休んだ所を記録する */
+  save: () => void
+}
+
+export type StepIntent = Omit<PlayerIntent, 'assistYaw' | 'focusYaw' | 'findEnemy' | 'aimYaw' | 'launchBolt' | 'interaction'>
 
 /** ゲームの進行。描画と入力機器に依存せず、単体で動かしてテストできる */
 export class Simulation {
@@ -25,8 +45,22 @@ export class Simulation {
   readonly player: Player
   readonly enemies: Enemy[]
   readonly projectiles: Projectiles
+  readonly bolts: Bolts
+  readonly adventure: Adventure
+  readonly villagers: Villager[]
+  host: SimulationHost | null = null
+  /** 目の前にある、触れられる物と、その方角 */
+  reachable: { spot: Spot, yaw: number } | null = null
+  /** 敵に追われていて、今は使えないか */
+  reachableBlocked = false
   kills = 0
+  private readonly spots: Spot[]
+  /** 直前の命中が剣によるものか。哭き錆の力は、剣で倒したときだけ働く */
+  private bladeStruck = false
   private hitStop = 0
+  private focused: Enemy | null = null
+  /** 構えてから、注視する敵を選び終えたか。構えを解くまで選び直さない */
+  private focusChosen = false
 
   /** spawns は敵の配置。渡さなければ世界の配置を使う */
   static async create (
@@ -36,18 +70,27 @@ export class Simulation {
   }
 
   private constructor (
-    readonly physics: PhysicsWorld, private readonly emit: (event: CombatEvent) => void, spawns: readonly EnemySpawn[]
+    readonly physics: PhysicsWorld, private readonly emit: (event: CombatEvent) => void, private readonly spawns: readonly EnemySpawn[]
   ) {
     buildWorldColliders(physics, this.terrain, this.layout)
     const { x, z, yaw } = WORLD.spawn
     const report = (event: CombatEvent) => {
-      if (event.type === 'foeDeath') this.kills++
       this.emit(event)
+      if (event.type === 'foeDeath') this.reward(event.kind, event.position)
     }
-    this.player = new Player(physics, this.onGround(x, z), yaw, report)
+    this.adventure = new Adventure(report, createRandom(WORLD.seed + 6), () => this.player.body.position)
+    this.player = new Player(physics, this.onGround(x, z), yaw, report, this.adventure.inventory)
     this.projectiles = new Projectiles(physics, report)
+    this.bolts = new Bolts(physics, report)
+    const chance = createRandom(WORLD.seed + 8)
+    this.villagers = (Object.keys(PEOPLE) as PersonId[]).map((id) => {
+      const { x, z } = PEOPLE[id].stops[0]!
+      return new Villager(physics, id, this.onGround(x, z), chance)
+    })
+    this.spots = this.createSpots(report)
     const environment = { physics, random: createRandom(WORLD.seed + 2), emit: report }
     this.enemies = spawns.map((spawn) => this.createEnemy(spawn, environment))
+    this.banishStrangers()
     // 形状クエリは直前の step で登録されたコライダーを参照する
     physics.step()
   }
@@ -64,8 +107,85 @@ export class Simulation {
     }
   }
 
+  /** 触れられる物の一覧。配置は見た目や当たり判定と同じデータから作る */
+  private createSpots (report: (event: CombatEvent) => void): Spot[] {
+    const { adventure } = this
+    const always = () => true
+    const chests = (Object.keys(CHESTS) as ChestId[]).map((id, i): Spot => {
+      const { position } = this.layout.chests[i]!
+      return {
+        kind: 'chest', name: '宝箱', gesture: 'open', reach: reachOf('chest'), needsCalm: false,
+        position: () => position, available: () => !adventure.openedChests.has(id),
+        act: () => {
+          report({ type: 'openChest', position })
+          adventure.open(id)
+        }
+      }
+    })
+    const tablets = (Object.keys(INSCRIPTIONS) as InscriptionId[]).map((id, i): Spot => {
+      const { position } = this.layout.tablets[i]!
+      return {
+        kind: 'tablet', name: INSCRIPTIONS[id].title, gesture: 'touch', reach: reachOf('tablet'), needsCalm: false,
+        position: () => position, available: always,
+        act: () => {
+          report({ type: 'read', position })
+          adventure.read(id)
+          this.host?.converse(new Reading(id))
+        }
+      }
+    })
+    const shrines = SHRINES.map(({ name, x, z }): Spot => {
+      const position = this.onGround(x, z)
+      return {
+        kind: 'shrine', name, gesture: 'touch', reach: reachOf('shrine'), needsCalm: true, position: () => position, available: always,
+        act: () => {
+          this.player.recover()
+          report({ type: 'rest', position })
+          this.host?.save()
+        }
+      }
+    })
+    const altars = (Object.keys(ALTARS) as AltarId[]).map((id): Spot => {
+      const { name, x, z } = ALTARS[id]
+      const position = this.onGround(x, z)
+      return {
+        kind: 'altar', name, gesture: 'touch', reach: altarReach(id), needsCalm: false, position: () => position, available: always,
+        act: () => adventure.pray(id)
+      }
+    })
+    const people = this.villagers.map((villager): Spot => ({
+      kind: 'person', name: PEOPLE[villager.id].name, gesture: null, reach: reachOf('person'), needsCalm: true,
+      position: () => villager.body.position, available: always,
+      act: () => {
+        villager.setTalking(true)
+        this.host?.converse(new Conversation(villager.id, adventure))
+      }
+    }))
+    return [...chests, ...tablets, ...shrines, ...altars, ...people]
+  }
+
+  /** 会話の画面を閉じた。住人をふだんの暮らしへ戻す */
+  endDialogue (): void {
+    this.villagers.forEach((villager) => villager.setTalking(false))
+  }
+
+  /** 倒した敵から報酬を得る。哭き錆で斬り伏せたなら、その響きを吸って体力に変える */
+  private reward (kind: Enemy['kind'], position: Vec3): void {
+    this.kills++
+    this.adventure.slay(kind)
+    if (!this.bladeStruck || this.adventure.inventory.equipment.sword !== 'weepingRust') return
+    this.player.heal(BALANCE.soulDrain.heal)
+    this.adventure.balance.shift(BALANCE.soulDrain.shift)
+    this.emit({ type: 'soul', position })
+  }
+
   private onGround (x: number, z: number): Vec3 {
     return { x, y: this.terrain.heightAt(x, z) + PLAYER.controller.offset, z }
+  }
+
+  /** ガード中に注視している敵 */
+  get focus (): Enemy | null {
+    return this.focused
   }
 
   press (action: GameAction): void {
@@ -73,27 +193,98 @@ export class Simulation {
   }
 
   /** hidden の間、敵は主人公に気付かない (タイトル画面用) */
-  step (dt: number, intent: Omit<PlayerIntent, 'assistYaw' | 'findEnemy'>, hidden = false): void {
+  step (dt: number, intent: StepIntent, hidden = false): void {
+    this.updateFocus(intent.guard)
     if (this.hitStop > 0) {
       this.hitStop -= dt
       this.player.hold()
       this.enemies.forEach((enemy) => enemy.hold())
       this.projectiles.hold()
+      this.bolts.hold()
+      this.villagers.forEach((villager) => villager.hold())
       return
     }
 
     const { distance, angle } = PLAYER_COMBAT.assist
     const assistYaw = this.findEnemy(this.player.body.yaw, distance, angle)?.yaw ?? null
-    this.player.update(dt, { ...intent, assistYaw, findEnemy: this.findEnemy })
+    const focusYaw = this.focused && this.bearingTo(this.focused.body.position).yaw
+    this.adventure.update(dt)
+    this.player.modifiers = this.adventure.modifiers
+    this.updateReachable()
+    const { reachable } = this
+    this.player.update(dt, {
+      ...intent, assistYaw, focusYaw, findEnemy: this.findEnemy, launchBolt: this.launchBolt,
+      aimYaw: focusYaw ?? this.findBoltTarget(intent.cameraYaw)?.yaw ?? intent.cameraYaw,
+      interaction: reachable && !this.reachableBlocked ? { yaw: reachable.yaw, gesture: reachable.spot.gesture, act: reachable.spot.act } : null
+    })
     const target = hidden || !this.player.alive ? null : this.player.body.position
     this.updateEnemies(dt, target)
+    this.updateVillagers(dt)
     this.projectiles.update(dt, target)
+    this.bolts.update(dt)
     this.separate()
     this.physics.step()
+    this.bladeStruck = true
     this.hitStop = resolveCombat(this.player, this.near(SIMULATION.combatDistance), this.emit, this.projectiles.active)
+    this.bladeStruck = false
+    if (this.bolts.active.length > 0) this.bolts.resolve(this.near(SIMULATION.activeDistance), this.player.modifiers.dealt)
     this.projectiles.sweep()
+    this.bolts.sweep()
 
-    if (this.player.body.position.y < WORLD.killHeight) this.player.respawn()
+    if (this.player.body.position.y < WORLD.killHeight) this.player.placeAt(this.onGround(WORLD.spawn.x, WORLD.spawn.z), WORLD.spawn.yaw)
+  }
+
+  private updateReachable (): void {
+    const { player } = this
+    this.reachable = player.alive ? findSpot(this.spots, player.body.position, player.body.yaw) : null
+    this.reachableBlocked = this.reachable !== null && this.reachable.spot.needsCalm &&
+      this.near(INTERACTION.calmDistance).some((enemy) => enemy.threatening)
+  }
+
+  private updateVillagers (dt: number): void {
+    const { position } = this.player.body
+    for (const villager of this.villagers) {
+      const { x, z } = villager.body.position
+      if (Math.hypot(x - position.x, z - position.z) > VILLAGER.activeDistance) villager.hold()
+      else villager.update(dt, position)
+    }
+  }
+
+  private findBoltTarget (yaw: number): Bearing & { enemy: Enemy } | null {
+    const { distance, angle } = MAGIC.bolt.aim
+    return this.player.action === 'cast' ? this.findEnemy(yaw, distance, angle, this.inSight) : null
+  }
+
+  private readonly launchBolt = (from: Vec3, yaw: number): void => {
+    const target = this.focused ?? this.findBoltTarget(yaw)?.enemy ?? null
+    this.bolts.launch(from, yaw, target)
+  }
+
+  /** 構えた時点で最も近い敵を選び、構えを解くか、相手が倒れるまで変えない */
+  private updateFocus (guard: boolean): void {
+    if (!guard || !this.player.alive) {
+      this.focused = null
+      this.focusChosen = false
+    } else if (!this.focusChosen && this.player.action === 'guard') {
+      const { distance, angle } = PLAYER_COMBAT.guard.focus
+      this.focused = this.findEnemy(this.player.body.yaw, distance, angle, this.inSight)?.enemy ?? null
+      this.focusChosen = true
+    }
+    if (this.focused && !this.focused.alive) this.focused = null
+  }
+
+  /** 主人公との間を、壁や地形が遮っていないか */
+  private readonly inSight = ({ body }: Enemy): boolean => {
+    const { eyeHeight } = PLAYER_COMBAT.guard.focus
+    const raise = ({ x, y, z }: Vec3) => ({ x, y: y + eyeHeight, z })
+    return this.physics.hasLineOfSight(raise(this.player.body.position), raise(body.position))
+  }
+
+  private bearingTo ({ x, z }: { x: number, z: number }): Bearing {
+    const { position } = this.player.body
+    const dx = x - position.x
+    const dz = z - position.z
+    return { yaw: Math.atan2(dx, dz), distance: Math.hypot(dx, dz) }
   }
 
   private updateEnemies (dt: number, target: Vec3 | null): void {
@@ -102,16 +293,30 @@ export class Simulation {
     const countOf = (kind: string) => attackers.get(kind) ?? 0
     for (const { kind, attacking } of this.enemies) if (attacking) attackers.set(kind, countOf(kind) + 1)
     const playerSwinging = this.player.action === 'attack'
-    for (const enemy of this.enemies) {
+    this.enemies.forEach((enemy, i) => {
       const distance = this.distanceTo(enemy)
-      if (distance > activeDistance) enemy.rest(dt)
+      const far = distance > respawnDistance
+      const belongs = this.belongs(enemy, i)
+      if (enemy.alive && !belongs && far && !enemy.threatening) enemy.banish()
+      if (distance > activeDistance || !enemy.present) enemy.rest(dt)
       else {
         const wasAttacking = enemy.attacking
         enemy.update(dt, { player: target, mayAttack: countOf(enemy.kind) < enemy.simultaneous, playerSwinging })
         if (!wasAttacking && enemy.attacking) attackers.set(enemy.kind, countOf(enemy.kind) + 1)
       }
-      if (enemy.readyToRespawn && distance > respawnDistance) enemy.respawn()
-    }
+      if (enemy.readyToRespawn && belongs && far) enemy.respawn()
+    })
+  }
+
+  /** 今の均衡で、その敵がこの土地に現れるか。鐘喰いは一度倒せば戻らない */
+  private belongs (enemy: Enemy, index: number): boolean {
+    if (enemy.kind === 'beast') return !this.adventure.beastSlain
+    return this.adventure.balance.allows(this.spawns[index]!.balance)
+  }
+
+  /** 今の均衡では現れない敵を、始める前に去らせておく */
+  private banishStrangers (): void {
+    this.enemies.forEach((enemy, i) => { if (!this.belongs(enemy, i)) enemy.banish() })
   }
 
   private distanceTo ({ body }: Enemy): number {
@@ -130,6 +335,10 @@ export class Simulation {
     // 回避中は敵の脇をすり抜け、跳んでいる間は飛び越えられるようにする
     const { player } = this
     const passing = player.action === 'dodge' || player.leapHeight > PLAYER_COMBAT.leap.clearance
+    for (const { body } of this.villagers) {
+      const { position: { x, z }, radius } = body
+      bodies.push({ body, circles: [{ x, z, radius }], movable: false })
+    }
     if (player.alive) {
       const { position: { x, z }, radius } = player.body
       const own = { body: player.body, circles: [{ x, z, radius }], movable: true }
@@ -142,35 +351,64 @@ export class Simulation {
     }
   }
 
-  private readonly findEnemy = (yaw: number, range: number, angle: number): Bearing | null => {
-    const { position } = this.player.body
-    let result: Bearing | null = null
+  /** yaw の方向から左右 angle 以内、range 以内で最も近い敵。accept を渡すと、条件に合う敵だけから選ぶ */
+  private readonly findEnemy = (
+    yaw: number, range: number, angle: number, accept?: (enemy: Enemy) => boolean
+  ): Bearing & { enemy: Enemy } | null => {
+    let result: Bearing & { enemy: Enemy } | null = null
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue
       // 大きな相手は、最も近い体の部分を狙う
-      for (const { x, z } of enemy.footprint()) {
-        const dx = x - position.x
-        const dz = z - position.z
-        const distance = Math.hypot(dx, dz)
-        const direction = Math.atan2(dx, dz)
-        if (distance >= (result?.distance ?? range) || Math.abs(wrapAngle(direction - yaw)) > angle) continue
-        result = { yaw: direction, distance }
+      for (const circle of enemy.footprint()) {
+        const bearing = this.bearingTo(circle)
+        if (bearing.distance >= (result?.distance ?? range) || Math.abs(wrapAngle(bearing.yaw - yaw)) > angle) continue
+        if (accept?.(enemy) === false) break
+        result = { ...bearing, enemy }
       }
     }
     return result
   }
 
+  /** 旅を初めからやり直す */
   reset (): void {
+    this.adventure.reset()
+    this.player.respawn()
+    this.settle()
+  }
+
+  /** 保存した所から再開する。保存していない敵の状態は、初めに戻る */
+  load (data: SaveData): void {
+    this.adventure.restore(data)
+    this.player.recover()
+    // 地形を作り直した後に古い記録を読んでも、地面に埋まらないようにする
+    const { x, y, z } = data.position
+    this.player.placeAt({ x, y: Math.max(y, this.terrain.heightAt(x, z)), z }, data.yaw)
+    Object.assign(this.player, { health: data.health, stamina: data.stamina, mana: data.mana })
+    this.settle()
+  }
+
+  save (name: string): SaveData {
+    const { health, stamina, mana, body: { position, yaw } } = this.player
+    return { version: SAVE_VERSION, name, position: { ...position }, yaw, health, stamina, mana, ...this.adventure.record() }
+  }
+
+  private settle (): void {
     this.kills = 0
     this.hitStop = 0
-    this.player.respawn()
+    this.focused = null
+    this.focusChosen = false
+    this.reachable = null
     this.projectiles.clear()
+    this.bolts.clear()
     this.enemies.forEach((enemy) => enemy.respawn())
+    this.banishStrangers()
+    this.villagers.forEach((villager) => villager.reset())
   }
 
   dispose (): void {
     this.player.dispose()
     this.enemies.forEach((enemy) => enemy.dispose())
+    this.villagers.forEach((villager) => villager.dispose())
     this.physics.dispose()
   }
 }

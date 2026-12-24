@@ -7,8 +7,12 @@ import type { MotionSet } from '../animation/MotionSet'
 import { Pose, type BoneMask } from '../animation/Pose'
 import type { Skeleton } from '../animation/Skeleton'
 import { StanceStep } from '../animation/StanceStep'
-import { damp, smoothstep } from '../core/math'
+import { StanceTurn } from '../animation/StanceTurn'
+import { damp, smoothstep, wrapAngle } from '../core/math'
 import type { PlayerPose } from './Player'
+
+/** 魔術と、物に触れる動作の演技の名前 */
+const CAST_CLIPS = { bolt: 'castBolt', barrier: 'castBarrier', heal: 'castHeal' } as const
 
 const GUARD_WALK = 'guard/walk'
 const GUARD_STAND = 'guard/stand'
@@ -26,9 +30,11 @@ export class HeroMotion {
   private readonly legs: Leg[]
   private readonly guardWalk: DirectionalWalk
   private readonly guardStep: StanceStep
+  private readonly guardTurn: StanceTurn
   /** 直前のコマで見えていた両足の位置と、構えて止まったときの両足の位置 */
   private readonly feet: Vector3[]
   private readonly guardStance: Vector3[]
+  private lastYaw: number | null = null
   private key = ''
   private lastActionTime = 0
   private lastAction: PlayerPose['action'] = 'move'
@@ -60,6 +66,7 @@ export class HeroMotion {
     this.locomotion = new Locomotion(motions, skeleton, this.legs.map((leg) => ({ ...leg, pivot: 0 })), ANIMATION)
     this.guardWalk = new DirectionalWalk(motions, skeleton, this.legs, ANIMATION.guardWalk)
     this.guardStep = new StanceStep(skeleton, this.legs, ANIMATION.guardStep)
+    this.guardTurn = new StanceTurn(skeleton, this.legs, ANIMATION.guardTurn)
     skeleton.update(motions.sample('guard', 0, this.layer))
     this.guardStance = this.legs.map(({ end }) => skeleton.positions[end]!.clone())
     this.feet = this.guardStance.map((position) => position.clone())
@@ -67,6 +74,8 @@ export class HeroMotion {
 
   update (dt: number, state: PlayerPose): void {
     this.legs.forEach(({ end }, i) => this.feet[i]!.copy(this.skeleton.positions[end]!))
+    const turned = wrapAngle(state.yaw - (this.lastYaw ?? state.yaw))
+    this.lastYaw = state.yaw
     this.locomotion.advance(dt, state.speed)
     this.updateStop(dt, state)
     this.updateLanding(dt, state)
@@ -84,7 +93,10 @@ export class HeroMotion {
     this.key = key
     this.lastActionTime = state.actionTime
     this.inertia.apply(this.pose, dt)
-    if (this.guardStep.apply(dt, this.pose, this.guardStance)) this.inertia.correct(this.pose)
+    if (key !== GUARD_STAND) this.guardTurn.cancel()
+    const placed = this.guardStep.apply(dt, this.pose, this.guardStance, turned) ||
+      (key === GUARD_STAND && this.guardTurn.apply(dt, this.pose, turned))
+    if (placed) this.inertia.correct(this.pose)
   }
 
   private updateGuardWalk (dt: number, state: PlayerPose): void {
@@ -113,6 +125,8 @@ export class HeroMotion {
     const { blend } = ANIMATION
     const { action, armed } = state
     if (action === 'attack') return { key: `attack/${state.attack}`, duration: blend.attack }
+    if (action === 'cast') return { key: `cast/${state.spell}`, duration: blend.cast }
+    if (action === 'interact') return { key: `interact/${state.gesture}`, duration: blend.interact }
     if (action === 'guard') {
       if (this.guardWalking) return { key: GUARD_WALK, duration: blend.guardWalk }
       return { key: GUARD_STAND, duration: this.key === GUARD_WALK ? blend.guardSettle : blend.guard }
@@ -133,6 +147,12 @@ export class HeroMotion {
         return
       case 'dodge':
         motions.sample('dodge', time, pose)
+        return
+      case 'cast':
+        motions.sample(CAST_CLIPS[state.spell], time, pose)
+        return
+      case 'interact':
+        motions.sample(state.gesture, time, pose)
         return
       case 'guard': {
         if (this.guardWalking) {

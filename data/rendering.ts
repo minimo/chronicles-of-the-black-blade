@@ -46,10 +46,14 @@ export const RENDERING = {
   ambientOcclusion: { radius: 0.55, strength: 1, bias: 0.03 },
   bloom: { threshold: 1.1, strength: 0.16 },
   lightShafts: { strength: 0.34, decay: 0.965 },
+  /** 注視している敵の縁取り。width は画面の高さに対する太さ、margin は奥行きの差を同じ物とみなす幅 (m) */
+  focusOutline: { color: 0xff9a92, opacity: 0.92, width: 0.0042, margin: 0.3 },
   grade: { contrast: 1.05, saturation: 0.9, vignette: 0.34, grain: 0.018, shadowTint: 0xb2bccd, lightTint: 0xfff0dd },
   /** 同時に使う点光源の数と、届かせる距離 (m) */
   lights: { count: 5, range: 62 },
-  torch: { color: 0xffab66, intensity: 24, distance: 13, decay: 2, flicker: 0.3 }
+  torch: { color: 0xffab66, intensity: 24, distance: 13, decay: 2, flicker: 0.3 },
+  /** 祠の火。height は地面からの高さ、front は中心から手前への距離 (m) */
+  shrineFlame: { height: 0.37, front: 0.38, size: 0.17, color: 0xffb070, intensity: 5, distance: 6, flicker: 0.3 }
 } as const
 
 export const PALETTE = {

@@ -82,6 +82,8 @@ export interface Enemy extends StrikeSource {
   readonly body: CharacterBody
   readonly health: number
   readonly alive: boolean
+  /** この土地にいるか。均衡の傾きによっては現れない */
+  readonly present: boolean
   readonly attacking: boolean
   readonly threatening: boolean
   /** 同じ種類の敵が同時に攻撃できる数 */
@@ -103,6 +105,8 @@ export interface Enemy extends StrikeSource {
   receiveHit (hit: EnemyHit): 'hurt' | 'guarded'
   readonly readyToRespawn: boolean
   respawn (): void
+  /** 倒さずに、この土地から去らせる。respawn で戻る */
+  banish (): void
   getPose (alpha: number): EnemyPose
   dispose (): void
 }

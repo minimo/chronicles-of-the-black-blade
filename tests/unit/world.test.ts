@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { PEOPLE } from '../../data/people'
+import { ALTARS, INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
 import { WORLD } from '../../data/world'
@@ -9,7 +11,7 @@ const DT = SIMULATION.fixedStep
 const PLACES = {
   村: { x: -14, z: 141 }, 村の門: { x: -14, z: 116 }, 遺跡: { x: 0, z: -4 }, 野営地: { x: 97, z: 67 }, 法の祭壇: { x: 134, z: -56 },
   砦: { x: 148, z: -150 }, 混沌の祭壇: { x: -159, z: -62 }, 古戦場: { x: -68, z: -128 }, ねぐら: { x: 20, z: -170 },
-  立石の丘: { x: 84, z: -112 }, 西の街道: { x: -130, z: 88 }, 東の街道: { x: 150, z: 82 }
+  立石の丘: { x: 84, z: -106 }, 西の街道: { x: -130, z: 88 }, 東の街道: { x: 150, z: 82 }
 }
 
 let sim: Simulation
@@ -70,6 +72,54 @@ describe('世界のつながり', () => {
     }
   })
 
+  /** 手の届く距離に、歩いて立てる所があるか */
+  const isTouchable = (x: number, z: number, reach: number) => {
+    const span = Math.ceil(reach)
+    for (let dx = -span; dx <= span; dx++) {
+      for (let dz = -span; dz <= span; dz++) {
+        const [cx, cz] = [Math.round(x) + dx, Math.round(z) + dz]
+        if (reached[cell(cx, cz)] && Math.hypot(cx - x, cz - z) < reach) return true
+      }
+    }
+    return false
+  }
+
+  it('宝箱と石板は、正面から手が届く', () => {
+    const { chest, tablet } = INTERACTION.reach
+    for (const [list, reach] of [[sim.layout.chests, chest], [sim.layout.tablets, tablet]] as const) {
+      for (const { model, position: { x, z }, yaw } of list) {
+        const front = { x: x + Math.sin(yaw) * reach * 0.6, z: z + Math.cos(yaw) * reach * 0.6 }
+        expect(isTouchable(front.x, front.z, 1), `${model} (${x}, ${z})`).toBe(true)
+      }
+    }
+  })
+
+  it('祠の正面に、歩いて行って立てる', () => {
+    for (const { position: { x, z }, yaw } of sim.layout.sites.shrines!) {
+      expect(isTouchable(x + Math.sin(yaw) * 1.4, z + Math.cos(yaw) * 1.4, 1), `祠 (${x}, ${z})`).toBe(true)
+    }
+  })
+
+  it('村の住人が、物に埋まらずに決まった場所を巡れる', () => {
+    for (const { stops, name } of Object.values(PEOPLE)) {
+      for (const { x, z } of stops) {
+        const from = { x, y: sim.terrain.heightAt(x, z) + 1, z }
+        expect(sim.physics.sweepSphere(from, { ...from, y: from.y + 0.2 }, 0.3), `${name} (${x}, ${z})`).toBe(1)
+      }
+    }
+    sim.player.body.teleport({ x: -18, y: sim.terrain.heightAt(-18, 170) + 0.05, z: 170 }, 0)
+    const waiting = new Map(sim.villagers.map((villager) => [villager.id, new Set(PEOPLE[villager.id].stops.keys())]))
+    for (let i = 0; i < 110 / DT; i++) {
+      sim.step(DT, { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }, true)
+      if (i % 30 > 0) continue
+      for (const { id, body: { position, speed } } of sim.villagers) {
+        if (speed > 0.05) continue
+        PEOPLE[id].stops.forEach(({ x, z }, k) => { if (Math.hypot(position.x - x, position.z - z) < 0.6) waiting.get(id)!.delete(k) })
+      }
+    }
+    for (const [id, left] of waiting) expect([...left], id).toEqual([])
+  })
+
   it('外周の岩壁を越えられない', () => {
     const { start } = WORLD.terrain.rim
     let outside = 0
@@ -91,20 +141,27 @@ describe('世界を走る', () => {
     }
   }
 
-  it('街道を走り抜けられ、道の途中で物に阻まれない', () => {
-    for (const line of WORLD.roads.lines) {
-      const points = line.filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) < WORLD.terrain.rim.start - 6)
-      const [first, ...rest] = points
-      const { player } = sim
-      player.body.teleport({ x: first![0], y: sim.terrain.heightAt(first![0], first![1]) + 0.05, z: first![1] }, 0)
-      for (const [x, z] of rest) {
-        const away = () => Math.hypot(x - player.body.position.x, z - player.body.position.z)
-        const limit = away() / PLAYER.movement.runSpeed + 6
-        for (let time = 0; time < limit && away() > 3; time += 0.25) {
-          run(0.25, Math.atan2(x - player.body.position.x, z - player.body.position.z), () => { player.health = 100 })
-        }
-        expect(away(), `(${x}, ${z}) へ向かう途中 (${player.body.position.x.toFixed(1)}, ${player.body.position.z.toFixed(1)})`).toBeLessThan(3.5)
+  it.each(WORLD.roads.lines.map((line, index) => ({ line, index })))('街道 $index を走り抜けられ、途中で物に阻まれない', ({ line }) => {
+    const points = line.filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) < WORLD.terrain.rim.start - 6)
+    const [first, ...rest] = points
+    const { player } = sim
+    player.body.teleport({ x: first![0], y: sim.terrain.heightAt(first![0], first![1]) + 0.05, z: first![1] }, 0)
+    for (const [x, z] of rest) {
+      const away = () => Math.hypot(x - player.body.position.x, z - player.body.position.z)
+      const limit = away() / PLAYER.movement.runSpeed + 6
+      for (let time = 0; time < limit && away() > 3; time += 0.25) {
+        run(0.25, Math.atan2(x - player.body.position.x, z - player.body.position.z), () => { player.health = 100 })
       }
+      expect(away(), `(${x}, ${z}) へ向かう途中 (${player.body.position.x.toFixed(1)}, ${player.body.position.z.toFixed(1)})`).toBeLessThan(3.5)
+    }
+  })
+
+  it('祭壇の段を上り、手の届く所まで近づける', () => {
+    for (const [from, { name, x, z }] of [[PLACES.法の祭壇, ALTARS.law], [PLACES.混沌の祭壇, ALTARS.chaos]] as const) {
+      const yaw = Math.atan2(x - from.x, z - from.z)
+      sim.player.body.teleport({ x: from.x, y: sim.terrain.heightAt(from.x, from.z) + 0.05, z: from.z }, yaw)
+      run(2.4, yaw, () => { sim.player.stamina = 100 })
+      expect(sim.reachable?.spot.name, `${sim.player.body.position.x.toFixed(1)}, ${sim.player.body.position.z.toFixed(1)}`).toBe(name)
     }
   })
 

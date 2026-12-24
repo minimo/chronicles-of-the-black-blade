@@ -10,13 +10,6 @@ const SIZE = 512
 /** 石畳がこの割合を超えた所には草を生やさない */
 const PAVED_LIMIT = 90
 
-export interface CoverSample {
-  woods: number
-  dirt: number
-  stone: number
-  paved: number
-}
-
 /** 地面の種類の分布。色の塗り分けと、草の生え方の両方がこれを参照する */
 export class GroundCover {
   readonly size = SIZE

@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { CAMERA } from '../../data/camera'
 import { PLAYER_COMBAT } from '../../data/combat'
 import { HERO_ANIMATION } from '../../data/heroAnimation'
@@ -268,6 +268,83 @@ describe('カメラ', () => {
       expect(Math.abs(wrapAngle(angle - camera.yaw))).toBeCloseTo(CAMERA.target.offset, 1)
     }
     player.dispose()
+  })
+
+  describe('主人公の向きへの回り込み', () => {
+    let player: Player
+    let camera: FollowCamera
+
+    beforeEach(() => {
+      player = spawn(0, 14)
+      camera = new FollowCamera(physics, (x, z) => terrain.heightAt(x, z))
+      camera.snapTo(positionOf(player), 0)
+    })
+
+    afterEach(() => player.dispose())
+
+    /** move を呼びながら進め、1コマごとの旋回の速さ (rad/s) を返す */
+    function speeds (seconds: number, move: () => void): number[] {
+      return Array.from({ length: Math.round(seconds / DT) }, () => {
+        const before = camera.yaw
+        move()
+        camera.update(DT, positionOf(player))
+        return (camera.yaw - before) / DT
+      })
+    }
+
+    const jump = (values: number[]) => Math.max(...values.map((value, i) => Math.abs(value - (values[i - 1] ?? 0))))
+
+    it.each([0.5, 1.6, -1.6, 3])('%s rad 離れていても、急に動き出さず、行き過ぎずに真後ろへ着く', (facing) => {
+      const log = speeds(1.6, () => camera.follow(DT, facing, false))
+      expect(camera.yaw).toBeCloseTo(facing, 1)
+      // 逆へ戻る動きがない
+      expect(Math.min(...log.map((speed) => speed * Math.sign(facing)))).toBeGreaterThan(-1e-6)
+      expect(Math.max(...log.map(Math.abs))).toBeLessThanOrEqual(CAMERA.turn.maxSpeed + 1e-6)
+      // 1コマで変わる速さは、着くまでの間ずっと小さい
+      expect(jump(log)).toBeLessThan(CAMERA.turn.maxSpeed * 0.45)
+    })
+
+    it('注視している敵を少し横から映し、回り込む敵を追い続ける', () => {
+      const { offset } = CAMERA.target
+      speeds(1.5, () => camera.follow(DT, 1.2, true))
+      expect(Math.abs(wrapAngle(1.2 - camera.yaw))).toBeCloseTo(offset, 1)
+      let facing = 1.2
+      speeds(3, () => {
+        facing += 1.2 * DT
+        camera.follow(DT, facing, true)
+        expect(Math.abs(wrapAngle(facing - camera.yaw))).toBeLessThan(0.75)
+      })
+    })
+
+    it('途中でやめても、急に止まらずに短い間で落ち着く', () => {
+      const log = speeds(0.25, () => camera.follow(DT, 1.6, false))
+      const from = camera.yaw
+      log.push(...speeds(0.5, () => {}))
+      expect(jump(log)).toBeLessThan(CAMERA.turn.maxSpeed * 0.45)
+      expect(Math.abs(log.at(-1)!)).toBeLessThan(0.01)
+      expect(camera.yaw - from).toBeLessThan(0.3)
+    })
+
+    it('回り込んでいる間に見回した分は残り、やめてから追い直すと正面へ戻る', () => {
+      speeds(0.1, () => camera.follow(DT, 1, false))
+      camera.look(200, 0, settings)
+      speeds(2, () => camera.follow(DT, 1, false))
+      expect(1 - camera.yaw).toBeCloseTo(200 * CAMERA.sensitivity, 2)
+      speeds(0.1, () => {})
+      speeds(2, () => camera.follow(DT, 1, false))
+      expect(camera.yaw).toBeCloseTo(1, 2)
+    })
+
+    it('選んだ敵がすぐ近くを横切っても、勢いで回り続けない', () => {
+      const position = positionOf(player)
+      const at = (angle: number, distance: number) =>
+        ({ x: position.x + Math.sin(angle) * distance, y: 0, z: position.z + Math.cos(angle) * distance })
+      speeds(0.3, () => camera.track(DT, position, at(2.5, 4)))
+      const from = camera.yaw
+      const log = speeds(1, () => camera.track(DT, position, at(2.5, 0.5)))
+      expect(Math.abs(log.at(-1)!)).toBeLessThan(0.02)
+      expect(camera.yaw - from).toBeLessThan(1)
+    })
   })
 
   it('走り回りながら旋回しても、壁、岩、地面の内部に入らない', () => {

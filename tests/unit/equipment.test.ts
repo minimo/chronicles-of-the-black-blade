@@ -13,7 +13,7 @@ const motions = loadMotions('hero')
 const HEM_POINTS = 13
 const STANDING: PlayerPose = {
   position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0, yawRate: 0, verticalSpeed: 0, grounded: true,
-  action: 'move', actionTime: 0, attack: 'light1', armed: false, wantsMove: false, moveAngle: 0
+  action: 'move', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: false, wantsMove: false, moveAngle: 0
 }
 
 /** 主人公を動かし、毎コマの骨の位置と一緒に check を呼ぶ */

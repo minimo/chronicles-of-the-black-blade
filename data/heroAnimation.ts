@@ -34,6 +34,8 @@ export const HERO_ANIMATION = {
   },
   /** 構えるときと、歩いた後に止まるとき、片足ずつ踏み替えて構えの足幅にする */
   guardStep: { duration: 0.24, delay: 0.17, lift: 0.07, liftDistance: 0.3 },
+  /** 構えて立ったまま敵へ向き直るときの足の踏み替え。角度は、体の向きに対する足の遅れ (rad) */
+  guardTurn: { from: 0.28, settleDelay: 0.12, settled: 0.08, limit: 0.6, duration: 0.18, lift: 0.05 },
   /** これより遅ければ立ち止まっているとみなす (m/s) */
   movingSpeed: 0.3,
   /**
@@ -51,7 +53,7 @@ export const HERO_ANIMATION = {
 
   /** 動きを切り替えるときに姿勢の差を消す時間 (秒)。攻撃は判定が出る前に終える */
   blend: {
-    move: 0.24, idle: 0.38, stop: 0.2, land: 0.1, attack: 0.15, dodge: 0.13, draw: 0.16, sheathe: 0.18, drink: 0.24,
+    move: 0.24, idle: 0.38, stop: 0.2, land: 0.1, attack: 0.15, dodge: 0.13, draw: 0.16, sheathe: 0.18, drink: 0.24, cast: 0.16, interact: 0.26,
     guard: 0.16, guardWalk: 0.2, guardSettle: 0.34, guardHit: 0.06, guardBreak: 0.09, hurt: 0.08, dead: 0.14
   },
   /** 切り替えの直前の勢いとして引き継ぐ、関節の速さの上限 (rad/s) */

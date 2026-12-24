@@ -21,8 +21,9 @@
 - 攻撃の軌道は演技から書き出した JSON (主人公は `data/attackPaths.json`、略奪者は `data/marauderPaths.json`、獣は `data/beastParts.json`) だけを使う。手で直さず、`tools/assets/build_*_motions.py` を変えて `.bin` と一緒に作り直す。判定と見た目を別々に作らない
 - 構造物の当たり判定 `data/structureSolids.json` は `tools/assets/build_structures.py` が `structures.glb` と一緒に書き出す。片方だけを直さない
 - 敵は `EnemyBase` を継承して作る。配置は `data/world.ts` に書き、開始地点から歩いて届くことを `tests/unit/world.test.ts` で確かめる
-- 演出と音は `CombatEvent` を受けて動かす。ロジックから直接呼ばない
-- 素材は利用条件を確認できる CC0 のものだけを使い、出典を `docs/ASSETS.md` に記録する。例外は主人公と人型の敵の動きに使う Mixamo だけ。元データではなく加工済みの物だけを `public/assets` に置き、Mixamo の FBX はリポジトリに入れない
+- 演出、音、画面の知らせは `CombatEvent` を受けて動かす。ロジックから直接呼ばない
+- 旅の進み (所持品、依頼、均衡、開けた宝箱) は `Adventure` だけが持つ。保存する項目を変えたら `SAVE_VERSION` を上げ、`parseSave` で確かめて読む
+- 素材は利用条件を確認できる CC0 のものだけを使い、出典を `docs/ASSETS.md` に記録する。例外は主人公、村人、人型の敵の動きに使う Mixamo だけ。元データではなく加工済みの物だけを `public/assets` に置き、Mixamo の FBX はリポジトリに入れない
 - `*_detail` 画像は青に高さが入っている。使う材質には `PACKED_NORMAL` を適用する
 - 調整値は `data/` に置く。ロジックに直接書かない
 - 重さは加減速と旋回で表現し、入力遅延は加えない

@@ -1,9 +1,14 @@
 import {
   Color, DepthTexture, HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, RGBFormat, Scene, ShaderMaterial,
-  UnsignedInt101111Type, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type IUniform, type PerspectiveCamera, type Texture, type WebGLRenderer
+  UnsignedInt101111Type, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type IUniform, type Object3D, type PerspectiveCamera,
+  type Texture, type WebGLRenderer
 } from 'three'
+import type { BALANCE_LIGHT } from '../../data/balance'
 import { RENDERING } from '../../data/rendering'
+import { lerp } from '../core/math'
 import { SUN_DIRECTION } from './atmosphere'
+import { DEPTH_GLSL } from './depth'
+import { FOCUS_OUTLINE_GLSL, FocusOutline } from './FocusOutline'
 
 const BLOOM_LEVELS = 5
 
@@ -14,25 +19,12 @@ const VERTEX = `
     gl_Position = vec4(position.xy, 0.0, 1.0);
   }`
 
-const DEPTH = `
-  uniform sampler2D tDepth;
-  uniform vec2 uClip;
-  uniform vec2 uTangent;
-  float viewDepth (vec2 uv) {
-    float z = texture2D(tDepth, uv).r * 2.0 - 1.0;
-    return 2.0 * uClip.x * uClip.y / (uClip.y + uClip.x - z * (uClip.y - uClip.x));
-  }
-  vec3 viewPosition (vec2 uv) {
-    float depth = viewDepth(uv);
-    return vec3((uv * 2.0 - 1.0) * uTangent * depth, -depth);
-  }`
-
 const OCCLUSION = `
   varying vec2 vUv;
   uniform vec2 uTexel;
   uniform float uRadius;
   uniform float uBias;
-  ${DEPTH}
+  ${DEPTH_GLSL}
   // 半分の解像度では奥行きの画素の境目を読むことになるため、必ず画素の中心に合わせる
   vec3 surfaceAt (vec2 uv) {
     vec2 size = vec2(textureSize(tDepth, 0));
@@ -65,7 +57,7 @@ const OCCLUSION_BLUR = `
   varying vec2 vUv;
   uniform sampler2D tSource;
   uniform vec2 uTexel;
-  ${DEPTH}
+  ${DEPTH_GLSL}
   void main () {
     float center = viewDepth(vUv);
     float sum = 0.0;
@@ -115,7 +107,7 @@ const LIGHT_SHAFTS = `
   uniform sampler2D tSource;
   uniform vec3 uSun;
   uniform float uDecay;
-  ${DEPTH}
+  ${DEPTH_GLSL}
   void main () {
     vec2 pace = (vUv - uSun.xy) / 32.0 * 0.85;
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -162,6 +154,10 @@ const COMPOSE = `
   uniform vec3 uShadowTint;
   uniform vec3 uLightTint;
   uniform vec3 uSunColor;
+  uniform vec3 uHaze;
+  uniform float uHazeAmount;
+  ${DEPTH_GLSL}
+  ${FOCUS_OUTLINE_GLSL}
 
   // Stephen Hill による ACES の近似
   vec3 filmic (vec3 color) {
@@ -179,6 +175,8 @@ const COMPOSE = `
     color *= mix(1.0, mix(open, 1.0, bright), uOcclusion);
     color += texture2D(tBloom, vUv).rgb * uBloom;
     color += uSunColor * texture2D(tShafts, vUv).r * uShafts;
+    // 均衡の傾きに応じた色の霧。遠い景色と空ほど濃く染まる
+    color = mix(color, uHaze * (0.25 + bright * 1.4), uHazeAmount * (1.0 - exp(-viewDepth(vUv) * 0.022)));
     color = filmic(color * uExposure);
 
     float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
@@ -186,6 +184,7 @@ const COMPOSE = `
     color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, uSaturation);
     color = pow(color, vec3(1.0 / 2.2));
     color = clamp((color - 0.42) * uContrast + 0.42, 0.0, 1.0);
+    if (uFocus > 0.0) color = mix(color, uFocusColor, focusOutline(vUv) * uFocus);
     vec2 edge = vUv - 0.5;
     color *= 1.0 - dot(edge, edge) * 2.0 * uVignette;
     float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
@@ -203,6 +202,9 @@ function tint (hex: number): Color {
   const color = new Color(hex)
   return color.multiplyScalar(1 / (color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722))
 }
+
+/** 均衡の傾き切った土地の色調 */
+export type Mood = (typeof BALANCE_LIGHT)[keyof typeof BALANCE_LIGHT]
 
 export interface PostProcessQuality {
   samples: number
@@ -223,6 +225,8 @@ export class PostProcess {
   private readonly clip = new Vector2()
   private readonly tangent = new Vector2()
   private readonly sun = new Vector3()
+  private readonly moodColor = new Color()
+  private readonly focusOutline = new FocusOutline({ uClip: { value: this.clip }, uTangent: { value: this.tangent } })
 
   private readonly occlusion = pass(OCCLUSION, {
     tDepth: { value: null }, uClip: { value: this.clip }, uTangent: { value: this.tangent }, uTexel: { value: new Vector2() },
@@ -250,7 +254,8 @@ export class PostProcess {
     uSaturation: { value: RENDERING.grade.saturation }, uVignette: { value: RENDERING.grade.vignette },
     uGrain: { value: RENDERING.grade.grain }, uTime: { value: 0 },
     uShadowTint: { value: tint(RENDERING.grade.shadowTint) }, uLightTint: { value: tint(RENDERING.grade.lightTint) },
-    uSunColor: { value: new Color(RENDERING.sun.color) }
+    uSunColor: { value: new Color(RENDERING.sun.color) }, uHaze: { value: new Color() }, uHazeAmount: { value: 0 },
+    tDepth: { value: null }, uClip: { value: this.clip }, uTangent: { value: this.tangent }, ...this.focusOutline.uniforms
   })
 
   constructor (private readonly renderer: WebGLRenderer, private quality: PostProcessQuality) {
@@ -268,15 +273,29 @@ export class PostProcess {
     this.setSize(width, height)
   }
 
+  /** 画面全体の色調を、amount の割合だけ mood へ寄せる */
+  setMood (mood: Mood, amount: number): void {
+    const { uniforms } = this.compose
+    const { grade, sun } = RENDERING
+    uniforms.uShadowTint!.value.copy(tint(grade.shadowTint)).lerp(tint(mood.shadowTint), amount)
+    uniforms.uLightTint!.value.copy(tint(grade.lightTint)).lerp(tint(mood.lightTint), amount)
+    uniforms.uSaturation!.value = grade.saturation * lerp(1, mood.saturation, amount)
+    uniforms.uSunColor!.value.set(sun.color).lerp(this.moodColor.set(mood.sun), amount)
+    uniforms.uHaze!.value.set(mood.haze)
+    uniforms.uHazeAmount!.value = mood.hazeAmount * amount
+  }
+
   setSize (width: number, height: number): void {
     this.target.setSize(width, height)
+    this.focusOutline.setSize(width, height)
     for (const target of this.half) target.setSize(Math.ceil(width / 2), Math.ceil(height / 2))
     for (const target of this.shafts) target.setSize(Math.ceil(width / 4), Math.ceil(height / 4))
     this.down.forEach((target, i) => target.setSize(Math.ceil(width / 2 ** (i + 1)), Math.ceil(height / 2 ** (i + 1))))
     this.up.forEach((target, i) => target.setSize(Math.ceil(width / 2 ** (i + 1)), Math.ceil(height / 2 ** (i + 1))))
   }
 
-  render (scene: Scene, camera: PerspectiveCamera, time: number): void {
+  /** focus は薄赤で縁取る物。scene に含まれている必要がある */
+  render (scene: Scene, camera: PerspectiveCamera, time: number, focus: Object3D | null = null): void {
     this.renderer.setRenderTarget(this.target)
     this.renderer.render(scene, camera)
 
@@ -284,6 +303,7 @@ export class PostProcess {
     const tangent = Math.tan((camera.fov * Math.PI) / 360)
     this.tangent.set(tangent * camera.aspect, tangent)
     const { compose } = this
+    this.focusOutline.render(this.renderer, focus, camera, this.target.depthTexture)
     this.renderBloom()
 
     compose.uniforms.uOcclusion!.value = this.quality.ambientOcclusion ? RENDERING.ambientOcclusion.strength : 0
@@ -293,6 +313,7 @@ export class PostProcess {
     if (facing > 0) this.renderShafts()
 
     compose.uniforms.tScene!.value = this.target.texture
+    compose.uniforms.tDepth!.value = this.target.depthTexture
     compose.uniforms.tBloom!.value = this.up[0]!.texture
     compose.uniforms.tOcclusion!.value = this.half[1].texture
     compose.uniforms.tShafts!.value = this.shafts[1].texture
@@ -306,6 +327,7 @@ export class PostProcess {
     for (const material of [this.occlusion, this.occlusionBlur, this.downsample, this.upsample, this.shaftPass, this.shaftBlur, this.compose]) {
       material.dispose()
     }
+    this.focusOutline.dispose()
     this.quad.geometry.dispose()
   }
 

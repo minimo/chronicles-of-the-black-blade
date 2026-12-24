@@ -6,6 +6,7 @@ import { SkinnedModel } from '../animation/SkinnedModel'
 import { clamp, damp, moveToward, smoothstep } from '../core/math'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import { disposeObject } from '../rendering/disposeObject'
+import type { Equipment } from '../systems/Inventory'
 import type { CharacterView } from './CharacterView'
 import { ClothCape, type CapeCollider, type CapeFrame, type CapePlate } from './ClothCape'
 import { HeroMotion } from './HeroMotion'
@@ -46,10 +47,13 @@ const createMount = (): Mount => ({ position: new Vector3(), rotation: new Quate
 export class AdventurerView implements CharacterView {
   readonly rig = createHeroRig()
   readonly object = new Group()
+  readonly palm = new Vector3()
   private readonly skeleton: Skeleton
   private readonly motion: HeroMotion
   private readonly model: SkinnedModel | null = null
   private readonly cape: ClothCape | null = null
+  private readonly dress: ((equipment: Equipment) => void) | null = null
+  private worn: Equipment | null = null
   private readonly capeColliders: CapeCollider[] = CAPE_BODY.map((radius) => ({ from: new Vector3(), to: new Vector3(), radius }))
   private readonly capeFrame: CapeFrame = { back: new Vector3(), up: new Vector3(), waist: new Vector3() }
   private readonly bones: Record<'hips' | 'spine' | 'chest' | 'leftForeArm' | 'leftHand' | 'rightHand', number>
@@ -99,9 +103,16 @@ export class AdventurerView implements CharacterView {
     if (!assets) return
     this.model = new SkinnedModel(assets.hero, motions)
     rig.root.add(this.model.object)
-    attachEquipment(rig, assets)
+    this.dress = attachEquipment(rig, assets, this.model.object)
     this.cape = new ClothCape(assets.cloth)
     this.object.add(this.cape.object)
+  }
+
+  wear (equipment: Equipment): void {
+    // 装備を替えるたびに、新しい組が渡される
+    if (equipment === this.worn) return
+    this.worn = equipment
+    this.dress?.(equipment)
   }
 
   update (dt: number, state: PlayerPose): void {
@@ -124,6 +135,8 @@ export class AdventurerView implements CharacterView {
     this.placeEquipment(dt, state)
     this.model?.apply(motion.pose)
     rig.root.updateMatrixWorld(true)
+    skeleton.turnOf(this.bones.leftHand, this.turn)
+    rig.root.localToWorld(this.palm.copy(HANDS.left.grip).applyQuaternion(this.turn).add(skeleton.positions[this.bones.leftHand]!))
     this.updateCape(dt)
   }
 

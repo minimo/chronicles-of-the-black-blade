@@ -64,7 +64,7 @@ export function resolveCombat (
       const direction = horizontalDirection(player.body.position, enemy.body.position)
       const heavy = attack.hitStop > 0.08
       const outcome = enemy.receiveHit({
-        part: contact.part, damage: attack.damage * contact.multiplier, stagger: attack.stagger, heavy, direction, knockback: attack.knockback
+        part: contact.part, damage: attack.damage * player.power * contact.multiplier, stagger: attack.stagger, heavy, direction, knockback: attack.knockback
       })
       // 盾で受けられたら、火花は斬った側へ散る
       if (outcome === 'guarded') emit({ type: 'guard', position: contact.point, direction })

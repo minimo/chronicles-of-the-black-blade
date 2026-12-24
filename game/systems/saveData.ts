@@ -1,0 +1,101 @@
+import { BALANCE } from '../../data/balance'
+import { PLAYER_COMBAT } from '../../data/combat'
+import { ITEMS, MAX_POTIONS, type EquipSlot, type ItemId } from '../../data/items'
+import { MAGIC } from '../../data/magic'
+import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
+import { QUESTS, type QuestId } from '../../data/quests'
+import { WORLD } from '../../data/world'
+import { clamp } from '../core/math'
+import type { Vec3 } from '../types'
+import type { Equipment, ItemCounts } from './Inventory'
+import type { QuestRecord } from './QuestLog'
+
+export const SAVE_VERSION = 1
+
+/** 保存する内容。ここに無いものは、読み込んだ時に初めの状態へ戻る */
+export interface SaveData {
+  version: typeof SAVE_VERSION
+  name: string
+  position: Vec3
+  yaw: number
+  health: number
+  stamina: number
+  mana: number
+  gold: number
+  items: ItemCounts
+  equipment: Equipment
+  quests: Partial<Record<QuestId, QuestRecord>>
+  inscriptions: InscriptionId[]
+  balance: number
+  openedChests: ChestId[]
+  beastSlain: boolean
+}
+
+export const NAME_LENGTH = 12
+export const DEFAULT_NAME = '名もなき冒険者'
+
+export function toHeroName (value: string): string {
+  return [...value.trim()].slice(0, NAME_LENGTH).join('') || DEFAULT_NAME
+}
+
+type Json = Record<string, unknown>
+const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const keysOf = <K extends string>(record: Record<K, unknown>) => new Set<string>(Object.keys(record))
+
+function listOf<K extends string> (value: unknown, known: Record<K, unknown>): K[] {
+  const keys = keysOf(known)
+  return Array.isArray(value) ? [...new Set(value.filter((id): id is K => typeof id === 'string' && keys.has(id)))] : []
+}
+
+/**
+ * 保存された内容を確かめて読み取る。古い形式や壊れた内容なら null を返す。
+ * 途中の値だけが範囲を外れていれば、遊べる範囲へ収める
+ */
+export function parseSave (value: unknown): SaveData | null {
+  if (!isObject(value) || value.version !== SAVE_VERSION) return null
+  const { position, equipment, items, quests } = value
+  if (!isObject(position) || !isNumber(position.x) || !isNumber(position.y) || !isNumber(position.z)) return null
+  const half = WORLD.terrain.size / 2
+  if (Math.abs(position.x) > half || Math.abs(position.z) > half) return null
+  if (!isObject(equipment) || !isObject(items) || !isObject(quests)) return null
+  const numbers = [value.health, value.stamina, value.mana, value.gold, value.balance, value.yaw]
+  if (!numbers.every(isNumber)) return null
+  const [health, stamina, mana, gold, balance, yaw] = numbers as [number, number, number, number, number, number]
+
+  const known = keysOf(ITEMS)
+  const counts: ItemCounts = {}
+  for (const [id, count] of Object.entries(items)) {
+    if (known.has(id) && isNumber(count) && count >= 1) counts[id as ItemId] = Math.min(Math.floor(count), id === 'potion' ? MAX_POTIONS : 99)
+  }
+  const worn = {} as Equipment
+  for (const slot of ['sword', 'shield', 'armor'] satisfies EquipSlot[]) {
+    const id = equipment[slot]
+    if (typeof id !== 'string' || !known.has(id) || ITEMS[id as ItemId].kind !== slot || !counts[id as ItemId]) return null
+    worn[slot] = id as ItemId
+  }
+  const records: SaveData['quests'] = {}
+  for (const id of Object.keys(QUESTS) as QuestId[]) {
+    const record = quests[id]
+    if (!isObject(record) || !isNumber(record.count)) continue
+    const { stage } = record
+    if (stage === 'active' || stage === 'ready' || stage === 'done') records[id] = { stage, count: Math.max(0, Math.floor(record.count)) }
+  }
+  return {
+    version: SAVE_VERSION,
+    name: toHeroName(typeof value.name === 'string' ? value.name : ''),
+    position: { x: position.x, y: position.y, z: position.z },
+    yaw,
+    health: clamp(health, 1, PLAYER_COMBAT.maxHealth),
+    stamina: clamp(stamina, 0, PLAYER_COMBAT.maxStamina),
+    mana: clamp(mana, 0, MAGIC.maxMana),
+    gold: Math.max(0, Math.floor(gold)),
+    items: counts,
+    equipment: worn,
+    quests: records,
+    inscriptions: listOf(value.inscriptions, INSCRIPTIONS),
+    balance: clamp(balance, -BALANCE.limit, BALANCE.limit),
+    openedChests: listOf(value.openedChests, CHESTS),
+    beastSlain: value.beastSlain === true
+  }
+}

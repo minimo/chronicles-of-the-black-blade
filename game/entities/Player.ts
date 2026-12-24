@@ -1,8 +1,13 @@
 import { ATTACKS, PLAYER_COMBAT as COMBAT, type AttackId } from '../../data/combat'
+import { MAGIC, SPELL_ORDER, SPELLS, type SpellId } from '../../data/magic'
+import { INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
-import { clamp, lerp, moveToward, wrapAngle } from '../core/math'
+import { clamp, lerp, localToWorld, moveToward, smoothstep, wrapAngle } from '../core/math'
+import { NO_MODIFIERS, type Modifiers } from '../systems/Adventure'
 import { bladeSegment, DODGE_TRAVEL, sampleAdvance, sampleLeapHeight, type BladeSegment } from '../systems/attackMotion'
 import type { CombatEvent } from '../systems/combatEvents'
+import type { Gesture } from '../systems/interactions'
+import { Inventory } from '../systems/Inventory'
 import type { PhysicsWorld } from '../systems/PhysicsWorld'
 import type { GameAction, Vec3 } from '../types'
 import { CharacterBody } from './CharacterBody'
@@ -23,13 +28,28 @@ export interface PlayerIntent {
   cameraYaw: number
   /** 方向入力がないときに攻撃を向ける角度。近くに敵がいなければ null */
   assistYaw: number | null
+  /** ガード中に注視している敵の方角。注視していなければ null */
+  focusYaw?: number | null
   /** yaw の方向から左右 angle 以内、range 以内で最も近い敵。渡さなければ、跳躍攻撃を敵に合わせない */
   findEnemy?: (yaw: number, range: number, angle: number) => Bearing | null
+  /** 魔力の弾丸を撃つ方角。渡さなければ体の向き */
+  aimYaw?: number
+  /** 左手の位置から弾を撃ち出す */
+  launchBolt?: (from: Vec3, yaw: number) => void
+  /** 手の届く所にある物。なければ null */
+  interaction?: Interaction | null
+}
+
+export interface Interaction {
+  yaw: number
+  /** 手を伸ばす演技。null なら、その場ですぐに働く */
+  gesture: Gesture | null
+  act: () => void
 }
 
 export type PlayerAction =
   | 'move' | 'draw' | 'sheathe' | 'attack' | 'guard' | 'guardHit' | 'guardBreak'
-  | 'dodge' | 'drink' | 'hurt' | 'dead'
+  | 'dodge' | 'drink' | 'cast' | 'interact' | 'hurt' | 'dead'
 
 export interface PlayerPose {
   position: Vec3
@@ -41,6 +61,9 @@ export interface PlayerPose {
   action: PlayerAction
   actionTime: number
   attack: AttackId
+  /** 唱えている魔術と、物に触れる演技 */
+  spell: SpellId
+  gesture: Gesture
   /** 剣と盾を手に持っているか */
   armed: boolean
   /** 移動の入力があるか。止まろうとしている間は false */
@@ -51,7 +74,9 @@ export interface PlayerPose {
 
 export type HitResult = 'ignored' | 'evaded' | 'guarded' | 'broken' | 'hurt' | 'dead'
 
-const BUFFERED: readonly GameAction[] = ['attack', 'heavy', 'dodge', 'toggleWeapon', 'drawOrAttack', 'sheathe', 'sheatheOrPotion', 'potion']
+const BUFFERED: readonly GameAction[] = ['attack', 'heavy', 'dodge', 'toggleWeapon', 'drawOrAttack', 'sheathe', 'sheatheOrPotion', 'potion', 'cast', 'interact']
+/** SPELL_ORDER と同じ並び */
+const SPELL_ACTIONS: readonly GameAction[] = ['spell1', 'spell2', 'spell3']
 
 /**
  * 主人公の行動と移動のロジック。描画には依存しない。
@@ -61,7 +86,11 @@ export class Player {
   readonly body: CharacterBody
   health: number = COMBAT.maxHealth
   stamina: number = COMBAT.maxStamina
-  potions: number = COMBAT.potion.count
+  mana: number = MAGIC.maxMana
+  /** 次に唱える魔術 */
+  spell: SpellId = 'bolt'
+  /** 加護による倍率 */
+  modifiers: Modifiers = NO_MODIFIERS
   armed = false
   exhausted = false
   /** 1回の攻撃で同じ敵に二度当てないための記録 */
@@ -82,6 +111,14 @@ export class Player {
   /** 跳躍攻撃の向きと、跳ぶ距離の割合 */
   private leapYaw = 0
   private leapTravel = 1
+  private casting: SpellId = 'bolt'
+  private readonly cooldowns: Record<SpellId, number> = { bolt: 0, barrier: 0, heal: 0 }
+  private sinceManaUse = Infinity
+  /** 障壁の残り時間 (秒) */
+  private barrier = 0
+  private gesture: Gesture = 'touch'
+  private touchYaw = 0
+  private touch: (() => void) | null = null
   private sinceStaminaUse = Infinity
   private invulnerable = 0
 
@@ -89,7 +126,8 @@ export class Player {
     physics: PhysicsWorld,
     private readonly spawn: Vec3,
     private readonly spawnYaw: number,
-    private readonly emit: (event: CombatEvent) => void
+    private readonly emit: (event: CombatEvent) => void,
+    readonly inventory = new Inventory()
   ) {
     const { radius, height } = PLAYER.capsule
     this.body = new CharacterBody(physics, spawn, spawnYaw, radius, height, COMBAT.impulseDamping)
@@ -104,13 +142,41 @@ export class Player {
     return this.currentAction === 'draw' || (this.armed && this.currentAction !== 'sheathe')
   }
 
+  get potions (): number {
+    return this.inventory.count('potion')
+  }
+
+  /** 剣と加護による、与えるダメージの倍率 */
+  get power (): number {
+    return this.inventory.attackScale * this.modifiers.dealt
+  }
+
+  /** 障壁の残り時間 (秒)。張っていなければ 0 */
+  get barrierTime (): number {
+    return this.barrier
+  }
+
+  /** 魔術をまた唱えられるまでの時間の割合。0 なら唱えられる */
+  cooldownOf (spell: SpellId): number {
+    return this.cooldowns[spell] / SPELLS[spell].cooldown
+  }
+
+  manaCostOf (spell: SpellId): number {
+    return SPELLS[spell].cost * this.modifiers.cost
+  }
+
   get alive (): boolean {
     return this.currentAction !== 'dead'
   }
 
-  /** 入力を先行入力として受け付ける。実行できる時点で消費する */
+  /** 入力を先行入力として受け付ける。実行できる時点で消費する。魔術の切り替えだけは、行動の途中でもすぐに変える */
   press (action: GameAction): void {
-    if (this.alive && BUFFERED.includes(action)) this.buffer = { action, age: 0 }
+    if (!this.alive) return
+    if (BUFFERED.includes(action)) this.buffer = { action, age: 0 }
+    const { length } = SPELL_ORDER
+    const current = SPELL_ORDER.indexOf(this.spell)
+    const chosen = action === 'nextSpell' ? current + 1 : action === 'previousSpell' ? current - 1 : SPELL_ACTIONS.indexOf(action)
+    if (chosen >= 0 || action === 'previousSpell') this.spell = SPELL_ORDER[(chosen + length) % length]!
   }
 
   /** 時間を進めずに姿勢を保つ (ヒットストップ用) */
@@ -125,9 +191,9 @@ export class Player {
     this.previousActionTime = this.actionTime
     this.actionTime += dt
     this.invulnerable = Math.max(0, this.invulnerable - dt)
-    // 抜刀中に入力した攻撃と、納刀中に入力したポーションは、持ち替えが終わるまで保持する
+    // 抜刀中に入力した攻撃と、納刀中に入力したポーションや調べる操作は、持ち替えが終わるまで保持する
     const switching = this.currentAction === 'draw' ||
-      (this.currentAction === 'sheathe' && this.buffer?.action === 'sheatheOrPotion')
+      (this.currentAction === 'sheathe' && (this.buffer?.action === 'sheatheOrPotion' || this.buffer?.action === 'interact'))
     if (this.buffer && !switching) {
       this.buffer.age += dt
       if (this.buffer.age > COMBAT.inputBuffer) this.buffer = null
@@ -136,6 +202,7 @@ export class Player {
     this.wantsMove = Math.hypot(intent.x, intent.y) > 0.1
     this.transition(intent)
     this.updateStamina(dt, intent)
+    this.updateMagic(dt)
     this.act(dt, intent)
   }
 
@@ -194,12 +261,30 @@ export class Player {
       case 'drink': {
         const { healAt, heal, duration } = COMBAT.potion
         if (this.previousActionTime < healAt && time >= healAt) {
-          this.potions--
+          this.inventory.remove('potion')
           this.health = Math.min(COMBAT.maxHealth, this.health + heal)
           this.emit({ type: 'heal', position: this.body.position })
         }
         if (time < healAt && this.tryDodge(intent)) break
         if (time >= duration) this.finish()
+        break
+      }
+      case 'cast': {
+        const { castTime, cancelFrom, duration } = SPELLS[this.casting]
+        if (this.previousActionTime < castTime && time >= castTime) this.release(intent)
+        if (time < castTime && this.tryDodge(intent)) break
+        if (time >= cancelFrom && this.tryAct(intent)) break
+        if (time >= duration || (time >= cancelFrom && this.wantsMove)) this.finish()
+        break
+      }
+      case 'interact': {
+        const { touchAt, duration } = INTERACTION.gestures[this.gesture]
+        if (time < touchAt && this.tryDodge(intent)) break
+        if (time >= touchAt) {
+          this.touch?.()
+          this.touch = null
+        }
+        if (time >= duration || (time >= touchAt + INTERACTION.releaseAfter && this.wantsMove)) this.finish()
         break
       }
       case 'guardBreak':
@@ -241,6 +326,8 @@ export class Player {
       this.begin('drink')
       return true
     }
+    if (requested === 'cast' && this.tryCast()) return true
+    if (requested === 'interact') return this.tryInteract(intent)
     if (!this.armed) {
       if (this.currentAction === 'draw') return false
       if (this.tryLeap(intent)) return true
@@ -268,6 +355,61 @@ export class Player {
       return true
     }
     return false
+  }
+
+  private tryCast (): boolean {
+    const { spell } = this
+    if (this.cooldowns[spell] > 0 || (spell === 'heal' && this.health >= COMBAT.maxHealth)) return false
+    this.buffer = null
+    if (this.mana < this.manaCostOf(spell)) {
+      this.emit({ type: 'fizzle', position: this.body.position })
+      return false
+    }
+    this.casting = spell
+    this.begin('cast')
+    this.emit({ type: 'chant', spell, position: this.body.position })
+    return true
+  }
+
+  /** 唱え終えた魔術を働かせる。途中でよろめかされたら、魔力は減らない */
+  private release (intent: PlayerIntent): void {
+    const { casting, body } = this
+    this.mana -= Math.min(this.mana, this.manaCostOf(casting))
+    this.sinceManaUse = 0
+    this.cooldowns[casting] = SPELLS[casting].cooldown
+    if (casting === 'bolt') intent.launchBolt?.(localToWorld(MAGIC.bolt.muzzle, body.position, body.yaw), body.yaw)
+    if (casting === 'barrier') {
+      this.barrier = MAGIC.barrier.duration
+      this.emit({ type: 'barrier', position: body.position })
+    }
+    if (casting === 'heal') {
+      this.heal(MAGIC.heal.amount)
+      this.emit({ type: 'heal', position: body.position })
+    }
+  }
+
+  heal (amount: number): void {
+    if (this.alive) this.health = Math.min(COMBAT.maxHealth, this.health + amount)
+  }
+
+  /** 目の前の物に手を伸ばす。武器を手にしていれば、先に納める */
+  private tryInteract ({ interaction }: PlayerIntent): boolean {
+    if (interaction && this.armed) {
+      this.begin('sheathe')
+      this.emit({ type: 'sheathe', position: this.body.position })
+      return true
+    }
+    this.buffer = null
+    if (!interaction) return false
+    if (!interaction.gesture) {
+      interaction.act()
+      return false
+    }
+    this.gesture = interaction.gesture
+    this.touchYaw = interaction.yaw
+    this.touch = interaction.act
+    this.begin('interact')
+    return true
   }
 
   private get wantsLightAttack (): boolean {
@@ -351,9 +493,18 @@ export class Player {
     }
     if (this.sinceStaminaUse > config.regenDelay && this.alive) {
       const ratio = this.currentAction === 'guard' ? config.guardRegenRatio : 1
-      this.stamina = Math.min(COMBAT.maxStamina, this.stamina + config.regen * ratio * dt)
+      this.stamina = Math.min(COMBAT.maxStamina, this.stamina + config.regen * ratio * this.modifiers.staminaRegen * dt)
     }
     if (this.stamina >= config.sprintRecover) this.exhausted = false
+  }
+
+  private updateMagic (dt: number): void {
+    this.sinceManaUse += dt
+    if (this.sinceManaUse > MAGIC.regenDelay && this.alive) this.mana = Math.min(MAGIC.maxMana, this.mana + MAGIC.regen * dt)
+    for (const spell of SPELL_ORDER) this.cooldowns[spell] = Math.max(0, this.cooldowns[spell] - dt)
+    if (this.barrier <= 0) return
+    this.barrier = Math.max(0, this.barrier - dt)
+    if (this.barrier === 0) this.emit({ type: 'barrierEnd', position: this.body.position })
   }
 
   private isSprinting (intent: PlayerIntent): boolean {
@@ -381,7 +532,7 @@ export class Player {
         const attack = ATTACKS[this.attackId]
         // 向きを変えられるのは予備動作の間だけ。振り始めたら軌道を固定する。
         // ガードを押したままなら、方向入力は横歩きのためのものなので、向きには使わない
-        const target = (intent.guard ? null : this.inputYaw(intent)) ?? intent.assistYaw
+        const target = intent.focusYaw ?? (intent.guard ? null : this.inputYaw(intent)) ?? intent.assistYaw
         if (target !== null && time < attack.activeFrom) body.turnToward(target, COMBAT.attackTurnRate * dt)
         const { attackId, previousActionTime } = this
         this.advance(dt, body.yaw, sampleAdvance(attackId, time) - sampleAdvance(attackId, previousActionTime))
@@ -397,8 +548,27 @@ export class Player {
         return
       }
 
+      case 'cast': {
+        const { aimYaw } = intent
+        const aiming = this.casting === 'bolt' && time < SPELLS.bolt.castTime && aimYaw !== undefined
+        if (aiming) body.turnToward(aimYaw, MAGIC.bolt.faceRate * dt)
+        this.advance(dt, body.yaw, 0)
+        return
+      }
+
+      case 'interact':
+        body.turnToward(this.touchYaw, INTERACTION.turnRate * dt)
+        this.advance(dt, body.yaw, 0)
+        return
+
       case 'guard':
+        this.faceFocus(dt, intent)
         this.sidestep(dt, intent)
+        return
+
+      case 'guardHit':
+        this.faceFocus(dt, intent)
+        this.advance(dt, body.yaw, 0)
         return
 
       case 'dead':
@@ -457,11 +627,32 @@ export class Player {
     this.moveSpeed = moveToward(this.moveSpeed, target, rate * dt)
   }
 
-  /** ガード中の移動。構えたときの向きを保ち、入力の方向へ平行に動く */
+  /** 注視している敵へ向き直る。注視していなければ、構えたときの向きを保つ */
+  private faceFocus (dt: number, { focusYaw }: PlayerIntent): void {
+    if (focusYaw === undefined || focusYaw === null) return
+    const { rate, sharpness } = COMBAT.guard.turn
+    const gap = Math.abs(wrapAngle(focusYaw - this.body.yaw))
+    this.body.turnToward(focusYaw, Math.min(rate, gap * sharpness) * dt)
+  }
+
+  /**
+   * ガード中に進む方向。カメラは敵を少し横から映すため、そのまま基準にすると、横歩きで間合いが開いていく。
+   * カメラが敵の方を向いていれば、敵の方向を前とみなす
+   */
+  private guardHeading (intent: PlayerIntent): number | null {
+    const heading = this.inputYaw(intent)
+    const { focusYaw, cameraYaw } = intent
+    if (heading === null || focusYaw === undefined || focusYaw === null) return heading
+    const { full, none } = COMBAT.guard.align
+    const gap = wrapAngle(focusYaw - cameraYaw)
+    return heading + gap * (1 - smoothstep(full, none, Math.abs(gap)))
+  }
+
+  /** ガード中の移動。体の向きとは関係なく、入力の方向へ平行に動く */
   private sidestep (dt: number, intent: PlayerIntent): void {
     const { body } = this
     const { forward, side, back, acceleration } = COMBAT.guard.walk
-    const heading = this.inputYaw(intent)
+    const heading = this.guardHeading(intent)
     let targetX = 0
     let targetZ = 0
     if (heading !== null) {
@@ -545,7 +736,11 @@ export class Player {
       taken = damage * COMBAT.guard.breakDamageRatio
     }
 
-    this.health = Math.max(0, this.health - taken)
+    if (this.barrier > 0) {
+      taken *= 1 - MAGIC.barrier.reduction
+      this.emit({ type: 'absorb', position: this.body.position })
+    }
+    this.health = Math.max(0, this.health - taken * this.inventory.damageScale * this.modifiers.taken)
     this.buffer = null
     recoil(COMBAT.hurt.knockback)
     if (this.health <= 0) {
@@ -570,21 +765,36 @@ export class Player {
       action: this.currentAction,
       actionTime: lerp(this.previousActionTime, this.actionTime, alpha),
       attack: this.attackId,
+      spell: this.casting,
+      gesture: this.gesture,
       armed: this.armed,
       wantsMove: this.wantsMove
     }
   }
 
-  respawn (): void {
-    this.body.teleport(this.spawn, this.spawnYaw)
+  /** 体力、スタミナ、魔力をすべて取り戻す */
+  recover (): void {
     this.health = COMBAT.maxHealth
     this.stamina = COMBAT.maxStamina
-    this.potions = COMBAT.potion.count
-    this.armed = false
+    this.mana = MAGIC.maxMana
     this.exhausted = false
+  }
+
+  respawn (): void {
+    this.recover()
+    this.placeAt(this.spawn, this.spawnYaw)
+  }
+
+  /** 途中の行動をやめ、武器を納めた状態で立たせる。体力などは変えない */
+  placeAt (position: Vec3, yaw: number): void {
+    this.body.teleport(position, yaw)
+    this.armed = false
     this.buffer = null
     this.moveSpeed = 0
     this.invulnerable = 0
+    this.barrier = 0
+    this.touch = null
+    for (const spell of SPELL_ORDER) this.cooldowns[spell] = 0
     this.struck.clear()
     this.finish()
   }

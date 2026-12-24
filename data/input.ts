@@ -1,6 +1,6 @@
 import type { GameAction, GamepadKind, MenuCommand } from '../game/types'
 
-/** KeyboardEvent.code とアクションの対応。以降のフェーズの操作は実装時に追加する */
+/** KeyboardEvent.code とアクションの対応 */
 export const KEY_BINDINGS: Record<GameAction, readonly string[]> = {
   moveForward: ['KeyW'],
   moveBack: ['KeyS'],
@@ -18,6 +18,15 @@ export const KEY_BINDINGS: Record<GameAction, readonly string[]> = {
   sheathe: [],
   sheatheOrPotion: [],
   potion: ['KeyR'],
+  cast: ['KeyF'],
+  spell1: ['Digit1'],
+  spell2: ['Digit2'],
+  spell3: ['Digit3'],
+  nextSpell: [],
+  previousSpell: [],
+  interact: ['KeyE'],
+  inventory: ['KeyI'],
+  map: ['KeyM'],
   target: [],
   pause: ['Escape'],
   toggleDebug: ['KeyL']
@@ -39,11 +48,16 @@ export const GAMEPAD_BINDINGS: Readonly<Record<number, GameAction>> = {
   1: 'heavy',
   2: 'sheatheOrPotion',
   3: 'drawOrAttack',
+  4: 'cast',
   5: 'sheathe',
+  6: 'interact',
   7: 'guard',
+  8: 'inventory',
   9: 'pause',
   10: 'sprint',
-  11: 'target'
+  11: 'target',
+  14: 'previousSpell',
+  15: 'nextSpell'
 }
 
 /** 納刀中だけの対応。GAMEPAD_BINDINGS より優先する */
@@ -54,16 +68,19 @@ export const GAMEPAD_SHEATHED_BINDINGS: Readonly<Record<number, GameAction>> = {
 export const GAMEPAD_MENU_BINDINGS: Readonly<Record<number, MenuCommand>> = {
   0: 'confirm',
   1: 'back',
+  4: 'previousTab',
+  5: 'nextTab',
+  8: 'back',
   9: 'start'
 }
 
-/** 十字キー。メニューでは項目の移動、操作中は上下でカメラの距離を変える */
+/** 十字キー。メニューでは項目の移動、操作中は上下でカメラの距離を変え、左右で魔術を切り替える */
 export const GAMEPAD_DIRECTIONS = { 12: 'up', 13: 'down', 14: 'left', 15: 'right' } as const
 
 /** 画面に表示するボタン名。並びはボタン番号の順 */
 export const GAMEPAD_LABELS: Readonly<Record<GamepadKind, readonly string[]>> = {
-  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS 押し込み', 'RS 押し込み'],
-  playstation: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'SHARE', 'OPTIONS', 'L3', 'R3']
+  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS 押し込み', 'RS 押し込み', '十字キー上', '十字キー下', '十字キー左', '十字キー右'],
+  playstation: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'SHARE', 'OPTIONS', 'L3', 'R3', '方向キー上', '方向キー下', '方向キー左', '方向キー右']
 }
 
 export const GAMEPAD = {

@@ -20,19 +20,27 @@ export const CAMERA = {
     /** 障害物が消えた後にカメラが元の距離へ戻る速さ */
     recovery: 5
   },
+  /**
+   * 主人公の向きや敵へ、自動で回り込む動き。動き出しも止まり際も滑らかにする。
+   * rate は大きいほど早く着く (90度なら約 4.7 / rate 秒)。maxSpeed は速さの上限 (rad/s)、
+   * release は途中でやめたときに勢いが抜ける早さ
+   */
+  turn: { rate: 6, maxSpeed: 4.5, release: 18 },
   target: {
     /** 選択できる距離と、画面中央からの角度 */
     maxDistance: 20,
     halfAngle: 1.1,
     releaseDistance: 26,
-    /** 敵へ向く速さ */
-    damping: 5.5,
+    /** 見下ろす角度と、その角度へ寄る速さ */
     pitch: 0.38,
+    pitchDamping: 2.2,
     /** 主人公の背に敵が隠れないよう、敵を画面の中央から横へずらす角度 */
     offset: 0.24,
     /** 近すぎると向きが激しく変わるため、旋回を弱める距離 */
     nearDistance: 1.6
   },
+  /** 会話の間、相手へ寄る距離と見下ろす角度、寄る速さ */
+  talk: { distance: 2.7, pitch: 0.1, offset: 0.5, damping: 3.2 },
   /** カメラがこれより近づいたら主人公を非表示にする */
   hideCharacterDistance: 0.8
 } as const

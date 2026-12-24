@@ -1,0 +1,115 @@
+import { BOONS } from '../../data/balance'
+import { PLAYER_COMBAT } from '../../data/combat'
+import { ITEMS, type ItemId } from '../../data/items'
+import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
+import { INTERACTION, PLACE_NAMES } from '../../data/places'
+import { PEOPLE } from '../../data/people'
+import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
+import type { CombatEvent } from '../systems/combatEvents'
+import type { Leaning } from '../systems/CosmicBalance'
+import type { SaveData } from '../systems/saveData'
+import type { JournalPage, JournalQuest, JournalView, MapMark, Notice, PlaySnapshot, SaveSummary } from '../types'
+import type { Simulation } from './Simulation'
+
+/** 進行の状態から、操作中の画面に出す分を取り出す */
+export function describePlay (simulation: Simulation): PlaySnapshot {
+  const { player, adventure, reachable, reachableBlocked, enemies, kills } = simulation
+  const { boon, balance, inventory } = adventure
+  const { position, speed, grounded } = player.body
+  return {
+    position, speed, grounded,
+    health: player.health, maxHealth: PLAYER_COMBAT.maxHealth,
+    stamina: player.stamina, maxStamina: PLAYER_COMBAT.maxStamina, exhausted: player.exhausted,
+    mana: player.mana, maxMana: MAGIC.maxMana,
+    potions: player.potions, gold: inventory.gold, balance: balance.value,
+    spell: player.spell,
+    spells: SPELL_ORDER.map((id) => ({
+      id, cooldown: player.cooldownOf(id) / SPELLS[id].cooldown, affordable: player.mana >= player.manaCostOf(id)
+    })),
+    barrier: player.barrierTime / MAGIC.barrier.duration,
+    boon: boon && { id: boon.id, ratio: boon.remaining / BOONS[boon.id].duration },
+    hint: reachable && player.action === 'move'
+      ? { label: INTERACTION.labels[reachable.spot.kind], name: reachable.spot.name, blocked: reachableBlocked }
+      : null,
+    armed: player.armed, action: player.action, kills,
+    threatened: enemies.some((enemy) => enemy.threatening)
+  }
+}
+
+function describeQuests ({ adventure: { quests, facts } }: Simulation): JournalQuest[] {
+  return QUEST_ORDER.flatMap((id) => {
+    const stage = quests.stageOf(id)
+    return stage === 'locked' || stage === 'available' ? [] : [{ id, stage, progress: quests.progressOf(id, facts) }]
+  })
+}
+
+/** 依頼の目的地と、報告を待っている人のいる所 */
+function describeMarks (simulation: Simulation, quests: readonly JournalQuest[]): MapMark[] {
+  return quests.filter(({ stage }) => stage !== 'done').map(({ id, stage }) => {
+    const { title, giver, place } = QUESTS[id]
+    if (stage === 'active') return { ...place, label: title, ready: false }
+    const { x, z } = simulation.villagers.find((villager) => villager.id === giver)!.body.position
+    return { x, z, label: `${PEOPLE[giver].name}に報告`, ready: true }
+  })
+}
+
+/** 手帳に書かれている内容 */
+export function describeJournal (simulation: Simulation, name: string, page: JournalPage): JournalView {
+  const { player: { body: { position, yaw } }, adventure: { inventory, balance } } = simulation
+  const { counts, equipment, attack, defense, gold } = inventory
+  const quests = describeQuests(simulation)
+  return {
+    page, name, attack, defense, gold, balance: balance.value,
+    items: (Object.entries(counts) as [ItemId, number][]).map(([id, count]) => ({
+      id, count, equipped: Object.values(equipment).includes(id)
+    })),
+    quests,
+    position: { x: position.x, z: position.z }, yaw,
+    marks: describeMarks(simulation, quests)
+  }
+}
+
+/** 記録の、続きを選ぶ画面に出す分 */
+export function describeSave ({ name, position, gold }: SaveData): SaveSummary {
+  const nearest = PLACE_NAMES.reduce((best, place) => {
+    const distance = Math.hypot(place.x - position.x, place.z - position.z)
+    return distance < best.distance ? { name: place.name, distance } : best
+  }, { name: '', distance: Infinity })
+  return { name, gold, place: nearest.name }
+}
+
+/** 進行中の依頼の、進み具合。変わったことを知らせるために比べる */
+export function questCounts ({ adventure: { quests, facts } }: Simulation): Map<QuestId, number> {
+  return new Map([...quests.records].filter(([, { stage }]) => stage === 'active').map(([id]) => [id, quests.progressOf(id, facts)[0]]))
+}
+
+export function progressNotice (id: QuestId, count: number): Notice {
+  const { title, goal } = QUESTS[id]
+  return { tone: 'quest', text: `${title}  ${count} / ${goal.type === 'bring' ? 1 : goal.count}` }
+}
+
+export const LEANING_NOTICES: Record<Leaning, string> = {
+  law: '土地が法へ傾いた。道端に結晶が芽吹き、亡霊が遠のく。',
+  even: '法と混沌が釣り合った。',
+  chaos: '土地が混沌へ傾いた。異形の草が根を張り、亡霊が増える。'
+}
+
+/** 出来事のうち、文字でも知らせるもの */
+export function noticesFor (event: CombatEvent): Notice[] {
+  switch (event.type) {
+    case 'gain': return [
+      ...(Object.entries(event.items) as [ItemId, number][]).map(([id, count]): Notice => ({
+        tone: 'gain', text: count > 1 ? `${ITEMS[id].name} ×${count}` : ITEMS[id].name, detail: '手に入れた'
+      })),
+      ...(event.gold > 0 ? [{ tone: 'gain', text: `金貨 +${event.gold}` } as const] : [])
+    ]
+    case 'quest': {
+      const detail = { active: '依頼を引き受けた', ready: '依頼の目的を果たした', done: '依頼を終えた' }[event.stage]
+      return [{ tone: 'quest', text: QUESTS[event.id].title, detail }]
+    }
+    case 'pray': return [{ tone: 'balance', text: BOONS[event.altar].name, detail: BOONS[event.altar].description }]
+    case 'boonEnd': return [{ tone: 'balance', text: `${BOONS[event.altar].name}が薄れて消えた` }]
+    case 'fizzle': return [{ tone: 'warning', text: '魔力が足りない' }]
+    default: return []
+  }
+}

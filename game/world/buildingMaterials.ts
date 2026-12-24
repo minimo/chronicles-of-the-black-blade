@@ -15,11 +15,11 @@ interface SurfaceOptions {
   twoSided?: boolean
   /** 画像の青が高さではなく金属の割合を表す */
   metal?: boolean
-  /** 割れ目から漏れる光 */
-  veins?: { color: number, time: IUniform<number> }
+  /** 割れ目から漏れる光。strength は均衡で変わる明るさ */
+  veins?: { color: number, time: IUniform<number>, strength: IUniform<number> }
 }
 
-function createSurfaceMaterial (surface: Surface, options: SurfaceOptions = {}): MeshStandardMaterial {
+export function createSurfaceMaterial (surface: Surface, options: SurfaceOptions = {}): MeshStandardMaterial {
   const { color = 0xffffff, fade = 0, roughness = 0.92, normalScale = 1, stain = 0.35, twoSided = false, metal = false, veins } = options
   const material = new MeshStandardMaterial({
     map: surface.color, normalMap: surface.detail, normalScale: new Vector2(normalScale, normalScale), roughness,
@@ -32,15 +32,20 @@ function createSurfaceMaterial (surface: Surface, options: SurfaceOptions = {}):
     if (veins) {
       shader.uniforms.uVein = { value: new Color(veins.color) }
       shader.uniforms.uTime = veins.time
+      shader.uniforms.uVeinStrength = veins.strength
     }
     shader.vertexShader = patch(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vPlace;')
     shader.vertexShader = patch(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
-      vPlace = (modelMatrix * vec4(position, 1.0)).xyz;`)
+      vec4 place = vec4(position, 1.0);
+      #ifdef USE_INSTANCING
+        place = instanceMatrix * place;
+      #endif
+      vPlace = (modelMatrix * place).xyz;`)
     shader.fragmentShader = patch(shader.fragmentShader, '#include <common>', `#include <common>
       varying vec3 vPlace;
       uniform float uFade;
       uniform float uStain;
-      ${veins ? 'uniform vec3 uVein; uniform float uTime;' : ''}
+      ${veins ? 'uniform vec3 uVein; uniform float uTime; uniform float uVeinStrength;' : ''}
       ${NOISE}`)
     shader.fragmentShader = patch(shader.fragmentShader, '#include <map_fragment>', `
       vec3 painted = texture2D(map, vMapUv).rgb;
@@ -62,7 +67,7 @@ function createSurfaceMaterial (surface: Surface, options: SurfaceOptions = {}):
           float vein = abs(softNoise(along * 2.3 + vPlace.y * 0.7) - softNoise(along.yx * 2.9 + 11.0));
           float line = smoothstep(0.045, 0.0, vein) * smoothstep(0.35, 0.75, softNoise(along * 0.9 + 4.0));
           float pulse = 0.6 + 0.4 * sin(uTime * 1.3 + vPlace.y * 1.7);
-          totalEmissiveRadiance += uVein * line * pulse * 3.4;
+          totalEmissiveRadiance += uVein * line * pulse * 3.4 * uVeinStrength;
         }`)
     }
   }
@@ -74,8 +79,14 @@ function createGlow (color: number, strength: number): MeshStandardMaterial {
   return new MeshStandardMaterial({ color: 0x0a0806, emissive: color, emissiveIntensity: strength, roughness: 1 })
 }
 
-/** 構造物の部品に付けた材質の名前から、実際の材質を引く表 */
-export function createBuildingMaterials (assets: GameAssets, time: IUniform<number>): Record<string, MeshStandardMaterial> {
+/** 法の祭壇の、刻まれた文字と結晶の光の強さ */
+const RUNE_GLOW = 1.6
+const CRYSTAL_GLOW = 0.55
+
+export type BuildingMaterials = ReturnType<typeof createBuildingMaterials>
+
+/** 部品に付けた材質の名前から、実際の材質を引く表。構造物と、手に入る武具や均衡で育つ物で共有する */
+export function createBuildingMaterials (assets: GameAssets, time: IUniform<number>, chaos: IUniform<number>) {
   const { surfaces, cloth } = assets
   return {
     timber: createSurfaceMaterial(surfaces.timber, { color: 0x9c8a76, fade: 0.25 }),
@@ -85,7 +96,7 @@ export function createBuildingMaterials (assets: GameAssets, time: IUniform<numb
     masonry: createSurfaceMaterial(surfaces.masonry, { color: 0xb9b4aa, fade: 0.25 }),
     rock: createSurfaceMaterial(surfaces.rock, { color: 0xb2b2ac, fade: 0.2 }),
     pale: createSurfaceMaterial(surfaces.rock, { color: 0xf2ede2, fade: 0.88, roughness: 0.78, normalScale: 0.75, stain: 0.45 }),
-    black: createSurfaceMaterial(surfaces.rock, { color: 0x34303c, fade: 0.9, roughness: 0.62, normalScale: 1.3, veins: { color: 0x8a3dff, time } }),
+    black: createSurfaceMaterial(surfaces.rock, { color: 0x34303c, fade: 0.9, roughness: 0.62, normalScale: 1.3, veins: { color: 0x8a3dff, time, strength: chaos } }),
     bronze: createSurfaceMaterial(surfaces.bronze, { color: 0xb0aa98, fade: 0.2, roughness: 0.58, normalScale: 0.3, stain: 0.55, metal: true }),
     cloth: createSurfaceMaterial(cloth, { color: 0xc06a4c, fade: 0.8, roughness: 0.97, twoSided: true }),
     hide: createSurfaceMaterial(cloth, { color: 0x9a7452, fade: 0.8, roughness: 0.95, stain: 0.7, twoSided: true }),
@@ -93,11 +104,25 @@ export function createBuildingMaterials (assets: GameAssets, time: IUniform<numb
     iron: new MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.58, metalness: 0.85, vertexColors: true }),
     gilt: new MeshStandardMaterial({ color: 0xb99a5c, roughness: 0.34, metalness: 0.95, vertexColors: true }),
     crystal: new MeshStandardMaterial({
-      color: 0xdfe9f5, emissive: 0xb9d4ff, emissiveIntensity: 0.55, roughness: 0.12, metalness: 0.05, vertexColors: true, flatShading: true
+      color: 0xdfe9f5, emissive: 0xb9d4ff, emissiveIntensity: CRYSTAL_GLOW, roughness: 0.12, metalness: 0.05, vertexColors: true, flatShading: true
     }),
-    rune: createGlow(0xcfe0ff, 1.6),
+    rune: createGlow(0xcfe0ff, RUNE_GLOW),
+    // 道端に育つ結晶。祭壇の物より小さいため、白く飛ばないよう暗くする
+    frost: new MeshStandardMaterial({
+      color: 0x8ea6c4, emissive: 0x6f9fe0, emissiveIntensity: 0.22, roughness: 0.14, metalness: 0.05, vertexColors: true, flatShading: true
+    }),
+    tendril: createSurfaceMaterial(surfaces.timber, {
+      color: 0x5a3560, fade: 0.75, roughness: 0.45, normalScale: 1.4, stain: 0.5, veins: { color: 0xb23dff, time, strength: chaos }
+    }),
+    spore: createGlow(0xb35cff, 2.4),
     glow: createGlow(0xff9a45, 1.5),
     ember: createGlow(0xff4d12, 3.2),
     dark: new MeshStandardMaterial({ color: 0x080706, roughness: 1 })
   }
+}
+
+/** 法の祭壇の光を、均衡に応じた倍率で変える */
+export function setLawGlow (materials: BuildingMaterials, strength: number): void {
+  materials.rune.emissiveIntensity = RUNE_GLOW * strength
+  materials.crystal.emissiveIntensity = CRYSTAL_GLOW * strength
 }
