@@ -10,12 +10,15 @@ import type { Vec3 } from '../types'
 import type { Equipment, ItemCounts } from './Inventory'
 import type { QuestRecord } from './QuestLog'
 
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 
 /** 前の版の記録で使っていた、依頼と所持品の名前 */
 const RENAMED: Record<string, QuestId | ItemId> = {
-  bellEater: 'balanceEater', handBell: 'herbScale', bellShard: 'balanceShard', tuningFork: 'plumbBob', clapper: 'counterweight',
-  weepingRust: 'blackSword'
+  // 版1
+  bellEater: 'bronzeEater', handBell: 'woodenBird', bellShard: 'bronzeShard', tuningFork: 'plumbBob', clapper: 'bronzeFinger',
+  weepingRust: 'blackSword',
+  // 版2と版3
+  balanceEater: 'bronzeEater', herbScale: 'woodenBird', balanceShard: 'bronzeShard', counterweight: 'bronzeFinger'
 }
 
 /** 保存する内容。ここに無いものは、読み込んだ時に初めの状態へ戻る */
@@ -68,7 +71,7 @@ const renamed = (value: unknown): unknown =>
 
 /** 前の版の記録は、変わった名前だけを直して読む */
 function upgrade (value: unknown): unknown {
-  if (!isObject(value) || (value.version !== 1 && value.version !== 2)) return value
+  if (!isObject(value) || ![1, 2, 3].includes(value.version as number)) return value
   const { equipment } = value
   const worn = isObject(equipment)
     ? Object.fromEntries(Object.entries(equipment).map(([slot, id]) => [slot, typeof id === 'string' ? RENAMED[id] ?? id : id])) : equipment

@@ -53,8 +53,8 @@ describe('足音のきっかけ', () => {
       [`略奪者 ${speed}m/s`, ['marauder', HUMAN, FOOT_HEIGHTS.human, MARAUDER_ANIMATION.gaits, MARAUDER_ANIMATION.stride, speed]]),
     ...[1.1, 5.8].map((speed): [string, Parameters<typeof contacts>] =>
       [`野犬 ${speed}m/s`, ['wolf', HOUND, FOOT_HEIGHTS.hound, HOUND_ANIMATION.gaits, HOUND_ANIMATION.stride, speed]]),
-    ['天秤喰いの歩き', ['beast', BEAST, FOOT_HEIGHTS.beast, BEAST_ANIMATION.walking, BEAST_ANIMATION.stride, 1.4]],
-    ['天秤喰いの突進', ['beast', BEAST, FOOT_HEIGHTS.beast, BEAST_ANIMATION.gaits, BEAST_ANIMATION.stride, 9]]
+    ['青銅喰いの歩き', ['beast', BEAST, FOOT_HEIGHTS.beast, BEAST_ANIMATION.walking, BEAST_ANIMATION.stride, 1.4]],
+    ['青銅喰いの突進', ['beast', BEAST, FOOT_HEIGHTS.beast, BEAST_ANIMATION.gaits, BEAST_ANIMATION.stride, 9]]
   ]
   it.each(cases)('%s では、どの足も1周期に1回だけ着く', (_, args) => {
     const { times, cadence } = contacts(...args)

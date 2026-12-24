@@ -101,7 +101,7 @@ export class CombatEffects {
       this.wisps.object, this.barrier.object, this.marker)
   }
 
-  /** 土の上を走る足元に、土煙を立てる。天秤喰いは、どこを踏んでも立てる */
+  /** 土の上を走る足元に、土煙を立てる。青銅喰いは、どこを踏んでも立てる */
   step ({ walker, position, force }: Footfall, ground: Ground): void {
     const { from, beastCount } = EFFECTS.footDust
     if (walker === 'beast') this.dust.puff(position, beastCount)

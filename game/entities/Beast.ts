@@ -21,7 +21,7 @@ export interface BeastPose extends EnemyPose {
   slope: number
 }
 
-/** 天秤喰い。巨体で間合いを詰め、位置に応じて薙ぎ払い、突進、尾、咆哮を使い分ける。脚を攻め続けると倒れる */
+/** 青銅喰い。巨体で間合いを詰め、位置に応じて薙ぎ払い、突進、尾、咆哮を使い分ける。脚を攻め続けると倒れる */
 export class Beast extends EnemyBase {
   readonly kind = 'beast'
   private poise: number = BEAST.poise.limit

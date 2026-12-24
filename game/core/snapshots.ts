@@ -13,7 +13,7 @@ import type { Simulation } from './Simulation'
 
 /** 進行の状態から、操作中の画面に出す分を取り出す */
 export function describePlay (simulation: Simulation): PlaySnapshot {
-  const { player, adventure, reachable, reachableBlocked, enemies, kills } = simulation
+  const { player, adventure, reachable, reachableBlocked, pursued, enemies, kills } = simulation
   const { boon, balance, inventory } = adventure
   const { position, speed, grounded } = player.body
   return {
@@ -21,7 +21,7 @@ export function describePlay (simulation: Simulation): PlaySnapshot {
     health: player.health, maxHealth: PLAYER_COMBAT.maxHealth,
     stamina: player.stamina, maxStamina: PLAYER_COMBAT.maxStamina, exhausted: player.exhausted,
     mana: player.mana, maxMana: MAGIC.maxMana,
-    potions: player.potions, gold: inventory.gold, balance: balance.value,
+    potions: player.potions, gold: inventory.gold, balance: adventure.hasBlackSword ? balance.value : null,
     spell: player.spell,
     spells: SPELL_ORDER.map((id) => ({
       id, cooldown: player.cooldownOf(id) / SPELLS[id].cooldown, affordable: player.mana >= player.manaCostOf(id)
@@ -29,7 +29,10 @@ export function describePlay (simulation: Simulation): PlaySnapshot {
     barrier: player.barrierTime / MAGIC.barrier.duration,
     boon: boon && { id: boon.id, ratio: boon.remaining / BOONS[boon.id].duration },
     hint: reachable && player.action === 'move'
-      ? { label: INTERACTION.labels[reachable.spot.kind], name: reachable.spot.name, blocked: reachableBlocked }
+      ? {
+          label: INTERACTION.labels[reachable.spot.kind], refusal: INTERACTION.refusals[reachable.spot.kind],
+          name: reachable.spot.name, blocked: reachableBlocked, pursued
+        }
       : null,
     armed: player.armed, action: player.action, kills,
     threatened: enemies.some((enemy) => enemy.threatening)
@@ -55,11 +58,11 @@ function describeMarks (simulation: Simulation, quests: readonly JournalQuest[])
 
 /** 手帳に書かれている内容 */
 export function describeJournal (simulation: Simulation, name: string, page: JournalPage): JournalView {
-  const { player: { body: { position, yaw } }, adventure: { inventory, balance } } = simulation
+  const { player: { body: { position, yaw } }, adventure: { inventory, balance, hasBlackSword } } = simulation
   const { counts, equipment, attack, defense, gold } = inventory
   const quests = describeQuests(simulation)
   return {
-    page, name, attack, defense, gold, balance: balance.value,
+    page, name, attack, defense, gold, balance: hasBlackSword ? balance.value : null,
     items: (Object.entries(counts) as [ItemId, number][]).map(([id, count]) => ({
       id, count, equipped: Object.values(equipment).includes(id)
     })),

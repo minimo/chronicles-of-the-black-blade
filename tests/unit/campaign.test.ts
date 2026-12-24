@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { BALANCE } from '../../data/balance'
 import { BEAST } from '../../data/beast'
 import { PLAYER_COMBAT } from '../../data/combat'
 import type { ItemId } from '../../data/items'
@@ -8,6 +9,7 @@ import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
 import { SIMULATION } from '../../data/simulation'
 import type { EnemyKind } from '../../data/world'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
+import { describeJournal, describePlay } from '../../game/core/snapshots'
 import type { Enemy } from '../../game/entities/Enemy'
 import { Conversation, Epilogue, type Dialogue } from '../../game/systems/conversation'
 
@@ -107,9 +109,9 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
   accept('hounds')
   hunt('hounds', 'hound')
   report('hounds')
-  accept('herbScale')
+  accept('woodenBird')
   touch(CHESTS.hunter)
-  report('herbScale')
+  report('woodenBird')
   accept('marauders')
   hunt('marauders', 'marauder')
   report('marauders')
@@ -123,11 +125,32 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
   buy('merchant', 'wardenShield')
   while (inventory.count('potion') < 4) expect(talk('merchant', '品物').buy('potion')).toBe(true)
 
-  accept('balanceEater')
-  hunt('balanceEater', 'beast')
-  expect(report('balanceEater').concluded).toBe(true)
+  accept('bronzeEater')
+  hunt('bronzeEater', 'beast')
+  expect(report('bronzeEater').concluded).toBe(true)
   expect(QUEST_ORDER.every((id) => stage(id) === 'done')).toBe(true)
   expect(new Epilogue('灰の人', adventure.balance.leaning).view.text.length).toBeGreaterThan(20)
   expect(player.health).toBeLessThanOrEqual(PLAYER_COMBAT.maxHealth)
   sim.dispose()
 }, 90_000)
+
+it('神殿跡の宝箱から黒の剣を手に入れると、均衡が動き始め、画面にも出る', async () => {
+  const sim = await Simulation.create(() => {}, [])
+  const { adventure, player } = sim
+  const shown = () => [describePlay(sim).balance, describeJournal(sim, '灰の人', 'items').balance]
+  adventure.pray('chaos')
+  expect([adventure.balance.value, ...shown()]).toEqual([0, null, null])
+
+  const { x, z, yaw } = CHESTS.hall
+  player.body.teleport({ x: x + Math.sin(yaw) * 1.3, y: sim.terrain.heightAt(x, z) + 0.03, z: z + Math.cos(yaw) * 1.3 }, yaw + Math.PI)
+  sim.physics.step()
+  sim.press('interact')
+  for (let i = 0; i < 1.8 / DT; i++) sim.step(DT, IDLE, true)
+  expect(adventure.inventory.count('blackSword')).toBe(1)
+  expect(shown()).toEqual([0, 0])
+  adventure.pray('chaos')
+  expect(shown()).toEqual([BALANCE.altar.chaos, BALANCE.altar.chaos])
+  // 鞘に納めたままでも、別の剣を佩いても、手に入れた後は出したままにする
+  expect(adventure.inventory.equipment.sword).not.toBe('blackSword')
+  sim.dispose()
+})

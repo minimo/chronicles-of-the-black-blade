@@ -27,7 +27,7 @@ const ACTS: Partial<Record<EnemyPose['state'], { clip: string, blend: Act['blend
   dead: { clip: 'dead', blend: 'dead' }
 }
 
-/** 天秤喰いの見た目。巨体を地面の傾きに沿わせる */
+/** 青銅喰いの見た目。巨体を地面の傾きに沿わせる */
 export class BeastView extends QuadrupedView {
   private slope = 0
 

@@ -50,6 +50,8 @@ export interface WorldLayout {
   /** 場所ごとの構造物。見た目は場所単位でまとめて描く */
   sites: Record<string, PlacedObject[]>
   furnishings: PlacedObject[]
+  /** 街道の祠に納めた小さな女神像 */
+  idols: PlacedObject[]
   masonry: PlacedObject[]
   /** 宝箱と石板。並びは data/places.ts の順 */
   chests: PlacedObject[]
@@ -70,6 +72,8 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
   const sites = Object.fromEntries(Object.entries({ ...WORLD.sites, shrines: RELICS.shrines }).map(([name, list]) => [name, place(list)]))
   const furnishings = place(WORLD.furnishings)
   const masonry = place(WORLD.masonry)
+  // 像の当たり判定は、それを納める祠が兼ねる
+  const idols = place(RELICS.idols).map((idol) => ({ ...idol, solid: null }))
   const chests = place(RELICS.chests)
   const tablets = place(RELICS.tablets)
   const blocks = [...RUINS.walls, RUINS.platform, ...RUINS.stairs]
@@ -77,7 +81,7 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
   const isFree = createSpaceCheck(terrain, blocks, objects)
   const random = createRandom(WORLD.rocks.seed)
   return {
-    blocks, sites, furnishings, masonry, chests, tablets,
+    blocks, sites, furnishings, idols, masonry, chests, tablets,
     trees: placeTrees(terrain, isFree),
     rocks: [...placeRocks(terrain, random, isFree), ...placeCrags(terrain, random), ...placeOutcrops(terrain, random)],
     footprints: [

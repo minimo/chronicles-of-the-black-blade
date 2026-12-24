@@ -12,7 +12,12 @@ const potionKey = computed(() => {
   if (store.device === 'keyboardMouse') return 'R'
   return store.snapshot?.armed ? null : gamepadLabel(store.device, 'sheatheOrPotion')
 })
-const interactKey = computed(() => store.device === 'keyboardMouse' ? 'E' : gamepadLabel(store.device, 'interact'))
+const interactKey = computed(() => store.device === 'keyboardMouse' ? 'E' : gamepadLabel(store.device, 'interactOrDodge'))
+/** コントローラーでは、追われている間は同じボタンが回避になるため、どの物も使えない */
+const refused = computed(() => {
+  const hint = store.snapshot?.hint
+  return hint?.blocked || (store.device !== 'keyboardMouse' && hint?.pursued)
+})
 const emptyPotion = computed(() => store.snapshot?.potions === 0)
 
 const metrics = computed(() => {
@@ -31,7 +36,7 @@ const metrics = computed(() => {
     ['health', s.health.toFixed(0)],
     ['stamina', s.stamina.toFixed(0)],
     ['mana', s.mana.toFixed(0)],
-    ['balance', s.balance.toFixed(1)],
+    ['balance', s.balance?.toFixed(1) ?? '-'],
     ['target', String(s.targetLocked)],
     ['kills', String(s.kills)]
   ]
@@ -56,14 +61,14 @@ const metrics = computed(() => {
         <span class="relative">{{ SPELLS.barrier.name }}</span>
       </p>
     </div>
-    <BalanceScale v-if="store.snapshot" :value="store.snapshot.balance" class="absolute top-3 left-1/2 w-40 -translate-x-1/2" />
+    <BalanceScale v-if="store.snapshot && store.snapshot.balance !== null" :value="store.snapshot.balance" class="absolute top-3 left-1/2 w-40 -translate-x-1/2" />
     <NoticeList class="absolute bottom-8 left-5" />
     <p
       v-if="store.snapshot?.hint" data-testid="hint"
       class="absolute inset-x-0 bottom-28 mx-auto flex w-fit items-baseline gap-3 border-y border-iron-500/50 bg-iron-950/75 px-6 py-2"
     >
-      <template v-if="store.snapshot.hint.blocked">
-        <span class="text-sm text-parchment-dim">敵に追われている間は{{ store.snapshot.hint.label === '話す' ? '話せない' : '祈れない' }}</span>
+      <template v-if="refused">
+        <span class="text-sm text-parchment-dim">敵に追われている間は{{ store.snapshot.hint.refusal }}</span>
       </template>
       <template v-else>
         <span class="text-ember">{{ interactKey }}</span>

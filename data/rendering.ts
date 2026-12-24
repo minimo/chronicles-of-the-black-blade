@@ -53,7 +53,9 @@ export const RENDERING = {
   lights: { count: 5, range: 62 },
   torch: { color: 0xffab66, intensity: 24, distance: 13, decay: 2, flicker: 0.3 },
   /** 祠の火。height は地面からの高さ、front は中心から手前への距離 (m) */
-  shrineFlame: { height: 0.37, front: 0.38, size: 0.17, color: 0xffb070, intensity: 5, distance: 6, flicker: 0.3 }
+  votiveFlame: { height: 0.37, front: 0.42, size: 0.17, color: 0xffb070, intensity: 5, distance: 6, flicker: 0.3, reach: { front: 0.3, up: 0.3 } },
+  /** 女神像の色に掛ける値。元の画像は、すり減った角が灯りで白く飛ぶほど明るい */
+  statueTint: 0xb4afa3
 } as const
 
 export const PALETTE = {

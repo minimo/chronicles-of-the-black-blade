@@ -19,28 +19,28 @@ const near = (site: { x: number, z: number }, dx: number, dz: number) => ({ x: s
 export const CHESTS: Record<ChestId, ChestData> = {
   /** 遺跡の広間の奥。黒の剣の分身が眠る */
   hall: { x: 0, z: -19.9, yaw: 0, items: { blackSword: 1 } },
-  /** 狩人の小屋の軒下。リウが兄に贈った小秤 */
-  hunter: { x: -107.4, z: 55.4, yaw: 1.1, gold: 15, items: { herbScale: 1 } },
+  /** 狩人の小屋の軒下。リウが兄に贈った木彫りの小鳥 */
+  hunter: { x: -107.4, z: 55.4, yaw: 1.1, gold: 15, items: { woodenBird: 1 } },
   camp: { ...near(SITES.camp, -1.6, -10.4), yaw: 0.2, gold: 60, items: { potion: 1 } },
-  field: { ...near(SITES.field, 11.2, -4.2), yaw: -1.2, items: { balanceShard: 1, potion: 1 } },
+  field: { ...near(SITES.field, 11.2, -4.2), yaw: -1.2, items: { bronzeShard: 1, potion: 1 } },
   circle: { x: 84, z: -112, yaw: 2.4, items: { plumbBob: 1, potion: 1 } },
   fort: { ...near(SITES.fort, 8.6, -5.2), yaw: -0.5, gold: 45, items: { starPlate: 1 } },
-  lair: { ...near(SITES.lair, -4.5, -21), yaw: 0.35, gold: 120, items: { counterweight: 1 } }
+  lair: { ...near(SITES.lair, -4.5, -21), yaw: 0.35, gold: 120, items: { bronzeFinger: 1 } }
 }
 
 /** 王国の石工が残した、刻文の石板。yaw は刻んだ面の向き */
 export const INSCRIPTIONS: Record<InscriptionId, { x: number, z: number, yaw: number, title: string, text: string }> = {
   statue: {
     x: -15.35, z: 1.3, yaw: 1.4, title: '石像の前の石板',
-    text: '「第一の腕を架ける者、ここに立つ。世界は水平のまま止まれ、と王は言われた」\nその下に、別の手で浅く刻まれている。「止めてはならない」'
+    text: '「第一の柱を立てる者、ここに立つ。神々の力を人の手に、と王は言われた」\nその下に、別の手で浅く刻まれている。「人の手には余る」'
   },
   platform: {
     x: 13.22, z: -0.6, yaw: -Math.PI / 2, title: '基壇の下の石板',
-    text: '「破片を継ぎ、三度架け、三度とも落ちた。落ちるたびに、石工が十人ずつ、同じ向きに傾いだまま動かなくなった」\n石板の縁に、鎖の擦れた溝が幾筋も残っている。'
+    text: '「破片を溶かし、三度鋳て、三度とも炉が割れた。割れるたびに、職人が十人ずつ、同じ夢から覚めなくなった」\n石板の縁に、黒く焦げた指の跡が幾筋も残っている。'
   },
   hall: {
     x: -4.2, z: -20.32, yaw: 0, title: '広間の石板',
-    text: '「掘り当てたのは、天秤の破片だけではなかった。人の打った物ではない、黒の剣が一振り。手にした石工は、斬るたびに若返った。櫃に納め、鍵は湖へ捨てた」\n広間の奥に、錠の朽ちた櫃が見える。'
+    text: '「掘り当てたのは、青銅の破片だけではなかった。人の打った物ではない、黒の剣が一振り。手にした石工は、斬るたびに若返った。櫃に納め、鍵は湖へ捨てた」\n広間の奥に、錠の朽ちた櫃が見える。'
   }
 }
 
@@ -63,10 +63,10 @@ export const ALTARS: Record<AltarId, { x: number, z: number, height: number, rea
 /** 地図に載せる地名 */
 export const PLACE_NAMES: readonly { name: string, x: number, z: number, major?: boolean }[] = [
   { name: '灯守の村', ...SITES.village, major: true },
-  { name: '天秤殿跡', x: 0, z: -4, major: true },
+  { name: '神殿跡', x: 0, z: -4, major: true },
   { name: '静律の祭壇', ...SITES.law, major: true },
   { name: '渦動の祭壇', ...SITES.chaos, major: true },
-  { name: '天秤喰いの窪', ...SITES.lair, major: true },
+  { name: '青銅喰いの窪', ...SITES.lair, major: true },
   { name: '略奪者の野営地', ...SITES.camp },
   { name: '見張り塔の跡', ...SITES.fort },
   { name: '旗立つ野', ...SITES.field },
@@ -77,10 +77,12 @@ export const PLACE_NAMES: readonly { name: string, x: number, z: number, major?:
 ]
 
 /** 手を触れられる物の配置。見た目と当たり判定の両方に使う */
-export const RELICS: Record<'chests' | 'tablets' | 'shrines', readonly Placement[]> = {
+export const RELICS: Record<'chests' | 'tablets' | 'shrines' | 'idols', readonly Placement[]> = {
   chests: Object.values(CHESTS).map(({ x, z, yaw }) => ({ model: 'chest', x, z, yaw })),
   tablets: Object.values(INSCRIPTIONS).map(({ x, z, yaw }) => ({ model: 'tablet', x, z, yaw, sink: 0.04 })),
-  shrines: SHRINES.map(({ x, z, yaw }) => ({ model: 'shrine', x, z, yaw, sink: 0.05 }))
+  shrines: SHRINES.map(({ x, z, yaw }) => ({ model: 'shrine', x, z, yaw, sink: 0.05 })),
+  // 祠の中の小さな女神像。広場の像と同じ形
+  idols: SHRINES.map(({ x, z, yaw }) => ({ model: 'statue', x: x + Math.sin(yaw) * 0.03, z: z + Math.cos(yaw) * 0.03, yaw, scale: 0.34, sink: -0.44 }))
 }
 
 export const INTERACTION = {
@@ -90,6 +92,8 @@ export const INTERACTION = {
   calmDistance: 26,
   /** 画面に出す、できることの名前 */
   labels: { chest: '開ける', tablet: '刻文を読む', shrine: '祈る', altar: '祈りを捧げる', person: '話す' },
+  /** 敵に追われていてできないときの言い方 */
+  refusals: { chest: '開けられない', tablet: '刻文を読めない', shrine: '祈れない', altar: '祈りを捧げられない', person: '話せない' },
   halfAngle: 1.35,
   /** 演技の長さと、手が触れる時刻 (秒)、触れる物へ向き直る速さ (rad/s) */
   gestures: { open: { duration: 1.3, touchAt: 0.55 }, touch: { duration: 1.25, touchAt: 0.42 } },

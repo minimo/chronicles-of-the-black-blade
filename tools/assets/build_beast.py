@@ -1,7 +1,7 @@
-"""大型の獣「天秤喰い」のモデルを作る。
+"""大型の獣「青銅喰い」のモデルを作る。
 
 使い方: blender -b -P build_beast.py -- 熊のglb 素材フォルダ 出力glb
-熊の体と骨を下地に、耳と尾を落とし、肩を盛り上げ、角、天秤の破片、先が分銅のように固まった尾を足す。
+熊の体と骨を下地に、耳と尾を落とし、肩を盛り上げ、角、青銅の破片、先が青銅の塊になった尾を足す。
 """
 import os
 import sys
@@ -209,7 +209,7 @@ def rigid(point, count):
 
 
 def plant(name, origin, out, lean, width, size, height=0.62, low=0.0, sink=0.12, turn=0.0):
-    """天秤の破片を体に突き立てる。out は面の外向き、lean は伸びる向き"""
+    """青銅の破片を体に突き立てる。out は面の外向き、lean は伸びる向き"""
     up = s.unit(lean)
     front = s.unit(np.asarray(out) - up * np.dot(out, up))
     side = np.cross(front, up)
@@ -225,7 +225,7 @@ def surface(px, py, direction=(0, 0, -1), start=2.2):
     return (np.array(hit[0]), np.array(hit[1])) if hit[0] else (None, None)
 
 
-# ---- 天秤の破片。背骨に沿って大きく、脇に小さく、首の周りは襟のように並ぶ ----
+# ---- 青銅の破片。背骨に沿って大きく、脇に小さく、首の周りは襟のように並ぶ ----
 for i, along in enumerate(np.linspace(-0.52, 0.72, 8)):
     point, normal = surface(0.012 * (-1) ** i, along)
     big = 0.42 * np.exp(-((along + 0.1) / 0.5) ** 2) + 0.17
@@ -255,7 +255,7 @@ for side in (-1, 1):
     vertices, faces, uvs = s.tube(tusk, 0.019 * (1 - np.linspace(0, 1, 14) ** 2 * 0.93), 9, tile=0.3)
     add(f'tusk{side}', vertices, faces if side > 0 else [tuple(reversed(f)) for f in faces], uvs, horn, [[('jaw', 1.0)]] * len(vertices))
 
-# ---- 尾。先は分銅のように固まった青銅の塊 ----
+# ---- 尾。先は青銅の塊 ----
 tail_points = np.array([(0.005, 0.78, 1.02), (0.005, 1.0, 1.04), (0.005, 1.26, 0.95), (0.005, 1.55, 0.8), (0.005, 1.86, 0.66), (0.005, 2.18, 0.58), (0.005, 2.46, 0.57)])
 count = 64
 path = s.curve(tail_points, count)

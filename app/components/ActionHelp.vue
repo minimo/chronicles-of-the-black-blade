@@ -34,7 +34,9 @@ const items = computed<HelpItem[]>(() => {
   }
   list.push(item(keyOf('heavy', 'Q'), '強攻撃', stamina >= ATTACKS.heavy.stamina))
   list.push(item(keyOf('guard', '右クリック'), 'ガード'))
-  list.push(item(keyOf('dodge', 'Shift'), '回避', stamina >= PLAYER_COMBAT.dodge.stamina))
+  // コントローラーでは、目の前の物を調べられる間、同じボタンが回避にならない
+  const interacting = gamepad && snapshot.hint !== null && !snapshot.hint.pursued
+  list.push(item(keyOf('interactOrDodge', 'Shift'), '回避', stamina >= PLAYER_COMBAT.dodge.stamina && !interacting))
   if (armed) list.push(item(gamepad ? `${keyOf('sheathe', '')} / ${keyOf('sheatheOrPotion', '')}` : 'X', '納刀'))
   else if (!gamepad) list.push(item('X', '抜刀'))
   if (armed) list.push(item(keyOf('sprint', 'Ctrl / C'), '納刀して全力疾走', !exhausted))

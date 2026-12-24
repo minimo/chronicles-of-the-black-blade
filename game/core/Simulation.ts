@@ -53,6 +53,8 @@ export class Simulation {
   reachable: { spot: Spot, yaw: number } | null = null
   /** 敵に追われていて、今は使えないか */
   reachableBlocked = false
+  /** 近くの敵に追われているか */
+  pursued = false
   kills = 0
   private readonly spots: Spot[]
   /** 直前の命中が剣によるものか。黒の剣の力は、剣で倒したときだけ働く */
@@ -169,13 +171,13 @@ export class Simulation {
     this.villagers.forEach((villager) => villager.setTalking(false))
   }
 
-  /** 倒した敵から報酬を得る。黒の剣で斬り伏せたなら、その魂を啜って体力に変え、相手に応じて天秤を傾ける */
+  /** 倒した敵から報酬を得る。黒の剣で斬り伏せたなら、その魂を啜って体力に変え、相手に応じて均衡を傾ける */
   private reward (kind: Enemy['kind'], position: Vec3): void {
     this.kills++
     this.adventure.slay(kind)
     if (!this.bladeStruck || this.adventure.inventory.equipment.sword !== 'blackSword') return
     this.player.heal(BALANCE.soulDrain.heal)
-    this.adventure.balance.shift(BALANCE.soulDrain.shift[kind])
+    this.adventure.tilt(BALANCE.soulDrain.shift[kind])
     this.emit({ type: 'soul', position })
   }
 
@@ -189,7 +191,16 @@ export class Simulation {
   }
 
   press (action: GameAction): void {
-    this.player.press(action)
+    this.player.press(action === 'interactOrDodge' ? this.interactOrDodge() : action)
+  }
+
+  /**
+   * 手が空いていて敵に追われていないときだけ、目の前の物を優先する。
+   * 調べるために納刀している間と、手を伸ばしている間も含め、続けて押したときに回避で中断しないようにする
+   */
+  private interactOrDodge (): GameAction {
+    const free = ['move', 'sheathe', 'interact'].includes(this.player.action)
+    return this.reachable && !this.pursued && free ? 'interact' : 'dodge'
   }
 
   /** hidden の間、敵は主人公に気付かない (タイトル画面用) */
@@ -244,8 +255,8 @@ export class Simulation {
   private updateReachable (): void {
     const { player } = this
     this.reachable = player.alive ? findSpot(this.spots, player.body.position, player.body.yaw) : null
-    this.reachableBlocked = this.reachable !== null && this.reachable.spot.needsCalm &&
-      this.near(INTERACTION.calmDistance).some((enemy) => enemy.threatening)
+    this.pursued = this.near(INTERACTION.calmDistance).some((enemy) => enemy.threatening)
+    this.reachableBlocked = this.pursued && this.reachable !== null && this.reachable.spot.needsCalm
   }
 
   private updateVillagers (dt: number): void {
@@ -315,7 +326,7 @@ export class Simulation {
     })
   }
 
-  /** 今の均衡で、その敵がこの土地に現れるか。天秤喰いは一度倒せば戻らない */
+  /** 今の均衡で、その敵がこの土地に現れるか。青銅喰いは一度倒せば戻らない */
   private belongs (enemy: Enemy, index: number): boolean {
     if (enemy.kind === 'beast') return !this.adventure.beastSlain
     return this.adventure.balance.allows(this.spawns[index]!.balance)

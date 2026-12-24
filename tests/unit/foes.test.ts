@@ -144,7 +144,7 @@ describe('ジャストガード', () => {
     expect(sim.player.stamina).toBeGreaterThanOrEqual(stamina)
   })
 
-  it('天秤喰いの爪も弾けるが、咆哮は防ぐだけでよろけさせられない', async () => {
+  it('青銅喰いの爪も弾けるが、咆哮は防ぐだけでよろけさせられない', async () => {
     const foe = await face('beast', 4, LAIR)
     deflectNext(foe, 1, () => foe.getPose(1).move.startsWith('swipe'))
     expect(stateOf(foe)).toBe('reel')
@@ -394,7 +394,7 @@ describe('亡霊', () => {
   })
 })
 
-describe('天秤喰い', () => {
+describe('青銅喰い', () => {
   const LAIR = { x: 20, z: -200 }
 
   it('咆哮で気付きを知らせ、離れた相手には構えてから突進する', async () => {
@@ -479,7 +479,7 @@ describe('天秤喰い', () => {
   })
 
   it('突進は岩壁を突き抜けず、ぶつかるとひるむ', async () => {
-    // ねぐらの北の壁を背にし、落ちた秤皿の東に立つ
+    // ねぐらの北の壁を背にし、落ちた大盾の東に立つ
     const foe = await face('beast', 14, { x: 34, z: -214 })
     let deepest = Infinity
     let crashed = false

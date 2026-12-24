@@ -72,7 +72,7 @@ watch(() => store.journal?.page, focusFirst)
               <dt>防御力</dt><dd data-testid="defense" class="text-right tabular-nums">{{ store.journal.defense }}</dd>
               <dt>金貨</dt><dd data-testid="gold" class="text-right tabular-nums">{{ store.journal.gold }}</dd>
             </dl>
-            <p class="border-t border-[#7d6138]/50 pt-3 text-sm leading-relaxed">宇宙の均衡は{{ balanceText }}。</p>
+            <p v-if="store.journal.balance !== null" data-testid="journal-balance" class="border-t border-[#7d6138]/50 pt-3 text-sm leading-relaxed">宇宙の均衡は{{ balanceText }}。</p>
           </div>
           <div class="grid content-start gap-5">
             <section v-for="{ label, items } in groups" :key="label" class="grid gap-1.5">

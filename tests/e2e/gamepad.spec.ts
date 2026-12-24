@@ -5,7 +5,7 @@ import { facing, placeSave } from './savedGame'
 // 実機の代わりに、ブラウザが返すコントローラーの状態を差し替えて確認する
 const PS4 = 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)'
 const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'
-const BUTTON = { south: 0, east: 1, west: 2, north: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, start: 9, l3: 10, up: 12, down: 13, left: 14, right: 15 }
+const BUTTON = { south: 0, east: 1, west: 2, north: 3, l1: 4, r1: 5, r2: 7, share: 8, start: 9, l3: 10, up: 12, down: 13, left: 14, right: 15 }
 
 interface PadState { id: string, axes: number[], buttons: number[] }
 type PadWindow = Window & { pad: PadState | null }
@@ -212,14 +212,14 @@ test('コントローラーからマウスへ持ち替えると、案内とマ�
 test('コントローラーだけで、会話、買い物、装備の変更、魔術の切り替えができる', async ({ page }) => {
   await placeSave(page, {
     ...facing(PEOPLE.merchant.stops[0]!, 2.2), gold: 200,
-    items: { ironSword: 1, steelSword: 1, kiteShield: 1, leatherArmor: 1, mailArmor: 1, plateArmor: 1, potion: 2, herbScale: 1, counterweight: 1 }
+    items: { ironSword: 1, steelSword: 1, kiteShield: 1, leatherArmor: 1, mailArmor: 1, plateArmor: 1, potion: 2, woodenBird: 1, bronzeFinger: 1 }
   })
   await open(page, 'continue')
   await connect(page, PS4, BUTTON.south)
   await expect(page.getByTestId('continue')).toBeFocused()
   await tap(page, BUTTON.south)
-  await expect(page.getByTestId('hint')).toContainText('L2話す')
-  await tap(page, BUTTON.l2)
+  await expect(page.getByTestId('hint')).toContainText('✕話す')
+  await tap(page, BUTTON.south)
   await expect(page.getByTestId('option').first()).toBeFocused()
   const shop = page.getByTestId('option').filter({ hasText: '品物を見せてもらう' })
   for (let i = 0; i < 6 && !await shop.evaluate((element) => element === document.activeElement); i++) await tap(page, BUTTON.down)
@@ -239,7 +239,7 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('defense')).toHaveText('14')
   // 押せない物へも移れて、画面に入りきらない一覧を最後まで送れる
-  const last = page.getByTestId('item-counterweight')
+  const last = page.getByTestId('item-bronzeFinger')
   for (let i = 0; i < 12 && !await last.evaluate((element) => element === document.activeElement); i++) await tap(page, BUTTON.down)
   await expect(last).toBeFocused()
   await expect(last).toBeInViewport()

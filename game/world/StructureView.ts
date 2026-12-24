@@ -1,6 +1,7 @@
 import {
-  Group, InstancedMesh, Mesh, type BufferGeometry, type IUniform, type Material, type Object3D
+  Group, InstancedMesh, Mesh, type BufferGeometry, type IUniform, type Material, type MeshStandardMaterial, type Object3D
 } from 'three'
+import { RENDERING } from '../../data/rendering'
 import type { GameAssets, ModelPart } from '../rendering/AssetLibrary'
 import { createClothMaterial } from '../rendering/clothMaterial'
 import type { Vec3 } from '../types'
@@ -29,7 +30,8 @@ export class StructureView {
     this.addStructures(structures)
     this.addFlags(structures.filter(({ model }) => model === 'standard'))
     const parts = { ...assets.ruins, ...assets.furnishings }
-    for (const placed of [...layout.furnishings, ...layout.masonry]) this.addFurnishing(placed, parts[placed.model])
+    for (const { material } of parts.statue!) (material as MeshStandardMaterial).color.set(RENDERING.statueTint)
+    for (const placed of [...layout.furnishings, ...layout.idols, ...layout.masonry]) this.addFurnishing(placed, parts[placed.model])
   }
 
   update (eye: Vec3): void {

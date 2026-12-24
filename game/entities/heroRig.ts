@@ -98,7 +98,7 @@ function addCursedBlade (parent: Group, assets: GameAssets, wrap: Material): Obj
   return sword
 }
 
-/** 秤守の丸盾 */
+/** 門番の丸盾 */
 function addWardenShield (parent: Group, assets: GameAssets, wrap: Material): Object3D {
   const { planks, bronze } = assets.surfaces
   const materials: Record<string, Material> = {

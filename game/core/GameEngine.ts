@@ -400,7 +400,6 @@ export class GameEngine {
 
   private readonly handleCombatEvent = (event: CombatEvent): void => {
     this.effects.handle(event)
-    this.world.handle(event)
     this.sound.handle(event)
     this.rumble(event)
     noticesFor(event).forEach((notice) => this.events.emit('noticed', notice))

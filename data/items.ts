@@ -6,8 +6,8 @@ export type ItemId =
   | 'ironSword' | 'steelSword' | 'blackSword'
   | 'kiteShield' | 'wardenShield'
   | 'leatherArmor' | 'mailArmor' | 'plateArmor'
-  | 'potion' | 'herbScale'
-  | 'balanceShard' | 'plumbBob' | 'starPlate' | 'counterweight'
+  | 'potion' | 'woodenBird'
+  | 'bronzeShard' | 'plumbBob' | 'starPlate' | 'bronzeFinger'
 
 export interface ItemData {
   name: string
@@ -30,16 +30,16 @@ export const ITEMS: Record<ItemId, ItemData> = {
     description: '神々が鍛えた魔剣の、数ある分身の一振り。斬ったものの魂を啜り、使い手の活力に変える。何を斬るかによって、天秤は法にも混沌にも傾く。'
   },
   kiteShield: { name: '使い古しの盾', kind: 'shield', power: 4, description: '戦場跡で拾った長盾。へこみの数だけ持ち主が替わった。' },
-  wardenShield: { name: '秤守の丸盾', kind: 'shield', power: 8, price: 140, description: '天秤を守る者のための丸盾。中央の青銅は、小さな秤皿を伏せたもの。' },
+  wardenShield: { name: '門番の丸盾', kind: 'shield', power: 8, price: 140, description: '村の門を守る者のための丸盾。中央の青銅は、刃を滑らせるために丸く打ち出してある。' },
   leatherArmor: { name: '革鎧', kind: 'armor', power: 6, description: '脂を塗り重ねた革の鎧。雨には強いが、刃にはそれなり。' },
   mailArmor: { name: '鎖と鋼の鎧', kind: 'armor', power: 12, price: 220, description: '鎖帷子に鋼の板を重ねた鎧。街道を行く隊商の護衛が着る。' },
   plateArmor: { name: '磨き鋼の鎧', kind: 'armor', power: 18, price: 420, description: '継ぎ目を真鍮で留めた全身の鋼。大きな獣の爪でも、すぐには通さない。' },
   potion: { name: '赤い薬', kind: 'potion', price: 20, description: '苦い根と蜜を煮詰めた薬。傷の痛みを忘れさせ、体力を取り戻す。' },
-  herbScale: { name: '片皿の小秤', kind: 'quest', description: '薬草を量る小さな秤。腕に「兄さんへ」と彫られ、皿が一枚なくなっている。' },
-  balanceShard: { name: '天秤の破片', kind: 'relic', value: 45, description: '爪ほどの青銅。掌に載せると、水平に持っていても、ひとりでに片側へ滑っていく。' },
+  woodenBird: { name: '木彫りの小鳥', kind: 'quest', description: '掌に収まる木彫りの小鳥。腹に「兄さんへ」と彫られ、片方の翼が欠けている。' },
+  bronzeShard: { name: '神代の青銅片', kind: 'relic', value: 45, description: '神々の武具から欠けたという、爪ほどの青銅。どれだけ寒い夜でも、ほのかに温かい。' },
   plumbBob: { name: '石工の下げ振り', kind: 'relic', value: 60, description: '石の傾きを確かめる、糸と錘の道具。王国の刻印がある。錘は、真下を指そうとしない。' },
-  starPlate: { name: '星刻の銅板', kind: 'relic', value: 85, description: '天秤が架かっている場所を、星で示したという板。' },
-  counterweight: { name: '天秤の分銅', kind: 'relic', value: 160, description: '獣が抱え込んでいた青銅の分銅。日によって、重さが違う。' }
+  starPlate: { name: '星刻の銅板', kind: 'relic', value: 85, description: '今の空には見当たらない星の並びを刻んだ板。王国の星見が残した物らしい。' },
+  bronzeFinger: { name: '青銅の指', kind: 'relic', value: 160, description: '獣が抱え込んでいた、大人の腕ほどもある指。像の物にしては、関節が一つ多い。' }
 }
 
 /** 旅の始まりに持っている物 */

@@ -29,6 +29,8 @@ export type GameAction =
   | 'sheathe'
   /** 構えていれば納め、納刀中ならポーションを飲む */
   | 'sheatheOrPotion'
+  /** 目の前に話せる相手や触れられる物があれば調べ、なければ回避する */
+  | 'interactOrDodge'
   | 'potion'
   | 'cast'
   /** 魔術を番号で選ぶ。next と previous は順に切り替える */
@@ -87,16 +89,19 @@ export interface PlaySnapshot {
   maxMana: number
   potions: number
   gold: number
-  /** -100 (法) から 100 (混沌) */
-  balance: number
+  /** -100 (法) から 100 (混沌)。黒の剣を手に入れるまでは null で、画面に出さない */
+  balance: number | null
   spell: SpellId
   /** cooldown は、また唱えられるまでの残りの割合 */
   spells: { id: SpellId, cooldown: number, affordable: boolean }[]
   /** 障壁の残りの割合 */
   barrier: number
   boon: { id: AltarId, ratio: number } | null
-  /** 目の前の物に対してできること。blocked は敵に追われていて使えない状態 */
-  hint: { label: string, name: string, blocked: boolean } | null
+  /**
+   * 目の前の物に対してできること。pursued は敵に追われている状態、blocked はそのために使えない状態。
+   * 追われていても使える物でも、interactOrDodge では回避を優先する
+   */
+  hint: { label: string, refusal: string, name: string, blocked: boolean, pursued: boolean } | null
   armed: boolean
   action: string
   kills: number
@@ -136,7 +141,8 @@ export interface JournalView {
   attack: number
   defense: number
   gold: number
-  balance: number
+  /** 黒の剣を手に入れるまでは null */
+  balance: number | null
   items: { id: ItemId, count: number, equipped: boolean }[]
   quests: JournalQuest[]
   position: { x: number, z: number }

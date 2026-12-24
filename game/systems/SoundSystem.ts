@@ -25,7 +25,7 @@ export interface Soundscape extends Surroundings {
   yaw: number
   /** 曲を選ぶ場面。null なら曲を鳴らさない */
   scene: 'title' | 'journey' | null
-  /** こちらを狙っている敵の数と、その中に天秤喰いがいるか */
+  /** こちらを狙っている敵の数と、その中に青銅喰いがいるか */
   foes: number
   boss: boolean
   /** ポーズや手帳で、進行が止まっているか */
@@ -207,7 +207,7 @@ export class SoundSystem {
         break
       case 'roar':
         this.play('beastRoar', { gain: 1.3 })
-        // 体に埋まった天秤の破片が、声に共鳴する
+        // 体に埋まった青銅の破片が、声に共鳴する
         for (const partial of [147, 220, 349]) synth.tone(0.1, 2.2, partial, partial * 0.985, 'sine', 0.25)
         break
       case 'stomp':
@@ -243,7 +243,7 @@ export class SoundSystem {
         synth.pluck(0.1, 1.2, 330, 0.18)
         break
       case 'rest':
-        // 小さな天秤の皿が下りるように、二つの音が続く
+        // 低い弦が、間を置いて二つ鳴る
         synth.pluck(0.24, 2.4, 523)
         synth.pluck(0.13, 2, 392, 0.5)
         break

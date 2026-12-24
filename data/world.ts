@@ -78,7 +78,7 @@ const stairs: BlockSpec[] = Array.from({ length: STEP.count }, (_, i) => ({
   height: STEP.height * (i + 1)
 }))
 
-/** 王国が天秤の破片を掘り、天秤を架けようとした石造りの跡 */
+/** 王国が、神々の武具の破片を掘るために築いた神殿の跡 */
 export const RUINS = {
   walls: [
     // 屋根の落ちた広間。南に入口、東に狭い通路がある
@@ -119,7 +119,8 @@ const VILLAGE = { x: -18, z: 152 }
 const around = (model: string, dx: number, dz: number, turn = 0): Placement => ({
   model, x: VILLAGE.x + dx, z: VILLAGE.z + dz, yaw: Math.atan2(-dx, -dz) + turn
 })
-const inVillage = (model: string, dx: number, dz: number, yaw = 0): Placement => ({ model, x: VILLAGE.x + dx, z: VILLAGE.z + dz, yaw })
+const inVillage = (model: string, dx: number, dz: number, yaw = 0, more: Pick<Placement, 'scale' | 'sink'> = {}): Placement =>
+  ({ model, x: VILLAGE.x + dx, z: VILLAGE.z + dz, yaw, ...more })
 
 /** 中心から radius の円に沿って並べる。角度は +Z を 0 とし、正面は外を向く */
 function ring (model: string, center: { x: number, z: number }, radius: number, from: number, to: number, count: number, broken: readonly number[] = []): Placement[] {
@@ -138,12 +139,15 @@ const GATE_ANGLE = Math.atan2(VILLAGE_GATE.x - VILLAGE.x, VILLAGE_GATE.z - VILLA
 const SECTION = 4 / WALL_RADIUS
 const GATE_GAP = 2.3 / WALL_RADIUS
 
-/** 灯守の村。天秤の番をしてきた人々が、柵の内側に身を寄せる */
+/** 広場の女神像の倍率と、台座の高さ (m)。台座は tools/assets/build_structures.py の goddess_base */
+const GODDESS = { scale: 1.6, base: 1.04 }
+
+/** 灯守の村。女神に灯を供えてきた人々が、柵の内側に身を寄せる */
 const village: Placement[] = [
   { model: 'gate_wood', ...VILLAGE_GATE, yaw: GATE_ANGLE },
   ...ring('palisade', VILLAGE, WALL_RADIUS, GATE_ANGLE - GATE_GAP - SECTION * 11, GATE_ANGLE - GATE_GAP, 11, [3, 8]),
   ...ring('palisade', VILLAGE, WALL_RADIUS, GATE_ANGLE + GATE_GAP, GATE_ANGLE + GATE_GAP + SECTION * 12, 12, [5, 10, 11]),
-  inVillage('balance_post', 0, 0, GATE_ANGLE),
+  inVillage('goddess_base', 0, 0, GATE_ANGLE),
   inVillage('well', -8, 5, 0.6),
   around('house_b', -21, -6),
   around('house_a', 20, -9),
@@ -325,15 +329,15 @@ export const WORLD = {
     ],
     law: [{ model: 'law_altar', ...LAW, yaw: -0.98 }],
     chaos: [{ model: 'chaos_altar', ...CHAOS, yaw: 0.7 }],
-    /** 天秤の破片を奪い合った兵の旗が残る */
+    /** 神々の武具の破片を奪い合った兵の旗が残る */
     field: [
       field('standard', 0, 0, 0.3), field('standard', -8, 5, -0.4), field('standard', 9, -6, 0.8), field('standard', -4, -11, 1.4),
       field('standard', 13, 7, -0.1), field('standard', -15, -6, 0.6), field('stakes', 5, 6, 0.4), field('stakes', -10, -2, 1.7), field('stakes', 2, -7, 2.6),
       field('bones', -3, 3, 1.1), field('debris', 4, 0), field('debris', -7, -7), field('debris', 9, 3), field('cart_broken', 14, -1, 0.7)
     ],
-    /** 天秤喰いの窪。落ちた大きな秤皿と、獣が集めた骨 */
+    /** 青銅喰いの窪。神々の争いで落ちた大盾と、獣が集めた骨 */
     lair: [
-      lair('great_pan', 3, -19, 0.12), lair('bones', -17, -8, 0.8), lair('bones', 18, 2, -1.9), lair('bones', -13, 14, 2.4),
+      lair('fallen_shield', 3, -19, 0.12), lair('bones', -17, -8, 0.8), lair('bones', 18, 2, -1.9), lair('bones', -13, 14, 2.4),
       lair('debris', -8, -14), lair('debris', 9, -9), lair('debris', 14, 12), lair('debris', -18, 5), lair('debris', -3, 17),
       lair('menhir_c', -7.5, 27, 0.4), lair('menhir_c', 8, 27.5, 2.1)
     ]
@@ -346,7 +350,8 @@ export const WORLD = {
     { model: 'log', x: 24, z: 14, yaw: -0.9, scale: 1.1 },
     { model: 'stump', x: -8.5, z: 17 },
     { model: 'stump', x: 13, z: 19, yaw: 2, scale: 1.15 },
-    // 村
+    // 村。女神像は台座の上に立てる
+    inVillage('statue', 0, 0, GATE_ANGLE, { scale: GODDESS.scale, sink: -GODDESS.base }),
     inVillage('firepit', 5, 6), inVillage('stool', 6.8, 5.2, 1), inVillage('stool', 5.4, 7.9, 2), inVillage('stool', 3.3, 6.8, 0.3),
     inVillage('barrel', 11.6, -9.6), inVillage('barrel', 12.2, -8.8), inVillage('crate', 7.2, -10.8, 0.5), inVillage('basket', 6.4, -9.6, 0.3),
     inVillage('crate', -8.4, -9.4, 0.9), inVillage('barrel', -8.9, -12), inVillage('basket', -4.4, -11.8, 1.4), inVillage('bucket', -6.7, 5.9),
@@ -411,6 +416,11 @@ export const WORLD = {
     { ...CAMP, height: 0.12, size: 1.2 },
     { x: FORT.x + 0.5, z: FORT.z + 6, height: 0.12, size: 1 }
   ],
+  /** 広場の女神に供えた灯。side は女神から見た左右、front は前への距離、height は地面からの高さ (m) */
+  offerings: {
+    x: VILLAGE.x, z: VILLAGE.z, yaw: GATE_ANGLE,
+    lamps: [{ side: -0.8, front: 1.72, height: 0.52 }, { side: 0.05, front: 1.78, height: 0.52 }, { side: 0.78, front: 1.7, height: 0.52 }]
+  },
   /** 祭壇から漏れる光 */
   glows: [
     { ...LAW, height: 2.6, color: 0xd8e6ff, intensity: 22, distance: 16 },

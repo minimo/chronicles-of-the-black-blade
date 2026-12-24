@@ -42,6 +42,16 @@ export class Adventure {
     return this.boon ? BOONS[this.boon.id] : NO_MODIFIERS
   }
 
+  /** 黒の剣を手に入れたか。均衡は、手に入れてから動き始め、画面にも出る */
+  get hasBlackSword (): boolean {
+    return this.inventory.count('blackSword') > 0
+  }
+
+  /** 均衡を傾ける。土地を揺るがすのは黒の剣の持ち主の行いだけなので、手に入れるまでは動かない */
+  tilt (amount: number): void {
+    if (this.hasBlackSword) this.balance.shift(amount)
+  }
+
   /** 依頼の達成に関わる、依頼の外の状況 */
   get facts (): QuestFacts {
     return { has: (item) => this.inventory.count(item) > 0, beastSlain: this.beastSlain }
@@ -59,7 +69,7 @@ export class Adventure {
   slay (kind: EnemyKind): void {
     const { min, max } = BOUNTY[kind]
     if (kind === 'beast') this.beastSlain = true
-    this.balance.shift(BALANCE.slain[kind])
+    this.tilt(BALANCE.slain[kind])
     this.gain(Math.round(lerp(min, max, this.random())))
     this.quests.countSlain(kind)
     this.settleQuests()
@@ -80,7 +90,7 @@ export class Adventure {
   }
 
   pray (altar: AltarId): void {
-    this.balance.shift(BALANCE.altar[altar])
+    this.tilt(BALANCE.altar[altar])
     this.boon = { id: altar, remaining: BOONS[altar].duration }
     this.emit({ type: 'pray', altar, position: this.where() })
   }
@@ -97,7 +107,7 @@ export class Adventure {
     if (!this.quests.complete(id)) return false
     const { goal, reward, balance } = QUESTS[id]
     if (goal.type === 'bring') this.inventory.remove(goal.item)
-    this.balance.shift(balance)
+    this.tilt(balance)
     this.emit({ type: 'quest', id, stage: 'done', position: this.where() })
     this.gain(reward.gold, reward.items)
     return true
@@ -150,7 +160,8 @@ export class Adventure {
   restore (data: SaveData): void {
     this.reset()
     this.inventory.restore(data.gold, data.items, data.equipment)
-    this.balance.value = data.balance
+    // 剣を手に入れる前から均衡が動いていた頃の記録は、釣り合った所から始める
+    this.balance.value = this.hasBlackSword ? data.balance : 0
     for (const [id, record] of Object.entries(data.quests) as [QuestId, NonNullable<SaveData['quests'][QuestId]>][]) {
       this.quests.records.set(id, { ...record })
     }

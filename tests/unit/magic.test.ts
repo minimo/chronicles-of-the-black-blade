@@ -183,7 +183,7 @@ describe('装備と黒の剣', () => {
     expect(100 - sim.player.health).toBeLessThan(26)
   })
 
-  it('黒の剣で倒すと体力が戻って天秤が傾き、鉄の剣では起きない', () => {
+  it('黒の剣で倒すと体力が戻って均衡が傾き、鉄の剣では起きない', () => {
     const hound = sim.enemies[0]!
     for (const sword of ['ironSword', 'blackSword'] as const) {
       sim.adventure.inventory.add(sword)
@@ -209,7 +209,7 @@ describe('装備と黒の剣', () => {
     expect(sim.adventure.inventory.gold).toBeGreaterThan(STARTING_GEAR.gold)
   })
 
-  it('黒の剣は、人を斬れば混沌へ、混沌から生まれた物を斬れば法へ天秤を傾ける', async () => {
+  it('黒の剣は、人を斬れば混沌へ、混沌から生まれた物を斬れば法へ均衡を傾ける', async () => {
     const tilt: number[] = []
     for (const kind of ['marauder', 'wraith'] as const) {
       sim.dispose()
@@ -284,6 +284,57 @@ describe('触れられる物', () => {
     run(0.2)
     expect(keeper.getPose(1).activity).not.toBe('talk')
   })
+
+  it('コントローラーの回避ボタンは、住人の前では話しかけ、離れていれば回避になる', () => {
+    const { x, z } = sim.villagers.find(({ id }) => id === 'keeper')!.body.position
+    place(x + 1.6, z, -Math.PI / 2)
+    sim.player.press('toggleWeapon')
+    run(0.8)
+    expect([sim.player.armed, sim.reachable?.spot.name]).toEqual([true, 'セナ'])
+    // 納刀している間に続けて押しても、回避に変わらない
+    for (let i = 0; i < 3; i++) {
+      sim.press('interactOrDodge')
+      run(0.1)
+      expect(sim.player.action).toBe('sheathe')
+    }
+    run(1.5)
+    expect([sim.player.armed, dialogues.length]).toEqual([false, 1])
+    sim.endDialogue()
+
+    place(0, 12, 0)
+    run(0.1)
+    expect(sim.reachable).toBeNull()
+    sim.press('interactOrDodge')
+    run(0.1)
+    expect([sim.player.action, dialogues.length]).toEqual(['dodge', 1])
+  })
+
+  it('コントローラーの回避ボタンは、宝箱の前でも、敵に追われている間は回避になる', () => {
+    const { x, z, yaw } = CHESTS.camp
+    const front = () => place(x + Math.sin(yaw) * 1.1, z + Math.cos(yaw) * 1.1, yaw + Math.PI)
+    const foe = sim.enemies[0]!
+    front()
+    place(x + Math.sin(yaw) * 7, z + Math.cos(yaw) * 7, yaw + Math.PI, foe)
+    for (let i = 0; i < 120 && !foe.threatening; i++) run(DT, {}, false)
+    run(DT, {}, false)
+    expect([sim.reachable?.spot.kind, sim.pursued, sim.reachableBlocked]).toEqual(['chest', true, false])
+    sim.press('interactOrDodge')
+    run(DT, {}, false)
+    expect(sim.player.action).toBe('dodge')
+
+    foe.banish()
+    run(1.5)
+    front()
+    run(DT)
+    // 手を伸ばしている間に続けて押しても、回避で中断しない
+    for (let i = 0; i < 2; i++) {
+      sim.press('interactOrDodge')
+      run(0.2)
+      expect(sim.player.action).toBe('interact')
+    }
+    run(1.5)
+    expect(sim.adventure.openedChests.has('camp')).toBe(true)
+  })
 })
 
 describe('均衡で変わる敵と、保存からの再開', () => {
@@ -322,7 +373,7 @@ describe('均衡で変わる敵と、保存からの再開', () => {
     expect(sim.player.body.position.y).toBeLessThan(ground + 0.2)
   })
 
-  it('保存した所と状態から再開し、倒した天秤喰いは戻らない', () => {
+  it('保存した所と状態から再開し、倒した青銅喰いは戻らない', () => {
     place(40, 88, 1.2)
     sim.player.health = 64
     sim.adventure.slay('beast')

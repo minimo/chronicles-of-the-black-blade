@@ -17,7 +17,7 @@ export interface BeastPart {
   multiplier: number
 }
 
-/** 天秤喰い。天秤の破片を食べ続けて異形になった獣 */
+/** 青銅喰い。神々の武具の破片を食べ続けて異形になった獣 */
 export const BEAST = {
   maxHealth: 1080,
   body: { radius: 1.05, height: 2.7 },
@@ -55,7 +55,7 @@ export const BEAST = {
     // 前脚を振りかぶり、内側へ薙ぎ払う
     swipeL: { trackUntil: 0.7, turnRate: 1.7, activeFrom: 0.85, activeTo: 1.1, duration: 1.95, damage: 26, force: 1.7 },
     swipeR: { trackUntil: 0.7, turnRate: 1.7, activeFrom: 0.85, activeTo: 1.1, duration: 1.95, damage: 26, force: 1.7 },
-    // 後ろに回った相手を、分銅のように固まった尾で打つ
+    // 後ろに回った相手を、青銅の塊になった尾の先で打つ
     tailSweep: { trackUntil: 0.3, turnRate: 0.6, activeFrom: 0.84, activeTo: 1.2, duration: 2.1, damage: 22, force: 1.8 },
     // 吼えて相手をひるませる
     roar: { trackUntil: 0.7, turnRate: 1.2, activeFrom: 0.9, activeTo: 1.5, duration: 2.9, damage: 6, force: 1.5 }

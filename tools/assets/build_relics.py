@@ -249,7 +249,7 @@ def warden_shield():
                 faces.append((a, a + 1, size + a + 1, size + a))
         shield.add('planks', vertices, faces, uvs, smooth=False, shade=tints)
     lathe(shield, 'iron', [(radius - 0.018, -0.015), (radius + 0.004, -0.017), (radius + 0.011, -0.004), (radius + 0.008, 0.011), (radius - 0.012, 0.013)], 52, axis='Y')
-    # 伏せた秤皿をかたどった中央の青銅と、それを囲む輪
+    # 刃を滑らせる中央の青銅と、それを囲む輪
     lathe(shield, 'bronze', [(0.118, -0.056), (0.112, -0.07), (0.094, -0.073), (0.082, -0.082), (0.07, -0.108), (0.046, -0.128), (0.02, -0.136), (0.0, -0.138)], 40, axis='Y')
     lathe(shield, 'bronze', [(0.204, -0.036), (0.2, -0.05), (0.186, -0.052), (0.182, -0.04)], 48, axis='Y')
     for i in range(8):

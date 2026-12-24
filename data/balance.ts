@@ -2,7 +2,7 @@ import type { EnemyKind } from './world'
 
 export type AltarId = 'law' | 'chaos'
 
-/** 宇宙の天秤の傾き。負が法、正が混沌、0 付近が均衡 */
+/** 宇宙の均衡。負が法、正が混沌、0 付近が均衡。黒の剣を手に入れるまでは 0 のまま動かない */
 export const BALANCE = {
   limit: 100,
   /** 祈るたびに傾く量 */
@@ -48,21 +48,6 @@ export const BALANCE_LIGHT = {
     sun: 0xe2a6c0, sunIntensity: 0.74, sky: 0.86,
     shadowTint: 0xab9dd0, lightTint: 0xeadcef, saturation: 0.92, haze: 0x5a2f86, hazeAmount: 0.15
   }
-} as const
-
-/** 灯守の村の広場に立つ天秤。寸法は tools/assets/build_structures.py の PIVOT と ARM に合わせる */
-export const VILLAGE_BALANCE = {
-  pivot: 4, arm: 1.7,
-  /** 傾き切ったときの腕の角度 (rad)。皿が人の頭に当たらない範囲にする */
-  maxTilt: 0.23,
-  /** 腕が今の傾きへ戻る強さと、揺れの収まりやすさ */
-  stiffness: 2.2, damping: 0.32,
-  /** 絶えず続く小さな揺れの大きさ (rad) と、法と混沌に寄り切ったときの速さ (rad/s) */
-  sway: { size: 0.02, lawSpeed: 0.5, chaosSpeed: 2.6 },
-  /** 依頼を果たしたときに腕を振る速さ (rad/s) */
-  swing: 0.26,
-  /** 腕の速さに応じて、皿が遅れて傾く量 */
-  panLag: 0.35
 } as const
 
 /** 傾きに応じた、祭壇の光の倍率。自分の側へ傾き切ると toward、逆へ傾き切ると away */

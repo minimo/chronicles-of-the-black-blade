@@ -13,10 +13,11 @@ export const KEY_BINDINGS: Record<GameAction, readonly string[]> = {
   guard: [],
   dodge: ['ShiftLeft', 'ShiftRight'],
   toggleWeapon: ['KeyX'],
-  // 構えているかどうかで働きが変わる操作は、ボタンの少ないコントローラーだけで使う
+  // 状況で働きが変わる操作は、ボタンの少ないコントローラーだけで使う
   drawOrAttack: [],
   sheathe: [],
   sheatheOrPotion: [],
+  interactOrDodge: [],
   potion: ['KeyR'],
   cast: ['KeyF'],
   spell1: ['Digit1'],
@@ -44,13 +45,12 @@ export const MOUSE_BINDINGS: Readonly<Record<number, GameAction>> = {
  * Xbox と PlayStation で同じ位置のボタンは同じ番号になる
  */
 export const GAMEPAD_BINDINGS: Readonly<Record<number, GameAction>> = {
-  0: 'dodge',
+  0: 'interactOrDodge',
   1: 'heavy',
   2: 'sheatheOrPotion',
   3: 'drawOrAttack',
   4: 'cast',
   5: 'sheathe',
-  6: 'interact',
   7: 'guard',
   8: 'inventory',
   9: 'pause',

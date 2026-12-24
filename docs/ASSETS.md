@@ -19,7 +19,7 @@
 | 葉のない古木 | `island_tree_01` |
 | 岩 | `rock_moss_set_01`, `rock_moss_set_02` |
 | 草木 | `grass_medium_01`, `grass_medium_02`, `fern_02`, `shrub_02`, `fir_tree_01` |
-| 倒木、切り株、像、砦 | `dead_tree_trunk_02`, `tree_stump_01`, `gothic_statue`, `modular_fort_01` |
+| 倒木、切り株、女神像、砦 | `dead_tree_trunk_02`, `tree_stump_01`, `gothic_statue`, `modular_fort_01` |
 | 剣、盾 | `antique_estoc`, `kite_shield` |
 | 略奪者の剣、獣の尾の革 | `wooden_handle_saber`, `brown_leather` |
 | 宝箱、鍛冶屋の槌、灯守の灯籠 | `treasure_chest`, `cross_pein_hammer`, `wooden_lantern_01` |
@@ -34,7 +34,7 @@
 | 野犬の動き (速歩、駆け足、転倒) | https://grab3d.com/models/animals/arctic-wolf/ |
 | 略奪者 | https://grab3d.com/models/characters/barbarian/ (骨入り) |
 | 亡霊の下地 | https://grab3d.com/models/characters/druid/ (骨入り) |
-| 天秤喰いの下地と、歩きと駆け足の動き | https://grab3d.com/models/animals/grizzly-bear/ |
+| 青銅喰いの下地と、歩きと駆け足の動き | https://grab3d.com/models/animals/grizzly-bear/ |
 | 商人 | https://grab3d.com/models/characters/medieval-villager/ (骨入り) |
 | 鍛冶屋 | https://grab3d.com/models/characters/leather-armor-warrior/ (骨入り) |
 | 灯守 | https://grab3d.com/models/characters/hooded-rogue/ (骨入り) |
@@ -99,11 +99,11 @@ uv run --no-project --with numpy --with scipy --with soundfile python -I -B tool
 - 主人公の動き: 骨の向きを写し、足先が元の接地位置に届くよう脚を曲げ直した。攻撃は判定の時刻に合わせて速さを変え、低い敵に刃が届くよう上体を倒した。剣の軌道と踏み込み (`data/attackPaths.json`) も同じ動きから書き出す。盾を構えて歩く動きは、Sword and Shield Pack の walk と strafe の足に、block idle の上半身を合わせた。跳躍攻撃は同じパックの attack に、Withdrawing Sword の抜く動作を重ね、体の右へ流れる刃が正面を通るよう上体をひねった
 - 略奪者: 三角形を減らし、手を握った形に曲げ、計算で作った丸盾と、素材の剣を持たせた。動きは Sword and Shield Pack の別の演技を使い、予備動作を長めに取った
 - 亡霊: 服と体の色を抜いて透ける材質に替え、裾を溶かした。動きは同じパックの casting と power up
-- 天秤喰い: 熊の体を約2倍にし、耳と尾を落とし、肩を盛り上げ、角、牙、天秤の破片、節のある尾を計算で作って足した。歩きと駆け足は熊の動きを直したもの。攻撃、咆哮、転倒は、立ち姿から体の各部を時刻ごとに動かして作った
+- 青銅喰い: 熊の体を約2倍にし、耳と尾を落とし、肩を盛り上げ、角、牙、青銅の破片、節のある尾を計算で作って足した。歩きと駆け足は熊の動きを直したもの。攻撃、咆哮、転倒は、立ち姿から体の各部を時刻ごとに動かして作った
 - 村人: 三角形を減らし、服、髪、革の色を塗り替えた。商人は鼻と顔の大きさ、薬草摘みはとんがり帽子の山を作り直した。鍛冶屋は槌を握った形に手を曲げた
-- 黒の剣、秤守の丸盾、結晶、異形の草: 形も材質も計算で作った。刻文の石板と街道の祠は構造物と同じ手順で作った
+- 黒の剣、門番の丸盾、結晶、異形の草: 形も材質も計算で作った。刻文の石板と街道の祠は構造物と同じ手順で作った
 - 鎧の3種類は、同じモデルを描画のときに染め分けている
-- 建物、祭壇、柵、天秤、落ちた秤皿、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) も同じ寸法から書き出した。緑青の浮いた青銅の画像は計算で作った
+- 建物、祭壇、柵、女神像の台座、落ちた大盾、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) も同じ寸法から書き出した。緑青の浮いた青銅の画像は計算で作った
 - 主人公と略奪者がジャストガードで盾を払う動きは、構えの演技に計算で重ねた。野犬が弾かれてのけぞる動きは、転倒の演技の出だしを使う
 - 野犬の動き: 2つの素材を1つの骨格へ移し替え、脚ごとの歩幅をそろえ、足が地面に埋まらないようにした
 - 樅の木: 枝を撮影した画像を板に貼って組み立て直した。遠景用の1枚絵も同じ木から作った

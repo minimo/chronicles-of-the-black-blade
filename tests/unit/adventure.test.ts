@@ -63,12 +63,12 @@ describe('商人', () => {
   })
 
   it('遺物は商人だけが買い取り、装備は売れない', () => {
-    adventure.inventory.add('balanceShard')
-    expect(adventure.sell('balanceShard', 'smith')).toBe(false)
+    adventure.inventory.add('bronzeShard')
+    expect(adventure.sell('bronzeShard', 'smith')).toBe(false)
     expect(adventure.sell('ironSword', 'merchant')).toBe(false)
-    expect(adventure.sell('balanceShard', 'merchant')).toBe(true)
-    expect(adventure.inventory.gold).toBe(STARTING_GEAR.gold + ITEMS.balanceShard.value!)
-    expect(adventure.sell('balanceShard', 'merchant')).toBe(false)
+    expect(adventure.sell('bronzeShard', 'merchant')).toBe(true)
+    expect(adventure.inventory.gold).toBe(STARTING_GEAR.gold + ITEMS.bronzeShard.value!)
+    expect(adventure.sell('bronzeShard', 'merchant')).toBe(false)
   })
 })
 
@@ -92,29 +92,29 @@ describe('依頼', () => {
     expect(adventure.accept('hounds')).toBe(false)
   })
 
-  it('刻文を先に読み、小秤を先に拾っていても、受けた時に達成になる', () => {
+  it('刻文を先に読み、小鳥を先に拾っていても、受けた時に達成になる', () => {
     for (const id of Object.keys(INSCRIPTIONS) as InscriptionId[]) adventure.read(id)
     adventure.open('hunter')
     adventure.accept('ruins')
-    adventure.accept('herbScale')
-    expect([stage('ruins'), stage('herbScale')]).toEqual(['ready', 'ready'])
-    adventure.turnIn('herbScale')
-    expect(adventure.inventory.count('herbScale')).toBe(0)
+    adventure.accept('woodenBird')
+    expect([stage('ruins'), stage('woodenBird')]).toEqual(['ready', 'ready'])
+    adventure.turnIn('woodenBird')
+    expect(adventure.inventory.count('woodenBird')).toBe(0)
   })
 
-  it('天秤喰いの依頼は、二つ果たすと頼まれる。先に倒していても受けられる', () => {
-    expect(stage('balanceEater')).toBe('locked')
-    expect(adventure.accept('balanceEater')).toBe(false)
+  it('青銅喰いの依頼は、二つ果たすと頼まれる。先に倒していても受けられる', () => {
+    expect(stage('bronzeEater')).toBe('locked')
+    expect(adventure.accept('bronzeEater')).toBe(false)
     adventure.slay('beast')
     for (const id of Object.keys(INSCRIPTIONS) as InscriptionId[]) adventure.read(id)
     adventure.open('hunter')
-    for (const id of ['ruins', 'herbScale'] as const) {
+    for (const id of ['ruins', 'woodenBird'] as const) {
       adventure.accept(id)
       adventure.turnIn(id)
     }
-    expect(stage('balanceEater')).toBe('available')
-    adventure.accept('balanceEater')
-    expect(stage('balanceEater')).toBe('ready')
+    expect(stage('bronzeEater')).toBe('available')
+    adventure.accept('bronzeEater')
+    expect(stage('bronzeEater')).toBe('ready')
   })
 
   it('依頼と宝箱の品が、実際の配置で果たせる数になっている', () => {
@@ -155,6 +155,41 @@ describe('宝箱と報酬', () => {
 })
 
 describe('宇宙の均衡', () => {
+  beforeEach(() => adventure.inventory.add('blackSword'))
+
+  it('黒の剣を手に入れるまで、祈りでも、敵を倒しても、依頼を果たしても動かない', () => {
+    const live = () => {
+      adventure.pray('chaos')
+      adventure.slay('beast')
+      for (const id of QUEST_ORDER) {
+        adventure.quests.records.set(id, { stage: 'ready', count: QUESTS[id].goal.type === 'bring' ? 1 : 5 })
+        expect(adventure.turnIn(id)).toBe(true)
+      }
+      return adventure.balance.value
+    }
+    expect(live()).not.toBe(0)
+    adventure.reset()
+    expect(live()).toBe(0)
+    // 加護は、剣がなくても得られる
+    expect(adventure.boon?.id).toBe('chaos')
+    // それまでの行いは、手に入れた後にも数えない
+    adventure.open('hall')
+    expect(adventure.balance.value).toBe(0)
+    adventure.pray('law')
+    expect(adventure.balance.value).toBe(BALANCE.altar.law)
+  })
+
+  it('黒の剣を持たない記録は、均衡が動いていても釣り合った所から始める', () => {
+    adventure.pray('chaos')
+    const held = record()
+    adventure.restore(held)
+    expect(adventure.balance.value).toBe(BALANCE.altar.chaos)
+    const { blackSword, ...items } = held.items
+    expect(blackSword).toBe(1)
+    adventure.restore({ ...held, items })
+    expect(adventure.balance.value).toBe(0)
+  })
+
   it('祭壇で傾き、加護は時間が過ぎると切れる', () => {
     adventure.pray('chaos')
     expect(adventure.balance.value).toBe(BALANCE.altar.chaos)
@@ -219,7 +254,7 @@ describe('会話', () => {
     expect(talk.view.shop).toBeNull()
   })
 
-  it('均衡と天秤喰いの討伐で挨拶が変わる', () => {
+  it('均衡と青銅喰いの討伐で挨拶が変わる', () => {
     const { greeting } = PEOPLE.keeper
     expect(open('keeper').view.text).toBe(greeting.even)
     adventure.balance.value = 60
@@ -241,15 +276,15 @@ describe('結び', () => {
     adventure.slay('beast')
     for (const id of Object.keys(INSCRIPTIONS) as InscriptionId[]) adventure.read(id)
     adventure.open('hunter')
-    adventure.accept('herbScale')
-    adventure.turnIn('herbScale')
+    adventure.accept('woodenBird')
+    adventure.turnIn('woodenBird')
     const report = (id: QuestId) => {
       adventure.accept(id)
       const talk = new Conversation(QUESTS[id].giver, adventure)
       talk.choose(talk.view.options.findIndex((label) => label.includes(QUESTS[id].title)))
       return talk.concluded
     }
-    expect([report('ruins'), report('balanceEater')]).toEqual([false, true])
+    expect([report('ruins'), report('bronzeEater')]).toEqual([false, true])
 
     const read = (leaning: 'law' | 'even' | 'chaos') => {
       const epilogue = new Epilogue('ミラ', leaning)
@@ -312,14 +347,19 @@ describe('保存', () => {
     }
     const loaded = parseSave(old)!
     expect(loaded.version).toBe(SAVE_VERSION)
-    expect(loaded.items).toEqual({ ...items, blackSword: 1, herbScale: 1, balanceShard: 2, plumbBob: 1, counterweight: 1 })
+    expect(loaded.items).toEqual({ ...items, blackSword: 1, woodenBird: 1, bronzeShard: 2, plumbBob: 1, bronzeFinger: 1 })
     expect(loaded.quests).toEqual({
-      hounds: { stage: 'done', count: 5 }, herbScale: { stage: 'ready', count: 1 }, balanceEater: { stage: 'active', count: 0 }
+      hounds: { stage: 'done', count: 5 }, woodenBird: { stage: 'ready', count: 1 }, bronzeEater: { stage: 'active', count: 0 }
     })
     expect(loaded.equipment).toEqual({ ...rest.equipment, sword: 'blackSword' })
-    // 版2では、剣の名前だけが今と違う
-    const second = { ...rest, version: 2, items: { ...items, weepingRust: 1, herbScale: 1 }, equipment: { ...rest.equipment, sword: 'weepingRust' } }
-    expect(parseSave(second)).toMatchObject({ items: { blackSword: 1, herbScale: 1 }, equipment: { sword: 'blackSword' } })
+    const middle = {
+      items: { ...items, blackSword: 1, herbScale: 1, balanceShard: 3, counterweight: 1 }, quests: { balanceEater: { stage: 'ready', count: 1 } }
+    }
+    for (const version of [2, 3]) {
+      const read = parseSave({ ...rest, ...middle, version })!
+      expect(read.items).toEqual({ ...items, blackSword: 1, woodenBird: 1, bronzeShard: 3, bronzeFinger: 1 })
+      expect(read.quests).toEqual({ bronzeEater: { stage: 'ready', count: 1 } })
+    }
   })
 
   it('範囲を外れた値は収め、知らない品物や依頼は捨てる', () => {

@@ -1,16 +1,15 @@
 import {
-  Color, CylinderGeometry, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, type Material, type PerspectiveCamera
+  Color, CylinderGeometry, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, type PerspectiveCamera
 } from 'three'
 import { AUDIO, type Ground } from '../../data/audio'
 import { ALTAR_GLOW } from '../../data/balance'
 import { ALTARS, SHRINES, type ChestId } from '../../data/places'
 import { PALETTE, RENDERING } from '../../data/rendering'
 import { WORLD } from '../../data/world'
-import { createRandom, lerp } from '../core/math'
+import { createRandom, lerp, localToWorld } from '../core/math'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import { disposeObject } from '../rendering/disposeObject'
 import type { FireSound } from '../audio/Ambience'
-import type { CombatEvent } from '../systems/combatEvents'
 import type { Vec3 } from '../types'
 import { Backdrop } from './Backdrop'
 import { createBuildingMaterials, setLawGlow, type BuildingMaterials } from './buildingMaterials'
@@ -25,7 +24,6 @@ import { RelicsView } from './RelicsView'
 import { RuinsView } from './RuinsView'
 import { StructureView } from './StructureView'
 import type { Terrain } from './Terrain'
-import { VillageBalance } from './VillageBalance'
 import type { WorldLayout } from './worldLayout'
 
 /** 炎を描く距離 (m) */
@@ -45,7 +43,6 @@ export class WorldView {
   private readonly plants: PlantField
   private readonly structures: StructureView
   private readonly relics: RelicsView
-  private readonly villageBalance: VillageBalance
   private readonly growth: GrowthView
   private readonly materials: BuildingMaterials
   /** 混沌の祭壇の割れ目から漏れる光の強さ */
@@ -66,16 +63,14 @@ export class WorldView {
     this.materials = createBuildingMaterials(assets, this.time, this.chaosGlow)
     this.structures = new StructureView(layout, assets, this.time, this.materials)
     this.relics = new RelicsView(layout, assets, this.materials.pale, this.time)
-    const post = layout.sites.village!.find(({ model }) => model === 'balance_post')!
-    this.villageBalance = new VillageBalance(post, assets.structures, this.materials as unknown as Record<string, Material>)
     this.growth = new GrowthView(terrain, cover, assets, this.materials)
     this.forest = new ForestView(layout.trees, backdrop.trees, assets, this.time)
     this.plants = new PlantField(terrain, cover, assets, this.time)
     this.rocks = this.createRocks(layout)
-    this.lights = new LightPool([...this.addTorches(), ...this.addCampfires(), ...this.addShrineLights(), ...this.addGlows()])
+    this.lights = new LightPool([...this.addTorches(), ...this.addCampfires(), ...this.addVotiveLights(), ...this.addGlows()])
     this.object.add(
       this.ground.object, backdrop.object, new RuinsView(terrain, assets, this.time).object, this.structures.object,
-      this.villageBalance.object, this.relics.object, this.growth.object, this.forest.object, this.plants.object, ...this.rocks.map((pool) => pool.mesh), this.lights.object
+      this.relics.object, this.growth.object, this.forest.object, this.plants.object, ...this.rocks.map((pool) => pool.mesh), this.lights.object
     )
   }
 
@@ -83,7 +78,6 @@ export class WorldView {
   updateProgress (dt: number, eye: Vec3, opened: ReadonlySet<ChestId>, balance: number): void {
     this.relics.update(dt, eye, opened)
     this.growth.update(eye, balance)
-    this.villageBalance.update(dt, balance)
     const glowOf = (sign: number) => {
       const lean = (balance / 100) * sign
       return lerp(1, lean > 0 ? ALTAR_GLOW.toward : ALTAR_GLOW.away, Math.abs(lean))
@@ -105,11 +99,6 @@ export class WorldView {
     this.structures.update(eye)
     this.lights.update(time, focus, moving)
     for (const { object, x, z } of this.fires) object.visible = Math.hypot(x - eye.x, z - eye.z) < FIRE_RANGE
-  }
-
-  /** 依頼を果たした人が現れると、広場の天秤が大きく振れる */
-  handle (event: CombatEvent): void {
-    if (event.type === 'quest' && event.stage === 'done') this.villageBalance.swing()
   }
 
   /** 足元の地面の種類。地形より高い所は、石の床や段とみなす */
@@ -200,19 +189,27 @@ export class WorldView {
     return { position: { ...position, y: position.y + 0.55 }, color, intensity: intensity * size, distance: distance * size, flicker }
   }
 
-  /** 祠の小さな天秤の前に灯る、小さな火 */
-  private addShrineLights (): LightSource[] {
-    const { height, front, size, color, intensity, distance, flicker } = RENDERING.shrineFlame
+  /** 街道の祠と、村の広場の女神像に供えた小さな火。広場の灯は1つの灯りにまとめる */
+  private addVotiveLights (): LightSource[] {
+    const { height, front, size, color, intensity, distance, flicker, reach } = RENDERING.votiveFlame
     const dish = new CylinderGeometry(0.075, 0.045, 0.05, 16).translate(0, -0.02, 0)
     const iron = new MeshStandardMaterial({ color: PALETTE.iron, roughness: 0.55, metalness: 0.85 })
-    return SHRINES.map(({ x, z, yaw }) => {
-      const position = { x: x + Math.sin(yaw) * front, y: this.terrain.heightAt(x, z) + height, z: z + Math.cos(yaw) * front }
-      const fire = new Fire(this.time, this.fires.length * 13.7, size)
-      const bowl = new Mesh(dish, iron)
-      for (const object of [fire.object, bowl]) object.position.set(position.x, position.y, position.z)
-      this.object.add(fire.object, bowl)
-      this.fires.push({ object: fire.object, x, z })
-      return { position: { ...position, y: position.y + 0.15 }, color, intensity, distance, flicker }
+    const shrines = SHRINES.map((shrine) => ({ ...shrine, lamps: [{ side: 0, front, height }] }))
+    return [...shrines, WORLD.offerings].map(({ x, z, yaw, lamps }) => {
+      const ground = this.terrain.heightAt(x, z)
+      const spots = lamps.map((lamp) => {
+        const spot = localToWorld([lamp.side, lamp.height, lamp.front], { x, y: ground, z }, yaw)
+        const fire = new Fire(this.time, this.fires.length * 13.7, size)
+        const bowl = new Mesh(dish, iron)
+        for (const object of [fire.object, bowl]) object.position.set(spot.x, spot.y, spot.z)
+        this.object.add(fire.object, bowl)
+        this.fires.push({ object: fire.object, x, z })
+        return spot
+      })
+      // 火のすぐ奥に立つ像が白く飛ばないよう、照らす点は火より手前の上に置く
+      const middle = spots[Math.floor(spots.length / 2)]!
+      const position = { x: middle.x + Math.sin(yaw) * reach.front, y: middle.y + reach.up, z: middle.z + Math.cos(yaw) * reach.front }
+      return { position, color, intensity, distance, flicker }
     })
   }
 
