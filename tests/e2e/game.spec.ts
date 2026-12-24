@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { skipPrologue } from './prologue'
 
 const metric = async (page: Page, name: string) =>
   Number(await page.locator(`[data-metric="${name}"]`).textContent())
@@ -28,6 +29,7 @@ test.beforeEach(async ({ page }) => {
   START.y = Math.round(box.y + box.height / 2)
   await page.mouse.click(START.x, START.y)
   await expect(page.getByTestId('title-screen')).toBeHidden()
+  await skipPrologue(page)
   await page.keyboard.press('KeyL')
   await expect(page.getByTestId('debug')).toBeVisible()
 })

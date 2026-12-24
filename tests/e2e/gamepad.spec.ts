@@ -81,6 +81,12 @@ test('PS4 のコントローラーだけで、開始、移動、戦闘ができ�
   await expect(page.getByTestId('start')).toBeFocused()
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('title-screen')).toBeHidden()
+  // 序文は、✕で残りをすべて出し、もう一度押すと旅に出る
+  const next = page.getByTestId('prologue-next')
+  await expect(next).toBeFocused()
+  await tap(page, BUTTON.south)
+  await expect(next).toHaveText('旅に出る')
+  await tap(page, BUTTON.south)
   await expect(page.getByTestId('potion-key')).toHaveText('□')
   expect(await page.evaluate(() => document.pointerLockElement)).toBeNull()
 
@@ -155,6 +161,9 @@ test('Xbox のコントローラーだけで、ポーズ画面の設定変更、
   await expect(page.getByTestId('control-guide')).toContainText('RT')
   await tap(page, BUTTON.start)
   await expect(page.getByTestId('title-screen')).toBeHidden()
+  // 序文は、開始ボタンで飛ばせる
+  await expect(page.getByTestId('prologue')).toBeVisible()
+  await tap(page, BUTTON.start)
   await expect(page.getByTestId('potion-key')).toHaveText('X')
 
   await tap(page, BUTTON.start)
@@ -203,7 +212,9 @@ test('コントローラーからマウスへ持ち替えると、案内とマ�
   await open(page)
   await connect(page, XBOX, BUTTON.start)
   await tap(page, BUTTON.start)
-  await expect(page.getByTestId('title-screen')).toBeHidden()
+  await expect(page.getByTestId('prologue')).toBeVisible()
+  await tap(page, BUTTON.start)
+  await expect(page.getByTestId('prologue')).toBeHidden()
   await page.mouse.click(640, 360)
   await expect(page.getByTestId('potion-key')).toHaveText('R')
   await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')

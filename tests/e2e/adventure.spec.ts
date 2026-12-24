@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { PEOPLE } from '../../data/people'
 import { CHESTS, SHRINES } from '../../data/places'
+import { skipPrologue } from './prologue'
 import { facing, placeSave, SAVE_KEY } from './savedGame'
 
 test.setTimeout(150_000)
@@ -31,6 +32,7 @@ test('名前を付けて旅を始め、記録があれば続きからも始め�
   await page.getByTestId('hero-name').fill('アルド', { timeout: 90_000 })
   await page.getByTestId('hero-name').press('Enter')
   await expect(page.getByTestId('title-screen')).toBeHidden()
+  await skipPrologue(page)
   await page.keyboard.press('KeyI')
   await expect(page.getByTestId('journal-name')).toHaveText('アルド')
   await expect(page.getByTestId('attack')).toHaveText('10')
@@ -45,6 +47,43 @@ test('名前を付けて旅を始め、記録があれば続きからも始め�
   await expect(page.getByTestId('hero-name')).toBeFocused()
   await page.getByTestId('cancel-new').click()
   await resume(page)
+  await expect(page.getByTestId('prologue')).toBeHidden()
+})
+
+test('旅を始めると、名前の入った序文が1文字ずつ現れ、読み終えると旅に出る', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('hero-name').fill('アルド', { timeout: 90_000 })
+  await page.getByTestId('start').click()
+  const text = page.getByTestId('prologue-text')
+  await expect(text).toContainText('滅びた古い王国の辺境にアルドという者がいた。')
+  const total = await text.locator('span').count()
+  const written = () => text.locator('span:not(.opacity-0)').count()
+  await expect.poll(written).toBeGreaterThan(3)
+  expect(await written()).toBeLessThan(total)
+  await expect(text).toHaveAttribute('data-finished', 'false')
+
+  // 何も押さなくても、最後の題まで書き終える
+  await expect(text).toHaveAttribute('data-finished', 'true', { timeout: 40_000 })
+  expect(await written()).toBe(total)
+  await expect(text).toContainText('- 黒の剣の年代記 -')
+  await page.getByTestId('prologue-next').click()
+  await expect(page.getByTestId('prologue')).toBeHidden()
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')
+})
+
+test('序文は、画面のクリックで残りがすべて現れ、Esc で飛ばせる', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('start').click({ timeout: 90_000 })
+  const text = page.getByTestId('prologue-text')
+  await expect(text).toHaveAttribute('data-finished', 'false')
+  await text.click()
+  await expect(text).toHaveAttribute('data-finished', 'true')
+  // 書き終えた後は、旅に出るボタンを押すまで閉じない
+  await text.click()
+  await expect(text).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(text).toBeHidden()
+  await expect(page.getByTestId('hud-gold')).toBeVisible()
 })
 
 test('商人と売り買いし、装備を替え、読み直しても続きから始められる', async ({ page }) => {

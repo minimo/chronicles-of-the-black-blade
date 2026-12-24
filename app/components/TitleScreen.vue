@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { DEFAULT_NAME, NAME_LENGTH } from '~~/game/systems/saveData'
 import { useGameStore } from '~/stores/game'
+import { parchmentImage } from '~/utils/parchmentImage'
 
 const store = useGameStore()
 const emit = defineEmits<{ start: [name: string], continue: [] }>()
@@ -9,6 +10,10 @@ const name = ref('')
 const field = ref<HTMLInputElement | null>(null)
 /** 記録があるときは、名前を尋ねる前に「はじめから」を選んでもらう */
 const naming = ref(false)
+
+// 旅を始めたときに羊皮紙がすぐ出るよう、ここで読み込んでおく
+const { baseURL } = useRuntimeConfig().app
+onMounted(() => { new Image().src = parchmentImage(baseURL) })
 
 async function askName (): Promise<void> {
   naming.value = true

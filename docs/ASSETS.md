@@ -108,6 +108,7 @@ uv run --no-project --with numpy --with scipy --with soundfile python -I -B tool
 - 野犬の動き: 2つの素材を1つの骨格へ移し替え、脚ごとの歩幅をそろえ、足が地面に埋まらないようにした
 - 樅の木: 枝を撮影した画像を板に貼って組み立て直した。遠景用の1枚絵も同じ木から作った
 - 岩: 見た目と同じ形から当たり判定の凸包 (`data/rockHulls.json`) を作った
+- 序文の羊皮紙 (`parchment.webp`): 縁の形、裂け目、焼け、染みをすべて計算で描いた。元にした画像はない
 - 画像: `*_detail` は赤と緑に法線、青に高さを入れている。標準の法線画像としては使えない
 
 ## 作り直す手順
@@ -124,6 +125,7 @@ blender -b -P tools/assets/build_trees.py -- 素材 変換/tree 変換
 blender -b -P tools/assets/build_grass.py -- 素材 変換/grass.png
 blender -b -P tools/assets/build_props.py -- 素材 変換 data/rockHulls.json
 python tools/assets/pack_textures.py 素材 変換 空の画像 public/assets/textures
+python tools/assets/build_parchment.py public/assets/textures/parchment.webp
 npx gltf-transform webp 変換/hero.glb public/assets/models/hero.glb --quality 88
 blender -b -P tools/assets/convert_fbx.py -- MixamoのFBX 変換/mixamo
 python tools/assets/build_hero_motions.py 変換/mixamo 変換/ual public/assets/models/hero.glb public/assets/motions/hero.bin data/attackPaths.json

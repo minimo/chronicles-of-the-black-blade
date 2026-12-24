@@ -165,12 +165,13 @@ export class GameEngine {
     this.events.emit('saveChanged', data && describeSave(data))
   }
 
-  /** 新しい旅を始める。前の記録は、始めた時点の内容に置き換わる。ユーザー操作の中で呼ぶ */
+  /** 新しい旅を始め、まず序文を見せる。前の記録は、始めた時点の内容に置き換わる。ユーザー操作の中で呼ぶ */
   startNew (name: string): void {
     this.name = toHeroName(name)
     this.reset()
     this.save(false)
-    this.enter()
+    this.sound.unlock()
+    this.setState('prologue')
   }
 
   /** 最後の記録から再開する。ユーザー操作の中で呼ぶ */
@@ -183,7 +184,7 @@ export class GameEngine {
     this.enter()
   }
 
-  /** ポーズ、会話、手帳から操作に戻る。ユーザー操作の中で呼ぶ */
+  /** 序文、ポーズ、会話、手帳から操作に戻る。ユーザー操作の中で呼ぶ */
   play (): void {
     if (this.state !== 'title' && this.state !== 'defeated') this.enter()
   }
@@ -374,7 +375,7 @@ export class GameEngine {
     else this.events.emit('menuCommand', command)
   }
 
-  /** ポーズ、会話、手帳のうち、開いている画面を閉じる */
+  /** 序文、ポーズ、会話、手帳のうち、開いている画面を閉じる */
   closeOverlay (): void {
     if (this.dialogue) this.leaveDialogue()
     else this.play()
@@ -383,7 +384,7 @@ export class GameEngine {
   private handleAction (action: GameAction): void {
     if (action === 'toggleDebug') this.events.emit('debugToggled', undefined)
     else if (this.state === 'journal') this.handleJournalKey(action)
-    else if (action === 'pause') this.state === 'talking' ? this.leaveDialogue() : this.pause()
+    else if (action === 'pause') this.state === 'talking' || this.state === 'prologue' ? this.closeOverlay() : this.pause()
     else if (this.state !== 'playing') return
     else if (action === 'inventory') this.openJournal('items')
     else if (action === 'map') this.openJournal('map')
@@ -535,7 +536,7 @@ export class GameEngine {
       sprint: this.input.isHeld('sprint'),
       guard: this.input.isHeld('guard'),
       cameraYaw: this.camera.yaw
-    }, this.state === 'title' || this.state === 'talking')
+    }, this.state === 'title' || this.state === 'prologue' || this.state === 'talking')
   }
 
   private checkDefeat (dt: number): void {

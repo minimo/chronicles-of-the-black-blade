@@ -18,7 +18,7 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 | `game/rendering` | 素材の読み込み、レンダラー、空、霧、太陽光と影、画面効果、解像度の自動調整、リソース解放 |
 | `data` | 調整値、世界の配置 (`world.ts`)、素材と一緒に書き出した当たり判定と軌道 (`*.json`) |
 | `public/assets`, `tools/assets` | 加工済みの素材と、その生成スクリプト ([ASSETS.md](ASSETS.md)) |
-| `app` | タイトル、HUD、会話と商店、手帳 (所持品、依頼、地図)、ポーズ。エンジンの起動と破棄は `useGameEngine` |
+| `app` | タイトル、序文、HUD、会話と商店、手帳 (所持品、依頼、地図)、ポーズ。エンジンの起動と破棄は `useGameEngine` |
 
 ## 1フレームの流れ
 

@@ -55,8 +55,8 @@ export type GamepadKind = 'xbox' | 'playstation'
 /** コントローラーによるメニューの操作 */
 export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'start' | 'previousTab' | 'nextTab'
 
-/** talking は会話や刻文、journal は手帳を開いている間 */
-export type GameState = 'title' | 'playing' | 'talking' | 'journal' | 'paused' | 'defeated'
+/** prologue は新しい旅の序文、talking は会話や刻文、journal は手帳を開いている間 */
+export type GameState = 'title' | 'prologue' | 'playing' | 'talking' | 'journal' | 'paused' | 'defeated'
 
 /** 手帳の頁 */
 export type JournalPage = 'items' | 'quests' | 'map'
