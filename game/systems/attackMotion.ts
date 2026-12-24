@@ -40,6 +40,14 @@ export interface BladeSegment {
   tip: Vec3
 }
 
+/** 刃と敵の部位が接した点。gap は体の表面までの隙間 (m) で、触れていれば 0 以下 */
+export interface BladeContact {
+  point: Vec3
+  part: string
+  multiplier: number
+  gap: number
+}
+
 /** 攻撃中の刃のワールド座標。当たり判定と残像が共有する */
 export function bladeSegment (id: AttackId, time: number, origin: Vec3, yaw: number): BladeSegment {
   const { grip, blade } = sampleAttack(id, time)

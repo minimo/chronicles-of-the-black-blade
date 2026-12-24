@@ -4,7 +4,7 @@ import { INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { clamp, lerp, localToWorld, moveToward, smoothstep, wrapAngle } from '../core/math'
 import { NO_MODIFIERS, type Modifiers } from '../systems/Adventure'
-import { bladeSegment, DODGE_TRAVEL, sampleAdvance, sampleLeapHeight, type BladeSegment } from '../systems/attackMotion'
+import { bladeSegment, DODGE_TRAVEL, sampleAdvance, sampleLeapHeight, type BladeContact, type BladeSegment } from '../systems/attackMotion'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Gesture } from '../systems/interactions'
 import { Inventory } from '../systems/Inventory'
@@ -30,7 +30,7 @@ export interface PlayerIntent {
   assistYaw: number | null
   /** ガード中に注視している敵の方角。注視していなければ null */
   focusYaw?: number | null
-  /** yaw の方向から左右 angle 以内、range 以内で最も近い敵。渡さなければ、跳躍攻撃を敵に合わせない */
+  /** yaw の方向から左右 angle 以内、range 以内で最も近い敵。渡さなければ、方向を入れた攻撃と跳躍攻撃を敵に合わせない */
   findEnemy?: (yaw: number, range: number, angle: number) => Bearing | null
   /** 魔力の弾丸を撃つ方角。渡さなければ体の向き */
   aimYaw?: number
@@ -99,6 +99,8 @@ export class Player {
   exhausted = false
   /** 1回の攻撃で同じ敵に二度当てないための記録 */
   readonly struck = new Set<object>()
+  /** 今の攻撃の刃が敵をかすめた所。さらに近づくかもしれない間、当たりにするのを待つ */
+  readonly grazes = new Map<object, BladeContact>()
 
   private currentAction: PlayerAction = 'move'
   private actionTime = 0
@@ -198,7 +200,7 @@ export class Player {
   update (dt: number, intent: PlayerIntent): void {
     this.body.beginStep()
     this.previousActionTime = this.actionTime
-    this.actionTime += dt
+    this.actionTime += dt * (this.currentAction === 'attack' ? COMBAT.attackSpeed : 1)
     this.invulnerable = Math.max(0, this.invulnerable - dt)
     // 抜刀中に入力した攻撃と、納刀中に入力したポーションや調べる操作は、持ち替えが終わるまで保持する
     const switching = this.currentAction === 'draw' ||
@@ -467,6 +469,7 @@ export class Player {
     this.buffer = null
     this.attackId = id
     this.struck.clear()
+    this.grazes.clear()
     this.spendStamina(ATTACKS[id].stamina)
     this.begin('attack')
     return true
@@ -572,8 +575,8 @@ export class Player {
         const attack = ATTACKS[this.attackId]
         // 向きを変えられるのは予備動作の間だけ。振り始めたら軌道を固定する。
         // ガードを押したままなら、方向入力は横歩きのためのものなので、向きには使わない
-        const target = intent.focusYaw ?? (intent.guard ? null : this.inputYaw(intent)) ?? intent.assistYaw
-        if (target !== null && time < attack.activeFrom) body.turnToward(target, COMBAT.attackTurnRate * dt)
+        const target = intent.focusYaw ?? (intent.guard ? null : this.aimedYaw(intent)) ?? intent.assistYaw
+        if (target !== null && time < attack.activeFrom) body.turnToward(target, COMBAT.attackTurnRate * COMBAT.attackSpeed * dt)
         const { attackId, previousActionTime } = this
         this.advance(dt, body.yaw, sampleAdvance(attackId, time) - sampleAdvance(attackId, previousActionTime))
         return
@@ -633,6 +636,14 @@ export class Player {
     const sin = Math.sin(intent.cameraYaw)
     const cos = Math.cos(intent.cameraYaw)
     return Math.atan2(intent.y * sin - intent.x * cos, intent.y * cos + intent.x * sin)
+  }
+
+  /** 入力した方向。近くに敵がいれば、少しそれていてもその敵の方角にする */
+  private aimedYaw (intent: PlayerIntent): number | null {
+    const heading = this.inputYaw(intent)
+    if (heading === null) return null
+    const { distance, inputAngle } = COMBAT.assist
+    return intent.findEnemy?.(heading, distance, inputAngle)?.yaw ?? heading
   }
 
   private maxMoveSpeed (intent: PlayerIntent): number {
@@ -734,6 +745,11 @@ export class Player {
       const alpha = span > 0 ? (time - this.previousActionTime) / span : 1
       return bladeSegment(this.attackId, time, this.body.positionAt(alpha), this.body.yawAt(alpha))
     })
+  }
+
+  /** 刃の判定が、この更新で終わったか */
+  get bladeSpent (): boolean {
+    return this.actionTime >= ATTACKS[this.attackId].activeTo
   }
 
   get currentAttack (): (typeof ATTACKS)[AttackId] {
@@ -857,6 +873,7 @@ export class Player {
     this.deflectWindow = 0
     for (const spell of SPELL_ORDER) this.cooldowns[spell] = 0
     this.struck.clear()
+    this.grazes.clear()
     this.finish()
   }
 

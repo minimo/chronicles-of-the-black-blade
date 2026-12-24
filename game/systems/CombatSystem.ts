@@ -3,7 +3,7 @@ import { clamp, closestSegmentPoints, lerp } from '../core/math'
 import type { Enemy, StrikeSource } from '../entities/Enemy'
 import type { Player } from '../entities/Player'
 import type { Vec3 } from '../types'
-import type { BladeSegment } from './attackMotion'
+import type { BladeContact, BladeSegment } from './attackMotion'
 import type { CombatEvent } from './combatEvents'
 
 const between = (a: Vec3, b: Vec3, t: number): Vec3 => ({
@@ -25,16 +25,15 @@ function shieldPoint (holder: Vec3, toward: Vec3, height: number): Vec3 {
   }
 }
 
-/** 刃の軌跡と敵の部位が接した点を探す。触れた部位のうち倍率の最も高いものを返す */
-interface Contact {
-  point: Vec3
-  part: string
-  multiplier: number
-}
-
-function findContact (sweep: BladeSegment[], enemy: Enemy): Contact | null {
-  const { samples, radius: bladeRadius } = PLAYER_COMBAT.sword
-  let best: Contact | null = null
+/**
+ * 刃の軌跡と敵の部位が接した点を探す。触れた部位のうち倍率の最も高いものを返す。
+ * どこにも触れていなければ、わずかに届かなかった部位のうち最も近いものを返す
+ */
+function findContact (sweep: BladeSegment[], enemy: Enemy): BladeContact | null {
+  const { samples, radius: bladeRadius, grace } = PLAYER_COMBAT.sword
+  let best: BladeContact | null = null
+  let grazed: BladeContact | null = null
+  let nearest: number = grace
   for (const box of enemy.hurtboxes()) {
     if (best && best.multiplier >= box.multiplier) continue
     for (let i = 1; i < sweep.length; i++) {
@@ -45,11 +44,31 @@ function findContact (sweep: BladeSegment[], enemy: Enemy): Contact | null {
         const { distance, onA } = closestSegmentPoints(
           between(before.base, before.tip, t), between(after.base, after.tip, t), box.from, box.to
         )
-        if (distance <= box.radius + bladeRadius) best = { point: onA, part: box.part, multiplier: box.multiplier }
+        const gap = distance - box.radius - bladeRadius
+        if (gap <= 0) {
+          best = { point: onA, part: box.part, multiplier: box.multiplier, gap }
+        } else if (!best && gap <= nearest) {
+          nearest = gap
+          // 火花が何もない所で散らないよう、体の表面まで寄せる
+          const { onA: core } = closestSegmentPoints(box.from, box.to, onA, onA)
+          grazed = { point: between(onA, core, gap / distance), part: box.part, multiplier: box.multiplier, gap }
+        }
       }
     }
   }
-  return best
+  return best ?? grazed
+}
+
+/**
+ * この更新で当たりにする接点。かすめただけなら、刃が離れ始めるか振り終えるまで待つ。
+ * 待たずに当てると、この後で触れるはずだった部位とは別の部位に、刃が届く前から当たってしまう
+ */
+function settleContact (player: Player, enemy: Enemy, contact: BladeContact | null): BladeContact | null {
+  if (contact && contact.gap <= 0) return contact
+  const before = player.grazes.get(enemy) ?? null
+  if (!contact || (before && before.gap <= contact.gap)) return before
+  player.grazes.set(enemy, contact)
+  return player.bladeSpent ? contact : null
 }
 
 /**
@@ -66,7 +85,7 @@ export function resolveCombat (
     const attack = player.currentAttack
     for (const enemy of enemies) {
       if (!enemy.alive || player.struck.has(enemy)) continue
-      const contact = findContact(sweep, enemy)
+      const contact = settleContact(player, enemy, findContact(sweep, enemy))
       if (!contact) continue
       player.struck.add(enemy)
       const direction = horizontalDirection(player.body.position, enemy.body.position)

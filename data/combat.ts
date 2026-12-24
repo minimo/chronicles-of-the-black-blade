@@ -1,6 +1,9 @@
 export type AttackId = 'light1' | 'light2' | 'light3' | 'heavy' | 'leap'
 
-/** 攻撃の調整値。剣の軌道と踏み込みは attackPaths.json にあり、判定の時刻はその動きに合わせてある */
+/**
+ * 攻撃の調整値。剣の軌道と踏み込みは attackPaths.json にあり、判定の時刻はその動きに合わせてある。
+ * 時刻はどれも演技の中の時刻で、実際にかかる時間は PLAYER_COMBAT.attackSpeed で割った長さになる
+ */
 export interface AttackData {
   /** 予備動作の終わり = 判定の始まり、判定の終わり、動作全体の終わり (秒) */
   activeFrom: number
@@ -64,17 +67,24 @@ export const PLAYER_COMBAT = {
     /** 握りから見た刃の始点と終点 (m) */
     bladeFrom: 0.1,
     bladeTo: 0.83,
-    /** 見た目より少し太くし、かすった程度の攻撃も当たりにする */
+    /** 刃の太さ。この範囲で触れた部位のうち、倍率の最も高いものに当たる */
     radius: 0.1,
+    /** 刃の太さのさらに外側で、この距離までは当たりにする (m)。最も近い部位に当たり、倍率の高い部位を優先しない */
+    grace: 0.15,
     /** 1ステップの軌道を分割する数と、刃の上で調べる点の数 */
     sweepSteps: 8,
     samples: 5
   },
 
-  /** 攻撃の予備動作中に向きを変えられる速さ (rad/s) */
+  /** 攻撃の演技を再生する速さの倍率。動き、判定、踏み込み、次の行動へ移れる時刻がそろって速くなる */
+  attackSpeed: 1.2,
+  /** 攻撃の予備動作中に向きを変えられる速さ (演技の1秒あたりの rad)。attackSpeed を変えても、曲がれる角度は変わらない */
   attackTurnRate: 9,
-  /** 方向入力がないとき、近くの敵へ向きを補助する範囲 */
-  assist: { distance: 3.4, angle: 1.2 },
+  /**
+   * 近くの敵へ向きを補助する範囲。angle は方向入力がないときの、体の正面から左右それぞれの角度 (rad)。
+   * inputAngle は方向入力があるときの、入力した方向から左右それぞれの角度 (rad)
+   */
+  assist: { distance: 3.4, angle: 1.2, inputAngle: 0.6 },
 
   /** 納刀中の跳躍攻撃 */
   leap: {

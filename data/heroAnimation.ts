@@ -72,7 +72,7 @@ export const HERO_ANIMATION = {
 
   /** 動きを切り替えるときに姿勢の差を消す時間 (秒)。攻撃は判定が出る前に終える */
   blend: {
-    move: 0.24, idle: 0.38, stop: 0.2, land: 0.1, attack: 0.15, dodge: 0.13, draw: 0.16, sheathe: 0.18, drink: 0.24, cast: 0.16, interact: 0.26,
+    move: 0.24, idle: 0.38, stop: 0.2, land: 0.1, attack: 0.12, dodge: 0.13, draw: 0.16, sheathe: 0.18, drink: 0.24, cast: 0.16, interact: 0.26,
     guard: 0.16, guardWalk: 0.2, guardSettle: 0.34, guardHit: 0.06, guardBreak: 0.09, deflect: 0.07, reel: 0.09, hurt: 0.08, dead: 0.14
   },
   /** 切り替えの直前の勢いとして引き継ぐ、関節の速さの上限 (rad/s) */

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ATTACKS, PLAYER_COMBAT, type AttackId } from '../../data/combat'
+import { HERO_ANIMATION } from '../../data/heroAnimation'
 import { HOUND } from '../../data/hound'
 import { SIMULATION } from '../../data/simulation'
 import { closestSegmentPoints, createRandom, wrapAngle } from '../../game/core/math'
@@ -19,6 +20,10 @@ const DT = SIMULATION.fixedStep
 /** 主人公の剣と防御は、野犬だけの小さな群れで確かめる */
 const HOUNDS = [{ x: 24, z: 24 }, { x: -20, z: 20 }, { x: 5, z: -30 }].map((at) => ({ kind: 'hound' as const, ...at }))
 const ATTACK_IDS = Object.keys(ATTACKS) as AttackId[]
+/** 攻撃の演技が、1回の更新で進む時間 */
+const ATTACK_DT = DT * PLAYER_COMBAT.attackSpeed
+/** 攻撃の演技の時刻まで進むのに、実際にかかる時間 */
+const elapsed = (time: number) => time / PLAYER_COMBAT.attackSpeed
 
 let sim: Simulation
 let events: CombatEvent[]
@@ -81,14 +86,15 @@ describe('攻撃データ', () => {
     expect((PATHS[id].grip.length - 1) * PATHS[id].step).toBeCloseTo(a.duration, 5)
   })
 
-  it.each(ATTACK_IDS)('%s の判定中、画面上の手と剣が判定の軌道に一致する', (id) => {
+  /** 判定中の、画面上の手と剣と、判定の軌道とのずれの最大 (m)。step は1コマで演技が進む時間 */
+  function mismatch (id: AttackId, step: number): { hand: number, tip: number } {
     const view = new AdventurerView(loadMotions('hero'))
     const attack = ATTACKS[id]
     const position = { x: 3, y: 1, z: -2 }
     const yaw = 0.7
     let worstHand = 0
     let worstTip = 0
-    for (let time = 0; time <= attack.activeTo + 0.001; time += DT) {
+    for (let time = 0; time <= attack.activeTo + 0.001; time += step) {
       view.update(DT, {
         position, yaw, speed: 0, yawRate: 0, verticalSpeed: 0, grounded: true,
         action: 'attack', actionTime: time, attack: id, spell: 'bolt', gesture: 'touch', armed: true, inCombat: false, wantsMove: false, moveAngle: 0
@@ -104,9 +110,22 @@ describe('攻撃データ', () => {
       worstHand = Math.max(worstHand, hand.distanceTo(grip))
       worstTip = Math.max(worstTip, visualTip.distanceTo(tip as Vector3))
     }
-    expect(worstTip).toBeLessThan(0.01)
-    expect(worstHand).toBeLessThan(0.05)
     view.dispose()
+    return { hand: worstHand, tip: worstTip }
+  }
+
+  it.each(ATTACK_IDS)('%s の判定中、画面上の手と剣が判定の軌道に一致する', (id) => {
+    const recorded = mismatch(id, DT)
+    expect(recorded.tip).toBeLessThan(0.01)
+    expect(recorded.hand).toBeLessThan(0.05)
+    // 速めて再生すると、記録した時刻の間を読む。姿勢と軌道は別々に補間するので、わずかにずれる
+    const played = mismatch(id, ATTACK_DT)
+    expect(played.tip).toBeLessThan(0.03)
+    expect(played.hand).toBeLessThan(0.05)
+  })
+
+  it.each(ATTACK_IDS)('%s は、直前の姿勢とのつなぎを判定が出る前に終える', (id) => {
+    expect(HERO_ANIMATION.blend.attack).toBeLessThan(elapsed(ATTACKS[id].activeFrom))
   })
 
   it.each(ATTACK_IDS)('%s の切っ先は判定中に急に飛ばず、広い範囲を通る', (id) => {
@@ -116,8 +135,8 @@ describe('攻撃データ', () => {
       return new Vector3(...grip).addScaledVector(new Vector3(...blade), PLAYER_COMBAT.sword.bladeTo)
     }
     let travelled = 0
-    for (let time = activeFrom; time < activeTo - 1e-6; time += DT) {
-      const step = tip(time).distanceTo(tip(Math.min(activeTo, time + DT)))
+    for (let time = activeFrom; time < activeTo - 1e-6; time += ATTACK_DT) {
+      const step = tip(time).distanceTo(tip(Math.min(activeTo, time + ATTACK_DT)))
       // 1ステップの軌道を分割して調べるので、分割した幅が刃の太さより狭ければすり抜けない
       expect(step / PLAYER_COMBAT.sword.sweepSteps).toBeLessThan(PLAYER_COMBAT.sword.radius * 1.5)
       travelled += step
@@ -260,12 +279,38 @@ describe('抜刀と攻撃', () => {
     const start = { ...sim.player.body.position }
     sim.player.press('attack')
     // 判定が始まってから横へ入力しても、軌道は変わらない
-    run(ATTACKS.light1.activeFrom + DT)
-    run(ATTACKS.light1.moveFrom - ATTACKS.light1.activeFrom - DT * 3, { x: 1 })
+    run(elapsed(ATTACKS.light1.activeFrom) + DT)
+    run(elapsed(ATTACKS.light1.moveFrom - ATTACKS.light1.activeFrom) - DT * 3, { x: 1 })
     const { x, z } = sim.player.body.position
     expect(sim.player.action).toBe('attack')
     expect(z - start.z).toBeCloseTo(sampleAdvance('light1', sim.player.getPose(1).actionTime), 1)
     expect(Math.abs(x - start.x)).toBeLessThan(0.02)
+  })
+
+  it.each(['light1', 'heavy'] as const)('%s は、演技を速めた分だけ早く振り、早く動ける', (id) => {
+    ready()
+    sim.player.press(id === 'heavy' ? 'heavy' : 'attack')
+    let step = 0
+    let swung = 0
+    let moved = 0
+    run(2, { y: 1 }, () => {
+      step++
+      if (!swung && events.some((event) => event.type === 'swing')) swung = step * DT
+      if (!moved && swung && sim.player.action === 'move') moved = step * DT
+    })
+    // 押した次の更新で始まる
+    expect(Math.abs(swung - DT - elapsed(ATTACKS[id].activeFrom))).toBeLessThan(DT * 1.01)
+    expect(Math.abs(moved - DT - elapsed(ATTACKS[id].moveFrom))).toBeLessThan(DT * 1.01)
+  })
+
+  it('演技を速めても、予備動作の間に曲がれる角度は変わらない', () => {
+    ready()
+    sim.player.press('attack')
+    run(0.4, { y: -1 })
+    expect(sim.player.action).toBe('attack')
+    const { light1 } = ATTACKS
+    expect(Math.abs(sim.player.body.yaw)).toBeGreaterThan(PLAYER_COMBAT.attackTurnRate * (light1.activeFrom - ATTACK_DT * 1.5))
+    expect(Math.abs(sim.player.body.yaw)).toBeLessThan(PLAYER_COMBAT.attackTurnRate * (light1.activeFrom + ATTACK_DT))
   })
 
   it('真後ろへ攻撃しても瞬時に反転しない', () => {
@@ -308,7 +353,7 @@ describe('納刀中の跳躍攻撃', () => {
       run(0.1, { x: Math.sin(angle), y: Math.cos(angle), cameraYaw })
       expect(leaping()).toBe(true)
       // 踏み切った後は、方向キーを離しても変えても行き先は変わらない
-      run(ATTACKS.leap.activeTo - 0.1, { x: 1, cameraYaw }, () => { highest = Math.max(highest, sim.player.leapHeight) })
+      run(elapsed(ATTACKS.leap.activeTo) - 0.1, { x: 1, cameraYaw }, () => { highest = Math.max(highest, sim.player.leapHeight) })
       expect(highest).toBeGreaterThan(1)
       expect(sim.player.armed).toBe(true)
       run(0.4)
@@ -407,6 +452,114 @@ describe('命中判定', () => {
     sim.player.press('attack')
     run(0.7, { y: 1 })
     expect(countHits()).toBe(0)
+  })
+
+  /** 敵を足止めしたまま攻撃し、当たった部位と時刻を返す。当たらなければ null。angle は主人公の正面からの角度、heading は入力する方向 */
+  function strikeAt (id: AttackId, distance: number, angle: number, heading: number | null): { part: string, step: number } | null {
+    sim.reset()
+    ready()
+    sim.enemies.forEach((enemy, i) => place(enemy.body, 40, 40 + i * 4, 0))
+    const hound = sim.enemies[0]!
+    const { x, z } = sim.player.body.position
+    const spot = { x: x + Math.sin(angle) * distance, y: 0, z: z + Math.cos(angle) * distance }
+    spot.y = sim.terrain.heightAt(spot.x, spot.z) + 0.02
+    let result: { part: string, step: number } | null = null
+    let step = 0
+    const receive = vi.spyOn(hound, 'receiveHit').mockImplementation(({ part }) => {
+      result ??= { part, step }
+      return 'hurt'
+    })
+    // 画面右はワールドの -X にあたる
+    const input = heading === null ? {} : { x: -Math.sin(heading), y: Math.cos(heading) }
+    sim.player.press(id === 'heavy' ? 'heavy' : 'attack')
+    for (; step < ATTACKS[id].activeTo / ATTACK_DT + 3; step++) {
+      hound.body.teleport(spot, angle + Math.PI)
+      sim.step(DT, { ...IDLE, ...input }, true)
+    }
+    receive.mockRestore()
+    return result
+  }
+
+  it.each(['light1', 'heavy'] as const)('%s は、入力した方向が近くの敵から少しそれていても、敵へ向いて当たる', (id) => {
+    for (const distance of [1, 1.6, 2.2]) {
+      for (const angle of [-0.5, -0.25, 0.25, 0.5]) {
+        expect(strikeAt(id, distance, angle, 0), `${distance} m, ${angle} rad`).not.toBeNull()
+        expect(Math.abs(wrapAngle(sim.player.body.yaw - angle))).toBeLessThan(0.1)
+      }
+    }
+  })
+
+  it('入力した方向から大きく外れた敵には向かず、入力した方向を斬る', () => {
+    const heading = PLAYER_COMBAT.assist.inputAngle + 0.3
+    for (const side of [-1, 1]) {
+      strikeAt('light1', 1.6, 0, heading * side)
+      expect(sim.player.body.yaw).toBeCloseTo(heading * side, 1)
+    }
+  })
+
+  describe('刃がわずかに届かないとき', () => {
+    const { grace, radius } = PLAYER_COMBAT.sword
+
+    /** 1段目の刃の軌道から、ちょうど gap だけ離れた所に敵の体を置いて斬る */
+    function graze (gap: number): void {
+      ready()
+      const sweeps: ReturnType<typeof sim.player.bladeSweep> = []
+      sim.enemies.forEach((enemy, i) => place(enemy.body, 40, 40 + i * 4, 0))
+      sim.player.press('attack')
+      run(elapsed(ATTACKS.light1.activeTo) + DT * 2, {}, () => sweeps.push(...sim.player.bladeSweep()))
+      const { x, z } = sim.player.body.position
+      const { tip } = sweeps[Math.floor(sweeps.length / 2)]!
+      const length = Math.hypot(tip.x - x, tip.z - z)
+      const outward = (distance: number) => ({
+        x: tip.x + (tip.x - x) / length * distance, y: tip.y, z: tip.z + (tip.z - z) / length * distance
+      })
+      const size = 0.2
+      const gapAt = (distance: number) => {
+        const point = outward(distance)
+        return Math.min(...sweeps.map(({ base, tip }) => closestSegmentPoints(base, tip, point, point).distance)) - size - radius
+      }
+      let distance = 0
+      while (gapAt(distance) < gap) distance += 0.002
+      const point = outward(distance)
+
+      sim.reset()
+      ready()
+      events.length = 0
+      const hound = sim.enemies[0]!
+      place(hound.body, sim.player.body.position.x, sim.player.body.position.z + 8, Math.PI)
+      vi.spyOn(hound, 'hurtboxes').mockReturnValue([{ part: 'body', from: point, to: point, radius: size, multiplier: 1 }])
+      sim.player.press('attack')
+      run(0.7)
+      const hit = events.find((event) => event.type === 'hit')
+      if (hit?.type === 'hit') {
+        expect(Math.hypot(hit.position.x - point.x, hit.position.y - point.y, hit.position.z - point.z)).toBeLessThan(size + radius + 0.01)
+      }
+    }
+
+    it('猶予の内側なら1回だけ当たり、火花は体の表面に散る', () => {
+      graze(grace * 0.7)
+      expect(countHits()).toBe(1)
+    })
+
+    it('猶予の外側なら当たらない', () => {
+      graze(grace * 1.3)
+      expect(countHits()).toBe(0)
+    })
+
+    it('刃が触れる攻撃では、当たる部位も時刻も変わらない', () => {
+      const sword = PLAYER_COMBAT.sword as { grace: number }
+      const survey = () => [1, 1.4, 1.8, 2.2, 2.6].flatMap((distance) =>
+        [-0.9, 0, 0.9].flatMap((heading) => (['light1', 'heavy'] as const).map((id) => strikeAt(id, distance, 0, heading))))
+      const widened = survey()
+      sword.grace = 0
+      try {
+        const touched = survey()
+        expect(touched.filter(Boolean).length).toBeGreaterThan(10)
+        touched.forEach((hit, i) => { if (hit) expect(widened[i]).toEqual(hit) })
+      } finally {
+        sword.grace = grace
+      }
+    })
   })
 
   it('命中すると短い間、両者の時間が止まる', () => {
@@ -620,7 +773,7 @@ describe('防御と回避', () => {
       spot(1, 1.3, -40)
       sim.player.press('attack')
       run(DT * 2, { guard: true })
-      run(ATTACKS.light1.activeFrom, { guard: true }, () => {
+      run(elapsed(ATTACKS.light1.activeFrom), { guard: true }, () => {
         spot(0, 1.4, 50)
         spot(1, 1.3, -40)
       })
@@ -753,7 +906,7 @@ describe('防御と回避', () => {
     sim.player.press('dodge')
     run(0.1)
     expect(sim.player.action).toBe('attack')
-    run(ATTACKS.light1.cancelFrom - 0.2 + DT * 2)
+    run(elapsed(ATTACKS.light1.cancelFrom) - 0.2 + DT * 2)
     expect(sim.player.action).toBe('dodge')
   })
 
