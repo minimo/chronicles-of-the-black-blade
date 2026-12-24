@@ -2,18 +2,14 @@ import type { EnemyKind } from './world'
 
 export type AltarId = 'law' | 'chaos'
 
-/** 宇宙の均衡。負が法、正が混沌、0 付近が均衡。黒の剣を手に入れるまでは 0 のまま動かない */
+/** 宇宙の均衡。負が法、正が混沌、0 付近が均衡。人の手で動かせるのは黒の剣だけで、祈りや依頼では動かない */
 export const BALANCE = {
   limit: 100,
-  /** 祈るたびに傾く量 */
-  altar: { law: -14, chaos: 14 } satisfies Record<AltarId, number>,
-  /** 倒すと傾く量。混沌から生まれた物を鎮めると、法へ寄る */
-  slain: { hound: 0, marauder: 0, wraith: -2, beast: -10 } satisfies Record<EnemyKind, number>,
   /**
    * 黒の剣で魂を啜ったときに戻る体力と、斬った相手ごとに傾く量。
-   * 生き物や人の魂を啜れば混沌へ、混沌から生まれた物の魂を啜れば法へ傾く
+   * 混沌の勢力を削れば法へ、法の勢力を削れば混沌へ傾く。どちらの勢力でもない獣や人では動かない
    */
-  soulDrain: { heal: 7, shift: { hound: 1.5, marauder: 1.5, wraith: -1.5, beast: -1.5 } satisfies Record<EnemyKind, number> },
+  soulDrain: { heal: 7, shift: { hound: 0, marauder: 0, wraith: -3.5, beast: -11.5 } satisfies Record<EnemyKind, number> },
   /** この値を超えて傾くと、法または混沌の地と呼ばれる */
   tilted: 30,
   /** 見た目が今の値に追い付く早さ (1/秒) */

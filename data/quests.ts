@@ -23,8 +23,6 @@ export interface QuestData {
   /** 地図で示す場所 */
   place: { x: number, z: number }
   reward: { gold: number, items?: Partial<Record<ItemId, number>> }
-  /** 果たしたときに傾く均衡 */
-  balance: number
   /** 先に果たしておく依頼の数 */
   after?: number
   /** 果たすと物語が結ばれる */
@@ -40,7 +38,7 @@ export const QUESTS: Record<QuestId, QuestData> = {
     waiting: '遠吠えはまだ近い。街道の東の草地と、遺跡のまわりをうろついている。',
     thanks: '昨夜は静かだった。女神に供えた灯も、朝まで消えずに済んだよ。これは村の皆からだ。',
     summary: '灰街道のまわりをうろつく野犬を5頭倒す。',
-    goal: { type: 'slay', kind: 'hound', count: 5 }, place: { x: 24, z: 94 }, reward: { gold: 60, items: { potion: 2 } }, balance: 0
+    goal: { type: 'slay', kind: 'hound', count: 5 }, place: { x: 24, z: 94 }, reward: { gold: 60, items: { potion: 2 } }
   },
   marauders: {
     title: '街道の略奪者', giver: 'smith',
@@ -48,7 +46,7 @@ export const QUESTS: Record<QuestId, QuestData> = {
     waiting: '野営地は街道を東へ行った先だ。盾を構えたら、焦らず崩せ。',
     thanks: '荷車が着いた。約束の礼だ。棚の物も見ていけ、お前になら打った甲斐がある。',
     summary: '東の街道で待ち伏せる略奪者を4人倒す。',
-    goal: { type: 'slay', kind: 'marauder', count: 4 }, place: SITES.camp, reward: { gold: 120 }, balance: -6
+    goal: { type: 'slay', kind: 'marauder', count: 4 }, place: SITES.camp, reward: { gold: 120 }
   },
   ruins: {
     title: '神殿跡の刻文', giver: 'keeper',
@@ -56,7 +54,7 @@ export const QUESTS: Record<QuestId, QuestData> = {
     waiting: '石像の前、基壇の下、広間の奥だ。亡霊に気を付けろ。あれは、掘り出した物に呑まれた者たちだ。',
     thanks: '……人の手には余る、か。埋もれている物は、埋もれたままでいいのだ。礼を受け取ってくれ。',
     summary: '遺跡「神殿跡」に残る3枚の石板を読む。',
-    goal: { type: 'inspect', count: 3 }, place: { x: 0, z: -6 }, reward: { gold: 90 }, balance: 0
+    goal: { type: 'inspect', count: 3 }, place: { x: 0, z: -6 }, reward: { gold: 90 }
   },
   woodenBird: {
     title: '木彫りの小鳥', giver: 'herbalist',
@@ -64,7 +62,7 @@ export const QUESTS: Record<QuestId, QuestData> = {
     waiting: '小屋は、西の街道から森へ入ってすぐです。どうか、無理はなさらないで。',
     thanks: '……ええ、これです。欠けた翼も、そのまま。ありがとう。兄の薬箱にあった物です。あなたが使ってください。',
     summary: '黒枝の森にある狩人の小屋から、リウが兄に贈った木彫りの小鳥を持ち帰る。',
-    goal: { type: 'bring', item: 'woodenBird' }, place: { x: -110, z: 56 }, reward: { gold: 40, items: { potion: 3 } }, balance: -4
+    goal: { type: 'bring', item: 'woodenBird' }, place: { x: -110, z: 56 }, reward: { gold: 40, items: { potion: 3 } }
   },
   bronzeEater: {
     title: '青銅喰い', giver: 'keeper', after: 2,
@@ -72,7 +70,7 @@ export const QUESTS: Record<QuestId, QuestData> = {
     waiting: '窪の入口には古い祠がある。支度を整えてから行け。角の突進は、盾では止まらん。',
     thanks: '地の底の唸りが止んだ。お前の名は、女神の前で長く語られるだろう。村にある金を、すべて集めた。受け取ってくれ。',
     summary: '北の「青銅喰いの窪」に棲む大きな獣、青銅喰いを倒す。',
-    goal: { type: 'slay', kind: 'beast', count: 1 }, place: SITES.lair, reward: { gold: 400 }, balance: 0, final: true
+    goal: { type: 'slay', kind: 'beast', count: 1 }, place: SITES.lair, reward: { gold: 400 }, final: true
   }
 }
 

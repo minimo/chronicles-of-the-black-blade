@@ -155,48 +155,35 @@ describe('宝箱と報酬', () => {
 })
 
 describe('宇宙の均衡', () => {
-  beforeEach(() => adventure.inventory.add('blackSword'))
-
-  it('黒の剣を手に入れるまで、祈りでも、敵を倒しても、依頼を果たしても動かない', () => {
-    const live = () => {
-      adventure.pray('chaos')
-      adventure.slay('beast')
-      for (const id of QUEST_ORDER) {
-        adventure.quests.records.set(id, { stage: 'ready', count: QUESTS[id].goal.type === 'bring' ? 1 : 5 })
-        expect(adventure.turnIn(id)).toBe(true)
-      }
-      return adventure.balance.value
-    }
-    expect(live()).not.toBe(0)
-    adventure.reset()
-    expect(live()).toBe(0)
-    // 加護は、剣がなくても得られる
-    expect(adventure.boon?.id).toBe('chaos')
-    // それまでの行いは、手に入れた後にも数えない
+  it('黒の剣を持っていても、祈り、敵を倒し、依頼を果たすだけでは動かない', () => {
     adventure.open('hall')
+    expect(adventure.hasBlackSword).toBe(true)
+    adventure.pray('chaos')
+    for (const kind of Object.keys(BOUNTY) as (keyof typeof BOUNTY)[]) adventure.slay(kind)
+    for (const id of QUEST_ORDER) {
+      adventure.quests.records.set(id, { stage: 'ready', count: 5 })
+      expect(adventure.turnIn(id)).toBe(true)
+    }
     expect(adventure.balance.value).toBe(0)
-    adventure.pray('law')
-    expect(adventure.balance.value).toBe(BALANCE.altar.law)
   })
 
   it('黒の剣を持たない記録は、均衡が動いていても釣り合った所から始める', () => {
-    adventure.pray('chaos')
+    adventure.inventory.add('blackSword')
+    adventure.balance.value = 14
     const held = record()
     adventure.restore(held)
-    expect(adventure.balance.value).toBe(BALANCE.altar.chaos)
+    expect(adventure.balance.value).toBe(14)
     const { blackSword, ...items } = held.items
     expect(blackSword).toBe(1)
     adventure.restore({ ...held, items })
     expect(adventure.balance.value).toBe(0)
   })
 
-  it('祭壇で傾き、加護は時間が過ぎると切れる', () => {
+  it('祭壇の加護は1つだけで、時間が過ぎると切れる', () => {
     adventure.pray('chaos')
-    expect(adventure.balance.value).toBe(BALANCE.altar.chaos)
     expect(adventure.modifiers.dealt).toBeGreaterThan(1)
     adventure.pray('law')
-    expect(adventure.modifiers.taken).toBeLessThan(1)
-    expect(adventure.balance.value).toBe(0)
+    expect([adventure.modifiers.dealt, adventure.modifiers.taken < 1]).toEqual([1, true])
     adventure.update(BOONS.law.duration - 1)
     expect(adventure.boon?.id).toBe('law')
     adventure.update(2)
@@ -205,7 +192,7 @@ describe('宇宙の均衡', () => {
   })
 
   it('上限を超えて傾かず、傾きに応じて呼び名と現れる敵が変わる', () => {
-    for (let i = 0; i < 20; i++) adventure.pray('law')
+    for (let i = 0; i < 20; i++) adventure.balance.shift(-14)
     expect([adventure.balance.value, adventure.balance.leaning]).toEqual([-BALANCE.limit, 'law'])
     const present = (value: number, kind: string) => {
       adventure.balance.value = value

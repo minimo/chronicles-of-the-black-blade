@@ -134,12 +134,11 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
   sim.dispose()
 }, 90_000)
 
-it('神殿跡の宝箱から黒の剣を手に入れると、均衡が動き始め、画面にも出る', async () => {
+it('神殿跡の宝箱から黒の剣を手に入れると、均衡が画面に出る', async () => {
   const sim = await Simulation.create(() => {}, [])
   const { adventure, player } = sim
   const shown = () => [describePlay(sim).balance, describeJournal(sim, '灰の人', 'items').balance]
-  adventure.pray('chaos')
-  expect([adventure.balance.value, ...shown()]).toEqual([0, null, null])
+  expect(shown()).toEqual([null, null])
 
   const { x, z, yaw } = CHESTS.hall
   player.body.teleport({ x: x + Math.sin(yaw) * 1.3, y: sim.terrain.heightAt(x, z) + 0.03, z: z + Math.cos(yaw) * 1.3 }, yaw + Math.PI)
@@ -148,8 +147,8 @@ it('神殿跡の宝箱から黒の剣を手に入れると、均衡が動き始�
   for (let i = 0; i < 1.8 / DT; i++) sim.step(DT, IDLE, true)
   expect(adventure.inventory.count('blackSword')).toBe(1)
   expect(shown()).toEqual([0, 0])
-  adventure.pray('chaos')
-  expect(shown()).toEqual([BALANCE.altar.chaos, BALANCE.altar.chaos])
+  adventure.balance.shift(BALANCE.soulDrain.shift.wraith)
+  expect(shown()).toEqual([BALANCE.soulDrain.shift.wraith, BALANCE.soulDrain.shift.wraith])
   // 鞘に納めたままでも、別の剣を佩いても、手に入れた後は出したままにする
   expect(adventure.inventory.equipment.sword).not.toBe('blackSword')
   sim.dispose()

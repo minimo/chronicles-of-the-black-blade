@@ -1,4 +1,4 @@
-import { BALANCE, BOONS, type AltarId } from '../../data/balance'
+import { BOONS, type AltarId } from '../../data/balance'
 import { ITEMS, SHOPS, type ItemId } from '../../data/items'
 import { CHESTS, type ChestId, type InscriptionId } from '../../data/places'
 import { BOUNTY, QUESTS, type QuestId } from '../../data/quests'
@@ -42,14 +42,9 @@ export class Adventure {
     return this.boon ? BOONS[this.boon.id] : NO_MODIFIERS
   }
 
-  /** 黒の剣を手に入れたか。均衡は、手に入れてから動き始め、画面にも出る */
+  /** 黒の剣を手に入れたか。均衡は人には分からないものなので、それを傾ける剣を手に入れるまで画面に出さない */
   get hasBlackSword (): boolean {
     return this.inventory.count('blackSword') > 0
-  }
-
-  /** 均衡を傾ける。土地を揺るがすのは黒の剣の持ち主の行いだけなので、手に入れるまでは動かない */
-  tilt (amount: number): void {
-    if (this.hasBlackSword) this.balance.shift(amount)
   }
 
   /** 依頼の達成に関わる、依頼の外の状況 */
@@ -65,11 +60,10 @@ export class Adventure {
     this.boon = null
   }
 
-  /** 敵を倒した。金貨を得て、均衡と依頼を進める */
+  /** 敵を倒した。金貨を得て、依頼を進める */
   slay (kind: EnemyKind): void {
     const { min, max } = BOUNTY[kind]
     if (kind === 'beast') this.beastSlain = true
-    this.tilt(BALANCE.slain[kind])
     this.gain(Math.round(lerp(min, max, this.random())))
     this.quests.countSlain(kind)
     this.settleQuests()
@@ -90,7 +84,6 @@ export class Adventure {
   }
 
   pray (altar: AltarId): void {
-    this.tilt(BALANCE.altar[altar])
     this.boon = { id: altar, remaining: BOONS[altar].duration }
     this.emit({ type: 'pray', altar, position: this.where() })
   }
@@ -105,9 +98,8 @@ export class Adventure {
 
   turnIn (id: QuestId): boolean {
     if (!this.quests.complete(id)) return false
-    const { goal, reward, balance } = QUESTS[id]
+    const { goal, reward } = QUESTS[id]
     if (goal.type === 'bring') this.inventory.remove(goal.item)
-    this.tilt(balance)
     this.emit({ type: 'quest', id, stage: 'done', position: this.where() })
     this.gain(reward.gold, reward.items)
     return true
@@ -160,7 +152,7 @@ export class Adventure {
   restore (data: SaveData): void {
     this.reset()
     this.inventory.restore(data.gold, data.items, data.equipment)
-    // 剣を手に入れる前から均衡が動いていた頃の記録は、釣り合った所から始める
+    // 剣がなくても均衡が動いていた頃の記録は、釣り合った所から始める
     this.balance.value = this.hasBlackSword ? data.balance : 0
     for (const [id, record] of Object.entries(data.quests) as [QuestId, NonNullable<SaveData['quests'][QuestId]>][]) {
       this.quests.records.set(id, { ...record })

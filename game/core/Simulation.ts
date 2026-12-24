@@ -177,7 +177,7 @@ export class Simulation {
     this.adventure.slay(kind)
     if (!this.bladeStruck || this.adventure.inventory.equipment.sword !== 'blackSword') return
     this.player.heal(BALANCE.soulDrain.heal)
-    this.adventure.tilt(BALANCE.soulDrain.shift[kind])
+    this.adventure.balance.shift(BALANCE.soulDrain.shift[kind])
     this.emit({ type: 'soul', position })
   }
 

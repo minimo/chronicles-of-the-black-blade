@@ -183,14 +183,13 @@ describe('装備と黒の剣', () => {
     expect(100 - sim.player.health).toBeLessThan(26)
   })
 
-  it('黒の剣で倒すと体力が戻って均衡が傾き、鉄の剣では起きない', () => {
+  it('黒の剣で倒すと体力が戻り、鉄の剣では戻らない。野犬では均衡は動かない', () => {
     const hound = sim.enemies[0]!
     for (const sword of ['ironSword', 'blackSword'] as const) {
       sim.adventure.inventory.add(sword)
       sim.adventure.inventory.equip(sword)
       hound.respawn()
       sim.player.health = 50
-      sim.adventure.balance.value = 0
       place(0, 12, 0)
       if (!sim.player.armed) {
         sim.player.press('toggleWeapon')
@@ -203,20 +202,20 @@ describe('装備と黒の剣', () => {
       expect(hound.alive).toBe(false)
       const black = sword === 'blackSword'
       expect(sim.player.health).toBe(black ? 50 + BALANCE.soulDrain.heal : 50)
-      expect(sim.adventure.balance.value).toBe(black ? BALANCE.soulDrain.shift.hound : 0)
+      expect(sim.adventure.balance.value).toBe(0)
       expect(count('soul')).toBe(black ? 1 : 0)
     }
     expect(sim.adventure.inventory.gold).toBeGreaterThan(STARTING_GEAR.gold)
   })
 
-  it('黒の剣は、人を斬れば混沌へ、混沌から生まれた物を斬れば法へ均衡を傾ける', async () => {
+  it('均衡は、黒の剣で混沌の勢力を斬ったときだけ法へ傾く。人を斬っても、鉄の剣で斬っても動かない', async () => {
     const tilt: number[] = []
-    for (const kind of ['marauder', 'wraith'] as const) {
+    for (const [kind, sword] of [['marauder', 'blackSword'], ['wraith', 'ironSword'], ['wraith', 'blackSword']] as const) {
       sim.dispose()
       await start([{ kind, x: 0, z: 22, yaw: Math.PI }])
       const foe = sim.enemies[0]!
       sim.adventure.inventory.add('blackSword')
-      sim.adventure.inventory.equip('blackSword')
+      sim.adventure.inventory.equip(sword)
       place(0, 12, 0)
       sim.player.press('toggleWeapon')
       run(0.7)
@@ -225,12 +224,11 @@ describe('装備と黒の剣', () => {
       Object.assign(foe, { health: 1 })
       sim.player.press('attack')
       run(0.8)
-      expect(foe.alive, kind).toBe(false)
-      tilt.push(sim.adventure.balance.value - BALANCE.slain[kind])
+      expect(foe.alive, `${kind} ${sword}`).toBe(false)
+      tilt.push(sim.adventure.balance.value)
     }
-    expect(tilt).toEqual([BALANCE.soulDrain.shift.marauder, BALANCE.soulDrain.shift.wraith])
-    expect(tilt[0]).toBeGreaterThan(0)
-    expect(tilt[1]).toBeLessThan(0)
+    expect(tilt).toEqual([0, 0, BALANCE.soulDrain.shift.wraith])
+    expect(tilt[2]).toBeLessThan(0)
   })
 })
 
