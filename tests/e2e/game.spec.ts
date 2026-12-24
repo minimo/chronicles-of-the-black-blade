@@ -130,9 +130,13 @@ test('開始地点から村の門をくぐり、広場まで歩いて行ける',
   await waitForLock(page)
   const start = await position(page)
   // 門は背後にある。カメラを北へ向けたまま左へ寄り、手前へ下がってくぐる
-  await page.keyboard.down('KeyA')
-  await expect.poll(async () => (await position(page)).x, { intervals: [50] }).toBeLessThan(start.x - 1.2)
-  await page.keyboard.up('KeyA')
+  // 負荷が高いとキーを離すのが遅れ、寄り過ぎて門の柱に当たる。通れる幅に収まるまで少しずつ直す
+  const side = async () => (await position(page)).x - start.x
+  for (let i = 0; i < 20 && Math.abs(await side() + 1.6) > 0.7; i++) {
+    await page.keyboard.press(await side() > -1.6 ? 'KeyA' : 'KeyD', { delay: 120 })
+    await expect.poll(() => metric(page, 'speed')).toBe(0)
+  }
+  expect(Math.abs(await side() + 1.6)).toBeLessThanOrEqual(0.7)
   await page.keyboard.down('KeyS')
   await expect.poll(async () => (await position(page)).z, { timeout: 20_000 }).toBeGreaterThan(start.z + 26)
   await page.keyboard.up('KeyS')
