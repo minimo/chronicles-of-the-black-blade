@@ -1,6 +1,6 @@
 import { PLAYER_COMBAT } from '../../data/combat'
 import { closestSegmentPoints, lerp } from '../core/math'
-import type { Enemy } from '../entities/Enemy'
+import type { Enemy, StrikeSource } from '../entities/Enemy'
 import type { Player } from '../entities/Player'
 import type { Vec3 } from '../types'
 import type { BladeSegment } from './attackMotion'
@@ -18,9 +18,15 @@ function horizontalDirection (from: Vec3, to: Vec3): Vec3 {
 }
 
 /** 刃の軌跡と敵の部位が接した点を探す。触れた部位のうち倍率の最も高いものを返す */
-function findContact (sweep: BladeSegment[], enemy: Enemy): { point: Vec3, multiplier: number } | null {
+interface Contact {
+  point: Vec3
+  part: string
+  multiplier: number
+}
+
+function findContact (sweep: BladeSegment[], enemy: Enemy): Contact | null {
   const { samples, radius: bladeRadius } = PLAYER_COMBAT.sword
-  let best: { point: Vec3, multiplier: number } | null = null
+  let best: Contact | null = null
   for (const box of enemy.hurtboxes()) {
     if (best && best.multiplier >= box.multiplier) continue
     for (let i = 1; i < sweep.length; i++) {
@@ -31,15 +37,20 @@ function findContact (sweep: BladeSegment[], enemy: Enemy): { point: Vec3, multi
         const { distance, onA } = closestSegmentPoints(
           between(before.base, before.tip, t), between(after.base, after.tip, t), box.from, box.to
         )
-        if (distance <= box.radius + bladeRadius) best = { point: onA, multiplier: box.multiplier }
+        if (distance <= box.radius + bladeRadius) best = { point: onA, part: box.part, multiplier: box.multiplier }
       }
     }
   }
   return best
 }
 
-/** 攻撃の命中を判定し、結果を双方へ伝える。戻り値はヒットストップの長さ (秒) */
-export function resolveCombat (player: Player, enemies: readonly Enemy[], emit: (event: CombatEvent) => void): number {
+/**
+ * 攻撃の命中を判定し、結果を双方へ伝える。戻り値はヒットストップの長さ (秒)。
+ * others は、敵の体から離れて飛んでいる攻撃
+ */
+export function resolveCombat (
+  player: Player, enemies: readonly Enemy[], emit: (event: CombatEvent) => void, others: readonly StrikeSource[] = []
+): number {
   let hitStop = 0
 
   const sweep = player.bladeSweep()
@@ -51,10 +62,13 @@ export function resolveCombat (player: Player, enemies: readonly Enemy[], emit: 
       if (!contact) continue
       player.struck.add(enemy)
       const direction = horizontalDirection(player.body.position, enemy.body.position)
-      enemy.receiveHit({
-        damage: attack.damage * contact.multiplier, stagger: attack.stagger, direction, knockback: attack.knockback
+      const heavy = attack.hitStop > 0.08
+      const outcome = enemy.receiveHit({
+        part: contact.part, damage: attack.damage * contact.multiplier, stagger: attack.stagger, heavy, direction, knockback: attack.knockback
       })
-      emit({ type: 'hit', position: contact.point, direction, heavy: attack.hitStop > 0.08 })
+      // 盾で受けられたら、火花は斬った側へ散る
+      if (outcome === 'guarded') emit({ type: 'guard', position: contact.point, direction })
+      else emit({ type: 'hit', position: contact.point, direction, heavy })
       hitStop = Math.max(hitStop, attack.hitStop)
     }
   }
@@ -62,26 +76,24 @@ export function resolveCombat (player: Player, enemies: readonly Enemy[], emit: 
   const { from, to, radius } = PLAYER_COMBAT.hurtbox
   const { x, z } = player.body.position
   const y = player.body.position.y + player.leapHeight
-  for (const enemy of enemies) {
-    const strike = enemy.strike()
+  for (const source of [...enemies, ...others]) {
+    const strike = source.strikes().find((item) =>
+      closestSegmentPoints({ x, y: y + from, z }, { x, y: y + to, z }, item.from, item.to).distance <= radius + item.radius)
     if (!strike) continue
-    const { distance } = closestSegmentPoints(
-      { x, y: y + from, z }, { x, y: y + to, z }, strike.center, strike.center
-    )
-    if (distance > radius + strike.radius) continue
+    const { onA: point } = closestSegmentPoints(strike.from, strike.to, { x, y: y + from, z }, { x, y: y + to, z })
 
-    const result = player.receiveHit(strike.damage, enemy.body.position)
+    const result = player.receiveHit(strike.damage, source.origin, strike.force)
     // 回避の無敵中は攻撃を打ち切らない。無敵が切れた後に重なっていれば当たる
     if (result === 'evaded' || result === 'ignored') continue
-    enemy.consumeStrike()
-    const direction = horizontalDirection(enemy.body.position, player.body.position)
+    source.consumeStrike()
+    const direction = horizontalDirection(source.origin, player.body.position)
     if (result === 'guarded') {
-      emit({ type: 'guard', position: strike.center, direction })
-      enemy.body.addImpulse(-direction.x * 4, -direction.z * 4)
+      emit({ type: 'guard', position: point, direction })
+      source.recoil({ x: -direction.x, y: 0, z: -direction.z })
       hitStop = Math.max(hitStop, PLAYER_COMBAT.guard.hitStop)
       continue
     }
-    emit({ type: result === 'broken' ? 'guardBreak' : 'hurt', position: strike.center, direction })
+    emit({ type: result === 'broken' ? 'guardBreak' : 'hurt', position: point, direction })
     if (result === 'dead') emit({ type: 'death', position: player.body.position })
     hitStop = Math.max(hitStop, PLAYER_COMBAT.hurt.hitStop)
   }

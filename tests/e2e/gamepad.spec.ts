@@ -8,7 +8,7 @@ const BUTTON = { south: 0, east: 1, west: 2, north: 3, r1: 5, r2: 7, start: 9, l
 interface PadState { id: string, axes: number[], buttons: number[] }
 type PadWindow = Window & { pad: PadState | null }
 
-test.setTimeout(80_000)
+test.setTimeout(150_000)
 
 test.beforeEach(async ({ page }) => {
   const problems: string[] = []
@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
     } as unknown as Gamepad]
   })
   await page.goto('/')
-  await expect(page.getByTestId('start')).toBeEnabled({ timeout: 40_000 })
+  await expect(page.getByTestId('start')).toBeEnabled({ timeout: 90_000 })
 })
 
 test.afterEach(async ({ page }) => {

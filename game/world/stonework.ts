@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three'
-import type { BlockSpec, PillarSpec } from '../../data/testField'
+import type { BlockSpec, PillarSpec } from '../../data/world'
 import { clamp, lerp, smoothstep, valueNoise } from '../core/math'
 import type { HeightMap } from '../rendering/AssetLibrary'
 

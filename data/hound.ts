@@ -25,12 +25,13 @@ export const HOUND = {
     duration: 1.8,
     distance: 4.1,
     damage: 16,
-    knockback: 1,
     biteOffset: [0, 0.75, 0.68] as Vec3Tuple,
     biteRadius: 0.27,
-    /** 群れで同時に飛びかかれる数 */
-    simultaneous: 1
+    /** 主人公を押す強さの倍率 */
+    force: 1
   },
+  /** 群れで同時に飛びかかれる数 */
+  simultaneous: 1,
 
   acceleration: 24,
   turnRate: 7,
@@ -38,5 +39,7 @@ export const HOUND = {
   impulseDamping: 7,
   avoidance: { probe: 1.7, angles: [0.6, -0.6, 1.2, -1.2, 1.9, -1.9] },
   corpseTime: 4,
-  respawnTime: 14
+  fallTime: 0.4,
+  respawnTime: 120,
+  markerHeight: 1.25
 } as const

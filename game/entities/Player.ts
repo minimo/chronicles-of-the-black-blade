@@ -518,15 +518,15 @@ export class Player {
     return this.currentAction === 'dodge' && this.actionTime >= invulnerableFrom && this.actionTime <= invulnerableTo
   }
 
-  /** 敵の攻撃を受ける。source は攻撃してきた相手の位置 */
-  receiveHit (damage: number, source: Vec3): HitResult {
+  /** 敵の攻撃を受ける。source は攻撃してきた相手の位置、force は押される強さの倍率 */
+  receiveHit (damage: number, source: Vec3, force = 1): HitResult {
     if (!this.alive || this.invulnerable > 0) return 'ignored'
     if (this.isInvulnerable) return 'evaded'
 
     const dx = source.x - this.body.position.x
     const dz = source.z - this.body.position.z
     const length = Math.hypot(dx, dz) || 1
-    const recoil = (strength: number) => this.body.addImpulse((-dx / length) * strength, (-dz / length) * strength)
+    const recoil = (strength: number) => this.body.addImpulse((-dx / length) * strength * force, (-dz / length) * strength * force)
 
     const guarding = this.currentAction === 'guardHit' ||
       (this.currentAction === 'guard' && this.actionTime >= COMBAT.guard.raiseTime)

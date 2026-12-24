@@ -1,0 +1,154 @@
+import {
+  Color, CylinderGeometry, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, type PerspectiveCamera
+} from 'three'
+import { PALETTE, RENDERING } from '../../data/rendering'
+import { WORLD } from '../../data/world'
+import { createRandom } from '../core/math'
+import type { GameAssets } from '../rendering/AssetLibrary'
+import { disposeObject } from '../rendering/disposeObject'
+import type { Vec3 } from '../types'
+import { Backdrop } from './Backdrop'
+import { createMotes, Fire, LightPool, type LightSource } from './fire'
+import { ForestView } from './ForestView'
+import { GroundCover } from './GroundCover'
+import { GroundView } from './GroundView'
+import { InstancePool, merge, transform, type PoolView } from './instancing'
+import { PlantField } from './PlantField'
+import { RuinsView } from './RuinsView'
+import { StructureView } from './StructureView'
+import type { Terrain } from './Terrain'
+import type { WorldLayout } from './worldLayout'
+
+/** 炎を描く距離 (m) */
+const FIRE_RANGE = 150
+/** 影の範囲の角までの距離。画面の外にある物の影を描くかどうかに使う */
+const SHADOW_REACH = RENDERING.shadow.halfExtent * 1.15
+
+/** 世界の見た目。配置は物理コライダーと同じデータを参照する */
+export class WorldView {
+  readonly object = new Group()
+  private readonly time = { value: 0 }
+  private readonly ground: GroundView
+  private readonly forest: ForestView
+  private readonly plants: PlantField
+  private readonly structures: StructureView
+  private readonly rocks: InstancePool[]
+  private readonly fires: { object: Group, x: number, z: number }[] = []
+  private readonly lights: LightPool
+  private readonly frustum = new Frustum()
+
+  constructor (private readonly terrain: Terrain, layout: WorldLayout, private readonly assets: GameAssets) {
+    const cover = new GroundCover(terrain, layout.footprints)
+    const backdrop = new Backdrop(terrain, assets)
+    this.ground = new GroundView(terrain, cover, assets)
+    this.structures = new StructureView(layout, assets, this.time)
+    this.forest = new ForestView(layout.trees, backdrop.trees, assets, this.time)
+    this.plants = new PlantField(terrain, cover, assets, this.time)
+    this.rocks = this.createRocks(layout)
+    this.lights = new LightPool([...this.addTorches(), ...this.addCampfires(), ...this.addGlows()])
+    this.object.add(
+      this.ground.object, backdrop.object, new RuinsView(terrain, assets, this.time).object, this.structures.object,
+      this.forest.object, this.plants.object, ...this.rocks.map((pool) => pool.mesh), this.lights.object
+    )
+  }
+
+  /** focus は主人公の位置。影と灯りはカメラではなく主人公の周りに出す。moving は動き回る光 */
+  update (time: number, camera: PerspectiveCamera, focus: Vec3, moving: readonly LightSource[] = []): void {
+    this.time.value = time
+    const eye = camera.position
+    this.frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    const view: PoolView = { frustum: this.frustum, eye, shadowCenter: focus, shadowRadius: SHADOW_REACH }
+    this.forest.update(view)
+    this.plants.update(view)
+    this.rocks.forEach((pool) => pool.update(view))
+    this.structures.update(eye)
+    this.lights.update(time, focus, moving)
+    for (const { object, x, z } of this.fires) object.visible = Math.hypot(x - eye.x, z - eye.z) < FIRE_RANGE
+  }
+
+  /** 下草の量を 0 から 1 の割合で変える */
+  setPlantDensity (ratio: number): void {
+    this.plants.setDensity(ratio)
+  }
+
+  dispose (): void {
+    this.plants.dispose()
+    this.ground.dispose()
+    disposeObject(this.object)
+    this.object.removeFromParent()
+  }
+
+  private createRocks (layout: WorldLayout): InstancePool[] {
+    const random = createRandom(WORLD.seed + 4)
+    return [...new Set(layout.rocks.map((rock) => rock.model))].map((model) => {
+      const { geometry, material } = this.assets.rocks[model]!
+      const items = layout.rocks.filter((rock) => rock.model === model).map((rock) => ({
+        matrix: transform(rock.position, rock.yaw, rock.scale), color: new Color(0xc3c6c4).multiplyScalar(0.62 + random() * 0.25)
+      }))
+      return new InstancePool(geometry, material, items, { minimumSize: 0.006 })
+    })
+  }
+
+  // ---- 灯り ----
+
+  private addTorches (): LightSource[] {
+    const { torches, torch: { height, poleRadius } } = WORLD
+    const iron = new MeshStandardMaterial({ color: PALETTE.iron, roughness: 0.55, metalness: 0.85, side: DoubleSide })
+    const pole = merge([
+      new CylinderGeometry(poleRadius * 0.38, poleRadius * 0.5, height - 0.1, 10).translate(0, (height - 0.1) / 2, 0),
+      new CylinderGeometry(poleRadius * 0.8, poleRadius * 0.8, 0.05, 10).translate(0, height * 0.55, 0),
+      new CylinderGeometry(0.21, 0.09, 0.2, 14, 1, true).translate(0, height, 0),
+      new CylinderGeometry(0.2, 0.2, 0.02, 14).translate(0, height + 0.06, 0),
+      new TorusGeometry(0.215, 0.016, 6, 20).rotateX(Math.PI / 2).translate(0, height + 0.1, 0),
+      ...[0, 1, 2].map((i) => new CylinderGeometry(0.016, 0.02, 0.46, 6)
+        .translate(0, -0.2, 0).rotateX(-0.72).translate(0, 0.32, 0).rotateY((i * Math.PI * 2) / 3))
+    ])
+    return torches.map(({ x, z }) => {
+      const y = this.terrain.heightAt(x, z)
+      const mesh = new Mesh(pole, iron)
+      mesh.castShadow = mesh.receiveShadow = true
+      mesh.position.set(x, y, z)
+      this.object.add(mesh)
+      return this.addFire({ x, y: y + height + 0.04, z }, 1)
+    })
+  }
+
+  private addCampfires (): LightSource[] {
+    return WORLD.campfires.map(({ x, z, height, size }) => {
+      const y = this.terrain.heightAt(x, z)
+      // 薪を中央へ向けて組む
+      const parts = this.assets.ruins.log ?? []
+      for (let i = 0; i < 5; i++) {
+        const angle = (i / 5) * Math.PI * 2
+        for (const { geometry, material } of parts) {
+          const log = new Mesh(geometry, material)
+          log.position.set(x + Math.sin(angle) * 0.22, y + 0.24, z + Math.cos(angle) * 0.22)
+          log.rotation.set(0, angle + Math.PI / 2, 0.5, 'YXZ')
+          log.scale.setScalar(0.2)
+          log.castShadow = log.receiveShadow = true
+          this.object.add(log)
+        }
+      }
+      return this.addFire({ x, y: y + height, z }, size)
+    })
+  }
+
+  private addFire (position: Vec3, size: number): LightSource {
+    const fire = new Fire(this.time, this.fires.length * 13.7, size)
+    fire.object.position.set(position.x, position.y, position.z)
+    this.object.add(fire.object)
+    this.fires.push({ object: fire.object, x: position.x, z: position.z })
+    const { color, intensity, distance, flicker } = RENDERING.torch
+    return { position: { ...position, y: position.y + 0.55 }, color, intensity: intensity * size, distance: distance * size, flicker }
+  }
+
+  private addGlows (): LightSource[] {
+    return WORLD.glows.map(({ x, z, height, color, intensity, distance }) => {
+      const y = this.terrain.heightAt(x, z)
+      const motes = createMotes(this.time, color, 7)
+      motes.position.set(x, y, z)
+      this.object.add(motes)
+      return { position: { x, y: y + height, z }, color, intensity, distance, flicker: 0.12 }
+    })
+  }
+}

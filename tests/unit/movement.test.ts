@@ -6,13 +6,13 @@ import { HERO_ANIMATION } from '../../data/heroAnimation'
 import { GAMEPAD } from '../../data/input'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
-import { TEST_FIELD } from '../../data/testField'
+import { RUINS, WORLD } from '../../data/world'
 import { createRandom, wrapAngle } from '../../game/core/math'
 import { Player, type PlayerIntent } from '../../game/entities/Player'
 import { FollowCamera } from '../../game/systems/FollowCamera'
 import { PhysicsWorld, WORLD_ONLY } from '../../game/systems/PhysicsWorld'
-import { buildFieldColliders, createFieldLayout } from '../../game/world/fieldLayout'
 import { Terrain } from '../../game/world/Terrain'
+import { buildWorldColliders, createWorldLayout } from '../../game/world/worldLayout'
 
 const DT = SIMULATION.fixedStep
 const { runSpeed, sprintSpeed } = PLAYER.movement
@@ -25,7 +25,7 @@ let terrain: Terrain
 beforeAll(async () => {
   physics = await PhysicsWorld.create(DT)
   terrain = new Terrain()
-  buildFieldColliders(physics, terrain, createFieldLayout(terrain))
+  buildWorldColliders(physics, terrain, createWorldLayout(terrain))
   physics.step()
 })
 
@@ -50,17 +50,17 @@ describe('地形', () => {
   it('描画に使う高さと物理コライダーの高さが一致する', () => {
     const random = createRandom(5)
     let compared = 0
-    for (let i = 0; i < 400; i++) {
-      const x = (random() - 0.5) * 90
-      const z = (random() - 0.5) * 90
+    for (let i = 0; i < 1200; i++) {
+      const x = (random() - 0.5) * 460
+      const z = (random() - 0.5) * 460
       const expected = terrain.heightAt(x, z)
-      const actual = physics.groundHeight(x, z, 60)
+      const actual = physics.groundHeight(x, z, expected + 30)
       // 構造物や岩に当たった点は除く
       if (actual === null || actual > expected + 0.05) continue
       expect(actual).toBeCloseTo(expected, 2)
       compared++
     }
-    expect(compared).toBeGreaterThan(280)
+    expect(compared).toBeGreaterThan(1000)
   })
 })
 
@@ -159,7 +159,7 @@ describe('衝突判定', () => {
   })
 
   it('柱を通り抜けない', () => {
-    const pillar = TEST_FIELD.pillars[0]!
+    const pillar = RUINS.pillars[0]!
     const player = spawn(pillar.x + 3, pillar.z)
     let closest = Infinity
     walk(player, 2, -EAST, { sprint: true }, () => {
@@ -171,7 +171,7 @@ describe('衝突判定', () => {
   })
 
   it('階段と斜路から基壇へ上れる', () => {
-    const { platform, ramp } = TEST_FIELD
+    const { platform, ramp } = RUINS
     const byStairs = spawn(platform.x - 9, platform.z)
     walk(byStairs, 2, EAST)
     expect(positionOf(byStairs).y).toBeCloseTo(platform.height, 1)
@@ -184,7 +184,7 @@ describe('衝突判定', () => {
   })
 
   it('基壇から降りると落下して接地する', () => {
-    const { platform } = TEST_FIELD
+    const { platform } = RUINS
     const player = spawn(platform.x, platform.z, platform.height + 0.02)
     let airborne = false
     walk(player, 1.5, EAST, {}, () => { airborne ||= !player.getPose(1).grounded })
@@ -195,7 +195,7 @@ describe('衝突判定', () => {
   })
 
   it('緩い丘には登れ、急斜面には登れない', () => {
-    const [gentle, steep] = TEST_FIELD.terrain.hills
+    const [gentle, steep] = WORLD.terrain.hills
     const climb = (hill: { x: number, z: number }) => {
       const yaw = Math.atan2(hill.x, hill.z)
       const start = { x: hill.x - Math.sin(yaw) * 16, z: hill.z - Math.cos(yaw) * 16 }
@@ -209,30 +209,27 @@ describe('衝突判定', () => {
     expect(climb(steep)).toBeLessThan(0.6)
   })
 
-  it('不規則に走り続けても地面に沈まず、フィールドの外へ出ない', () => {
+  it('不規則に走り続けても、地面に沈まない', () => {
     const random = createRandom(21)
     // 毎ステップの照合は最も悪い値だけを残し、最後にまとめて確かめる
     let lowest = Infinity
-    let farthest = 0
     for (let run = 0; run < 6; run++) {
       const player = spawn(0, 14)
       for (let i = 0; i < 25; i++) {
         walk(player, 0.8, random() * Math.PI * 2, { sprint: true }, () => {
           const p = positionOf(player)
           lowest = Math.min(lowest, p.y - terrain.heightAt(p.x, p.z))
-          farthest = Math.max(farthest, Math.abs(p.x), Math.abs(p.z))
         })
       }
       player.dispose()
     }
     expect(lowest).toBeGreaterThan(-0.1)
-    expect(farthest).toBeLessThan(59)
   })
 })
 
 describe('細い物', () => {
   it('松明は通り抜けられないが、カメラは遮らない', () => {
-    const torch = TEST_FIELD.torches[3]!
+    const torch = WORLD.torches[3]!
     const player = spawn(torch.x + 2, torch.z)
     walk(player, 0.35, -EAST)
     expect(positionOf(player).x).toBeGreaterThan(torch.x + 0.3)

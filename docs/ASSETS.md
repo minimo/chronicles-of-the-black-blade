@@ -1,7 +1,7 @@
 # 素材
 
-主人公の動きを除き、素材はすべて CC0 (著作権を放棄し、商用利用と改変が自由で、帰属表示も不要) として配布されているものを使う。
-主人公の動きだけは Mixamo のもので、利用条件が異なる (下の「Mixamo」を参照)。
+主人公と人型の敵の動きを除き、素材はすべて CC0 (著作権を放棄し、商用利用と改変が自由で、帰属表示も不要) として配布されているものを使う。
+この動きだけは Mixamo のもので、利用条件が異なる (下の「Mixamo」を参照)。
 利用条件は 2026-12-24 に各配布ページで確認した。新しい素材を加えるときも、条件を確認してこの表に追記する。
 
 ## 出典
@@ -14,10 +14,14 @@
 | --- | --- |
 | 地面 | `forrest_ground_01`, `brown_mud_leaves_01`, `forest_ground_04`, `mossy_rock`, `mossy_cobblestone` |
 | 石積み、布 | `medieval_blocks_03`, `rough_linen` |
+| 村と祭壇の建材 (木、板、茅葺き、漆喰、石壁、岩) | `rough_wood`, `weathered_planks`, `thatch_roof_angled`, `worn_mossy_plasterwall`, `old_stone_wall`, `mossy_rock` |
+| 村と野営地の小物 | `wine_barrel_01`, `wooden_crate_01`, `wooden_bucket_01`, `stone_fire_pit`, `wicker_basket_01`, `wooden_stool_01`, `WoodenTable_01`, `wooden_axe` |
+| 葉のない古木 | `island_tree_01` |
 | 岩 | `rock_moss_set_01`, `rock_moss_set_02` |
 | 草木 | `grass_medium_01`, `grass_medium_02`, `fern_02`, `shrub_02`, `fir_tree_01` |
 | 倒木、切り株、像、砦 | `dead_tree_trunk_02`, `tree_stump_01`, `gothic_statue`, `modular_fort_01` |
 | 剣、盾 | `antique_estoc`, `kite_shield` |
+| 略奪者の剣、獣の尾の革 | `wooden_handle_saber`, `brown_leather` |
 | 空と環境光 | `belfast_sunset_puresky` |
 
 ### Grab3D (https://grab3d.com)
@@ -27,8 +31,11 @@
 | 主人公 | https://grab3d.com/models/characters/female-knight/ (骨入り) |
 | 野犬 | https://grab3d.com/models/animals/wolf/ |
 | 野犬の動き (速歩、駆け足、転倒) | https://grab3d.com/models/animals/arctic-wolf/ |
+| 略奪者 | https://grab3d.com/models/characters/barbarian/ (骨入り) |
+| 亡霊の下地 | https://grab3d.com/models/characters/druid/ (骨入り) |
+| 鐘喰いの下地と、歩きと駆け足の動き | https://grab3d.com/models/animals/grizzly-bear/ |
 
-主人公と野犬のモデルは「High Detail」に分類されたモデル。配布元は、AI (Meshy) で生成した下地を Blender で手直ししたものだと説明している。
+これらのモデルは「High Detail」に分類されたモデル。配布元は、AI (Meshy) で生成した下地を Blender で手直ししたものだと説明している。
 AI 生成物の申告を求める配信先で公開する場合は、申告の対象になりうる。
 
 ### Quaternius (Poly Pizza で配布)
@@ -39,7 +46,7 @@ AI 生成物の申告を求める配信先で公開する場合は、申告の�
 
 ### Mixamo (https://www.mixamo.com、Adobe) — CC0 ではない
 
-主人公の動きすべてに使っている。Adobe ID で取得した FBX を、このモデル専用の形式 (`public/assets/motions/hero.bin`) に変換した。
+主人公、略奪者、亡霊の動きに使っている。Adobe ID で取得した FBX を、それぞれのモデル専用の形式 (`public/assets/motions/` の `hero.bin`、`marauder.bin`、`wraith.bin`) に変換した。
 
 - ゲームへの組み込みは商用を含めて無料で、表示も要らない
 - 元のファイルを素材として配布することは禁止。**FBX や変換途中の glb をリポジトリに入れない**
@@ -55,6 +62,10 @@ AI 生成物の申告を求める配信先で公開する場合は、申告の�
 - 主人公: 三角形を減らし、手を握った形に曲げ、胴を背骨に追従するよう骨の重みを付け直し、腰を少し広げ、鎧、布、髪の色を塗り替えた
 - 野犬: 姿勢をまっすぐに直し、骨を入れ、毛色を暗くした
 - 主人公の動き: 骨の向きを写し、足先が元の接地位置に届くよう脚を曲げ直した。攻撃は判定の時刻に合わせて速さを変え、低い敵に刃が届くよう上体を倒した。剣の軌道と踏み込み (`data/attackPaths.json`) も同じ動きから書き出す。盾を構えて歩く動きは、Sword and Shield Pack の walk と strafe の足に、block idle の上半身を合わせた。跳躍攻撃は同じパックの attack に、Withdrawing Sword の抜く動作を重ね、体の右へ流れる刃が正面を通るよう上体をひねった
+- 略奪者: 三角形を減らし、手を握った形に曲げ、計算で作った丸盾と、素材の剣を持たせた。動きは Sword and Shield Pack の別の演技を使い、予備動作を長めに取った
+- 亡霊: 服と体の色を抜いて透ける材質に替え、裾を溶かした。動きは同じパックの casting と power up
+- 鐘喰い: 熊の体を約2倍にし、耳と尾を落とし、肩を盛り上げ、角、牙、鐘の破片、節のある尾を計算で作って足した。歩きと駆け足は熊の動きを直したもの。攻撃、咆哮、転倒は、立ち姿から体の各部を時刻ごとに動かして作った
+- 建物、祭壇、柵、大鐘、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) も同じ寸法から書き出した。緑青の浮いた青銅の画像は計算で作った
 - 野犬の動き: 2つの素材を1つの骨格へ移し替え、脚ごとの歩幅をそろえ、足が地面に埋まらないようにした
 - 樅の木: 枝を撮影した画像を板に貼って組み立て直した。遠景用の1枚絵も同じ木から作った
 - 岩: 見た目と同じ形から当たり判定の凸包 (`data/rockHulls.json`) を作った
@@ -78,6 +89,16 @@ npx gltf-transform webp 変換/hero.glb public/assets/models/hero.glb --quality 
 blender -b -P tools/assets/convert_fbx.py -- MixamoのFBX 変換/mixamo
 python tools/assets/build_hero_motions.py 変換/mixamo public/assets/models/hero.glb public/assets/motions/hero.bin data/attackPaths.json
 python tools/assets/build_wolf_motions.py arctic-wolf.glb quaternius-wolf.glb public/assets/models/wolf.glb public/assets/motions/wolf.bin
+blender -b -P tools/assets/build_foes.py -- marauder barbarian.glb 素材 変換/marauder.glb
+blender -b -P tools/assets/build_foes.py -- wraith druid.glb 素材 変換/wraith.glb
+python tools/assets/build_foe_motions.py marauder 変換/mixamo 変換/marauder.glb 変換/marauder.json public/assets/motions/marauder.bin data/marauderPaths.json
+python tools/assets/build_foe_motions.py wraith 変換/mixamo 変換/wraith.glb 変換/wraith.json public/assets/motions/wraith.bin
+blender -b -P tools/assets/build_beast.py -- grizzly-bear.glb 素材 変換/beast.glb
+python tools/assets/build_beast_motions.py grizzly-bear.glb 変換/beast.glb public/assets/motions/beast.bin data/beastParts.json
+blender -b -P tools/assets/build_structures.py -- 変換/structures.glb data/structureSolids.json
+blender -b -P tools/assets/build_furnishings.py -- 素材 変換/furnishings.glb
+npx gltf-transform webp 変換/marauder.glb public/assets/models/marauder.glb --quality 86   # wraith、beast も同じ。furnishings は 84
+npx gltf-transform quantize 変換/structures.glb public/assets/models/structures.glb
 ```
 
 引数の詳しい意味は各スクリプトの先頭に書いてある。手順を最初から最後まで通して実行したことはなく、個々のスクリプトを順に動かして作った。

@@ -1,15 +1,18 @@
-import { TEST_FIELD } from '../../data/testField'
-import { clamp, smoothstep, valueNoise } from '../core/math'
+import { WORLD } from '../../data/world'
+import { clamp, lerp, smoothstep, valueNoise, wrapAngle } from '../core/math'
+import { Roads } from './Roads'
 
 /** 高さの格子。描画メッシュと物理コライダーの両方がこのデータを使う */
 export class Terrain {
-  readonly size = TEST_FIELD.terrain.size
-  readonly segments = TEST_FIELD.terrain.segments
+  readonly size = WORLD.terrain.size
+  readonly segments = WORLD.terrain.segments
   readonly cell = this.size / this.segments
   /** x を外側、z を内側とする (segments + 1)^2 個の高さ */
   readonly heights: Float32Array
+  readonly roads: Roads
 
   constructor () {
+    this.roads = new Roads((x, z) => this.shape(x, z))
     const count = this.segments + 1
     this.heights = new Float32Array(count * count)
     for (let ix = 0; ix < count; ix++) {
@@ -56,9 +59,24 @@ export class Terrain {
   }
 
   private generate (x: number, z: number): number {
-    const { flatRadius, flatBlend, noise, hills, rim, ridges } = TEST_FIELD.terrain
-    const rough = smoothstep(flatRadius, flatRadius + flatBlend, Math.hypot(x, z))
-    let height = (valueNoise(x * noise.scale + 50, z * noise.scale + 50) - 0.35) * noise.height * rough
+    const { roadFree } = WORLD.terrain
+    const height = this.shape(x, z)
+    const free = smoothstep(roadFree.radius, roadFree.radius + roadFree.blend, Math.hypot(x - roadFree.x, z - roadFree.z))
+    return free > 0 ? lerp(height, this.roads.level(x, z, height), free) : height
+  }
+
+  /** 道を通す前の地形 */
+  private shape (x: number, z: number): number {
+    const { undulation, uplands, flats, hills, basin, rim, ridges } = WORLD.terrain
+    let height = 0
+    for (const { scale, height: rise, offset } of undulation) height += (valueNoise(x * scale + offset, z * scale + offset) - 0.42) * rise
+    for (const { x: hx, z: hz, height: rise, spread } of uplands) {
+      height += rise * Math.exp(-((x - hx) ** 2 + (z - hz) ** 2) / (2 * spread ** 2))
+    }
+    for (const flat of flats) {
+      const distance = Math.hypot(x - flat.x, z - flat.z)
+      if (distance < flat.radius + flat.blend) height = lerp(flat.height, height, smoothstep(flat.radius, flat.radius + flat.blend, distance))
+    }
 
     let steepness = 0
     for (const hill of hills) {
@@ -66,14 +84,32 @@ export class Terrain {
       const rise = hill.height * Math.exp(-distance2 / (2 * hill.spread ** 2))
       height += rise
       // 釣鐘形の斜面の傾き。歩ける丘には尾根を加えない
-      steepness = Math.max(steepness, smoothstep(0.75, 1.5, (rise * Math.sqrt(distance2)) / hill.spread ** 2))
+      steepness = Math.max(steepness, smoothstep(0.75, 1.5, (rise * Math.sqrt(distance2)) / hill.spread ** 2) * 0.6)
+    }
+
+    // 獣のねぐらを囲む岩壁
+    const away = Math.hypot(x - basin.x, z - basin.z) + (valueNoise(x * 0.16 + 5, z * 0.16 + 5) - 0.5) * 3
+    if (away > basin.inner - 3 && away < basin.outer) {
+      const angle = Math.abs(wrapAngle(Math.atan2(x - basin.x, z - basin.z)))
+      const closed = smoothstep(basin.opening, basin.opening + basin.openingBlend, angle)
+      const ring = smoothstep(basin.inner, basin.crest, away) * smoothstep(basin.outer, basin.crest + 2, away) * closed
+      height += ring * basin.height
+      steepness = Math.max(steepness, ring * 0.7)
     }
 
     // 外周は登れない岩壁として立ち上げる
-    const edge = Math.max(Math.abs(x), Math.abs(z)) + (valueNoise(x * 0.13, z * 0.13) - 0.5) * 3
-    const crest = 0.8 + valueNoise(x * 0.09 + 9, z * 0.09 + 9) * 0.4
+    const edge = Math.max(Math.abs(x), Math.abs(z)) + (valueNoise(x * 0.06, z * 0.06) - 0.5) * 9
     const wall = smoothstep(rim.start, rim.end, edge)
-    const ridge = 1 - Math.abs(valueNoise(x * ridges.scale + 17, z * ridges.scale + 17) * 2 - 1)
-    return height + wall * rim.height * crest + (ridge - 0.5) * ridges.height * Math.max(steepness * 0.6, wall)
+    if (wall > 0) {
+      const crest = 0.7 + valueNoise(x * 0.04 + 9, z * 0.04 + 9) * 0.6
+      height += wall * rim.height * crest
+      steepness = Math.max(steepness, wall)
+    }
+    if (steepness === 0) return height
+    for (const { scale, height: rise } of ridges) {
+      const ridge = 1 - Math.abs(valueNoise(x * scale + 17, z * scale + 17) * 2 - 1)
+      height += (ridge - 0.5) * rise * steepness
+    }
+    return height
   }
 }

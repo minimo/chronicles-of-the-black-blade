@@ -5,6 +5,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import { MotionSet } from '../animation/MotionSet'
+import { toFloatAttributes } from '../world/instancing'
 import { disposeObject } from './disposeObject'
 
 /** 画像から読み取った高さ。石積みの凹凸を頂点に与えるために使う */
@@ -37,18 +38,28 @@ export interface ModelPart {
 export interface GameAssets {
   hero: Group
   wolf: Group
+  marauder: Group
+  wraith: Group
+  beast: Group
   heroMotions: MotionSet
   wolfMotions: MotionSet
+  marauderMotions: MotionSet
+  wraithMotions: MotionSet
+  beastMotions: MotionSet
   rocks: Record<string, ModelPart>
   plants: Record<string, ModelPart>
   arms: Record<string, ModelPart>
   ruins: Record<string, ModelPart[]>
+  /** 名前だけの材質を持つ構造物。実際の材質は描画側で割り当てる */
+  structures: Record<string, ModelPart[]>
+  furnishings: Record<string, ModelPart[]>
   trees: Record<string, BufferGeometry>
   groundColor: DataArrayTexture
   groundDetail: DataArrayTexture
   wall: Surface & { height: HeightMap }
   floor: Surface
   cloth: Surface
+  surfaces: Record<(typeof SURFACES)[number], Surface>
   bark: { color: Texture, normal: Texture }
   branch: { color: Texture, normal: Texture }
   farTree: Texture
@@ -57,6 +68,8 @@ export interface GameAssets {
   skyLight: DataTexture
 }
 
+/** 建物と祭壇の材料 */
+const SURFACES = ['plaster', 'timber', 'planks', 'thatch', 'masonry', 'rock', 'bronze'] as const
 const HEIGHT_SAMPLE = 512
 const ANISOTROPY = 8
 
@@ -70,7 +83,7 @@ function collectParts (scene: Group): Record<string, ModelPart[]> {
   scene.updateMatrixWorld(true)
   scene.traverse((object) => {
     if (!(object instanceof Mesh)) return
-    const geometry = (object.geometry as BufferGeometry).applyMatrix4(object.matrixWorld)
+    const geometry = toFloatAttributes(object.geometry as BufferGeometry).applyMatrix4(object.matrixWorld)
     // 材質ごとに分割された部品は、名前の付いた親のグループに入る
     const name = object.parent && object.parent !== scene && object.parent.name ? object.parent.name : object.name
     const list = parts[name] ??= []
@@ -145,20 +158,25 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
   const [
     hero, wolf, heroMotions, wolfMotions, rocks, plants, arms, ruins, trees, groundColor, groundDetail, wall, floor, cloth,
-    bark, branch, farTree, grass, sky, skyLight
+    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces
   ] = await Promise.all([
     model('hero'), model('wolf'), motions('hero'), motions('wolf'), model('rocks'), model('plants'), model('arms'), model('ruins'), model('trees'),
     image('ground_color.webp', true), image('ground_detail.jpg'), surface('wall'), surface('floor'), surface('cloth'),
     pair('bark'), pair('fir_branch'), image('fir_far_color.webp', true, false), image('grass.webp', true, false),
     image('sky.webp', true, false),
-    track(new HDRLoader().loadAsync(`${root}textures/sky_light.hdr`))
+    track(new HDRLoader().loadAsync(`${root}textures/sky_light.hdr`)),
+    model('structures'), model('furnishings'), model('marauder'), model('wraith'), model('beast'),
+    motions('marauder'), motions('wraith'), motions('beast'), Promise.all(SURFACES.map(surface))
   ])
   sky.wrapS = RepeatWrapping
   skyLight.wrapS = RepeatWrapping
   const treeParts = only(collectParts(trees))
 
   return {
-    hero, wolf, heroMotions, wolfMotions,
+    hero, wolf, marauder, wraith, beast, heroMotions, wolfMotions, marauderMotions, wraithMotions, beastMotions,
+    surfaces: Object.fromEntries(SURFACES.map((name, i) => [name, surfaces[i]!])) as GameAssets['surfaces'],
+    structures: collectParts(structures),
+    furnishings: collectParts(furnishings),
     rocks: only(collectParts(rocks)),
     plants: only(collectParts(plants)),
     arms: only(collectParts(arms)),
@@ -173,8 +191,8 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
 /** 読み込んだ素材を、入れ子の構造をたどってすべて解放する */
 export function disposeAssets (assets: GameAssets): void {
-  disposeObject(assets.hero)
-  disposeObject(assets.wolf)
+  const { hero, wolf, marauder, wraith, beast, ...rest } = assets
+  for (const model of [hero, wolf, marauder, wraith, beast]) disposeObject(model)
   const visit = (value: unknown): void => {
     if (value instanceof Texture || value instanceof BufferGeometry) value.dispose()
     else if (value instanceof Material) {
@@ -183,6 +201,5 @@ export function disposeAssets (assets: GameAssets): void {
     } else if (Array.isArray(value)) value.forEach(visit)
     else if (value && Object.getPrototypeOf(value) === Object.prototype) Object.values(value).forEach(visit)
   }
-  const { hero: _hero, wolf: _wolf, ...rest } = assets
   visit(rest)
 }

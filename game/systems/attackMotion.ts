@@ -2,23 +2,13 @@ import PATHS from '../../data/attackPaths.json'
 import { PLAYER_COMBAT, type AttackId } from '../../data/combat'
 import { localToWorld } from '../core/math'
 import type { Vec3, Vec3Tuple } from '../types'
+import { mixNumber, mixTuple, sampleTrack } from './motionTracks'
 
 export interface SwordPose {
   /** 剣を握る位置と刃の向き。足元を原点、正面を +Z とするローカル座標 */
   grip: Vec3Tuple
   blade: Vec3Tuple
 }
-
-/** 一定間隔で記録した値を、時刻から補間して読む */
-function sampleTrack<T, R> (track: readonly T[], step: number, time: number, mix: (a: T, b: T, t: number) => R): R {
-  const position = Math.min(track.length - 1, Math.max(0, time / step))
-  const index = Math.min(track.length - 2, Math.floor(position))
-  return mix(track[index]!, track[index + 1]!, position - index)
-}
-
-const mixNumber = (a: number, b: number, t: number) => a + (b - a) * t
-const mixTuple = (a: number[], b: number[], t: number): Vec3Tuple =>
-  [mixNumber(a[0]!, b[0]!, t), mixNumber(a[1]!, b[1]!, t), mixNumber(a[2]!, b[2]!, t)]
 
 /** 攻撃中の剣の位置と向き。画面の動きと同じ演技から書き出した値を読む */
 export function sampleAttack (id: AttackId, time: number): SwordPose {

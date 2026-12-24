@@ -1,6 +1,6 @@
 import {
-  BackSide, Color, DirectionalLight, FogExp2, Matrix4, Mesh, NoToneMapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator,
-  Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Texture, type WebGLRenderTarget
+  BackSide, Color, DirectionalLight, FogExp2, Light, Matrix4, Mesh, NoToneMapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator,
+  Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Object3D, type Texture, type WebGLRenderTarget
 } from 'three'
 import { CAMERA } from '../../data/camera'
 import { RENDERING } from '../../data/rendering'
@@ -9,6 +9,9 @@ import type { GameAssets } from './AssetLibrary'
 import { AdaptiveResolution } from './AdaptiveResolution'
 import { ATMOSPHERE_GLSL, installAtmosphere, SUN_DIRECTION } from './atmosphere'
 import { PostProcess } from './PostProcess'
+
+/** 読み込みの仕上げで、1回に描く材質の数 */
+const WARM_UP_BATCH = 3
 
 const SKY_VERTEX = `
   varying vec3 vDirection;
@@ -141,9 +144,39 @@ export class SceneRenderer {
     this.post.render(this.scene, this.camera, time)
   }
 
-  /** 最初の1枚で止まらないよう、使う描画プログラムを先に用意する */
-  async prepare (): Promise<void> {
+  /**
+   * 遊び始めてから止まらないよう、描画プログラムの用意と画像の転送を先に済ませる。
+   * 遠くの敵や見えていない物も含めて、材質の違う物を少しずつ描く。初めての起動では何秒もかかるため、途中の進み具合を知らせる
+   */
+  async prepare (onProgress: (ratio: number) => void): Promise<void> {
+    const before = new Map<Object3D, { visible: boolean, frustumCulled: boolean }>()
+    const meshes: Mesh[] = []
+    this.scene.traverse((object) => {
+      // 光源の数が変わると、描画プログラムも別の物になってしまう
+      if (object instanceof Light) return
+      before.set(object, { visible: object.visible, frustumCulled: object.frustumCulled })
+      object.visible = true
+      object.frustumCulled = false
+      if (object instanceof Mesh) meshes.push(object)
+    })
     await this.renderer.compileAsync(this.scene, this.camera)
+
+    const firsts = new Map(meshes.map((mesh) => [[mesh.material].flat().map(({ uuid }) => uuid).join(), mesh]))
+    const queue = [...firsts.values()]
+    meshes.forEach((mesh) => { mesh.visible = false })
+    for (let done = 0; done < queue.length; done += WARM_UP_BATCH) {
+      onProgress(done / queue.length)
+      // 画面の書き換えに順番を譲る
+      await new Promise((resolve) => setTimeout(resolve))
+      const batch = queue.slice(done, done + WARM_UP_BATCH)
+      batch.forEach((mesh) => { mesh.visible = true })
+      this.post.render(this.scene, this.camera, 0)
+      batch.forEach((mesh) => { mesh.visible = false })
+    }
+    meshes.forEach((mesh) => { mesh.visible = true })
+    this.post.render(this.scene, this.camera, 0)
+    before.forEach((state, object) => Object.assign(object, state))
+    onProgress(1)
   }
 
   dispose (): void {

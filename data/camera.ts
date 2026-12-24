@@ -1,7 +1,7 @@
 export const CAMERA = {
   fov: 55,
   near: 0.1,
-  far: 400,
+  far: 900,
   /** 主人公の足元から注視点までの高さ */
   focusHeight: 1.5,
   distance: { initial: 5.2, min: 3, max: 9, zoomStep: 0.6, damping: 10 },

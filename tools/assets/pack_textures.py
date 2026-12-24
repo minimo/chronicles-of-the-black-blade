@@ -6,6 +6,8 @@ import sys
 import numpy as np
 from PIL import Image
 
+from shapes import height_to_normal, patina
+
 Image.MAX_IMAGE_PIXELS = None
 raw, built, sky, output = sys.argv[1:]
 
@@ -41,9 +43,22 @@ def stack(images):
 GROUND = ['forrest_ground_01', 'brown_mud_leaves_01', 'forest_ground_04', 'mossy_rock', 'mossy_cobblestone']
 stack([shaded(n, 1024) for n in GROUND]).save(f'{output}/ground_color.webp', quality=84)
 stack([detail(n, 1024) for n in GROUND]).save(f'{output}/ground_detail.jpg', quality=90, subsampling=0)
-for name, source, size in (('wall', 'medieval_blocks_03', 2048), ('floor', 'mossy_cobblestone', 1024), ('cloth', 'rough_linen', 1024)):
+SURFACES = (
+    ('wall', 'medieval_blocks_03', 2048), ('floor', 'mossy_cobblestone', 1024), ('cloth', 'rough_linen', 1024),
+    # 村と祭壇の建材
+    ('plaster', 'worn_mossy_plasterwall', 1024), ('timber', 'rough_wood', 1024), ('planks', 'weathered_planks', 1024),
+    ('thatch', 'thatch_roof_angled', 1024), ('masonry', 'old_stone_wall', 1024), ('rock', 'mossy_rock', 1024)
+)
+for name, source, size in SURFACES:
     shaded(source, size).save(f'{output}/{name}_color.webp', quality=84)
     detail(source, size).save(f'{output}/{name}_detail.jpg', quality=90, subsampling=0)
+
+# 緑青の浮いた青銅は、画像ではなく計算で作る
+color, _, metal, relief = patina(1024)
+Image.fromarray((color * 255).astype(np.uint8)).save(f'{output}/bronze_color.webp', quality=86)
+packed = height_to_normal(relief, 26)
+packed[..., 2] = metal
+Image.fromarray((np.clip(packed, 0, 1) * 255).astype(np.uint8)).save(f'{output}/bronze_detail.jpg', quality=90, subsampling=0)
 
 bark = f'{raw}/fir_tree_01/textures/fir_tree_01_trunk_b'
 Image.open(f'{bark}_diff_1k.jpg').convert('RGB').save(f'{output}/bark_color.webp', quality=84)

@@ -5,7 +5,11 @@ const metric = async (page: Page, name: string) =>
 
 const position = async (page: Page) => ({ x: await metric(page, 'x'), z: await metric(page, 'z') })
 
-test.setTimeout(80_000)
+/** 開始ボタンを押した位置 */
+const START = { x: 0, y: 0 }
+
+// 初めての起動は描画プログラムの用意に時間がかかり、並べて走らせるとさらに延びる
+test.setTimeout(150_000)
 
 test.beforeEach(async ({ page }) => {
   const problems: string[] = []
@@ -17,7 +21,12 @@ test.beforeEach(async ({ page }) => {
   // パソコンにつながっている本物のコントローラーの操作が、テストに混ざらないようにする
   await page.addInitScript(() => { navigator.getGamepads = () => [] })
   await page.goto('/')
-  await page.getByTestId('start').click()
+  await expect(page.getByTestId('start')).toBeEnabled({ timeout: 90_000 })
+  // 以後のマウスの移動は、押した位置からの差として旋回に使われる
+  const box = (await page.getByTestId('start').boundingBox())!
+  START.x = Math.round(box.x + box.width / 2)
+  START.y = Math.round(box.y + box.height / 2)
+  await page.mouse.click(START.x, START.y)
   await expect(page.getByTestId('title-screen')).toBeHidden()
   await page.keyboard.press('KeyL')
   await expect(page.getByTestId('debug')).toBeVisible()
@@ -117,14 +126,28 @@ test('納刀中に移動しながら攻撃すると、押した方向へ跳び�
   expect(Math.abs(end.z - start.z)).toBeLessThan(0.8)
 })
 
+test('開始地点から村の門をくぐり、広場まで歩いて行ける', async ({ page }) => {
+  await waitForLock(page)
+  const start = await position(page)
+  // 門は背後にある。カメラを北へ向けたまま左へ寄り、手前へ下がってくぐる
+  await page.keyboard.down('KeyA')
+  await expect.poll(async () => (await position(page)).x, { intervals: [50] }).toBeLessThan(start.x - 1.2)
+  await page.keyboard.up('KeyA')
+  await page.keyboard.down('KeyS')
+  await expect.poll(async () => (await position(page)).z, { timeout: 20_000 }).toBeGreaterThan(start.z + 26)
+  await page.keyboard.up('KeyS')
+  await expect.poll(() => metric(page, 'speed')).toBe(0)
+  expect(await metric(page, 'health')).toBe(100)
+})
+
 test('野犬に倒されると結果画面が出て、やり直すと全快する', async ({ page }) => {
   await waitForLock(page)
   // ポーションの案内は、傷ついて飲めるようになるまで出ない
   const help = page.getByTestId('action-help')
   await expect(help).toContainText('回避')
   await expect(help).not.toContainText('ポーション')
-  // 東の野犬の縄張りへ向かい、何もせずに襲われる
-  await page.mouse.move(388, 400, { steps: 6 })
+  // 北東の草原にいる野犬の縄張りへ向かい、何もせずに襲われる
+  await page.mouse.move(START.x + 460, START.y, { steps: 6 })
   await page.keyboard.down('KeyW')
   await page.waitForTimeout(6200)
   await page.keyboard.up('KeyW')

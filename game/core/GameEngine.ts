@@ -3,11 +3,11 @@ import { PLAYER_COMBAT } from '../../data/combat'
 import { EFFECTS } from '../../data/effects'
 import { RENDERING } from '../../data/rendering'
 import { SIMULATION } from '../../data/simulation'
-import { TEST_FIELD } from '../../data/testField'
+import { WORLD } from '../../data/world'
 import { AdventurerView } from '../entities/AdventurerView'
 import type { CharacterView } from '../entities/CharacterView'
-import type { Hound } from '../entities/Hound'
-import { HoundView } from '../entities/HoundView'
+import type { Enemy } from '../entities/Enemy'
+import { EnemyViews } from '../entities/EnemyViews'
 import { CombinedInput } from '../input/CombinedInput'
 import { GamepadInput } from '../input/GamepadInput'
 import type { InputSource } from '../input/InputSource'
@@ -19,11 +19,14 @@ import type { CombatEvent } from '../systems/combatEvents'
 import { FollowCamera } from '../systems/FollowCamera'
 import { SoundSystem } from '../systems/SoundSystem'
 import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, MenuCommand } from '../types'
-import { FieldView } from '../world/FieldView'
+import { WorldView } from '../world/WorldView'
 import { EventEmitter } from './EventEmitter'
 import { FixedStepLoop } from './FixedStepLoop'
 import { wrapAngle } from './math'
 import { Simulation } from './Simulation'
+
+/** 読み込みの進み具合のうち、ファイルの取得が占める割合。残りは描画の準備 */
+const DOWNLOAD_SHARE = 0.5
 
 export interface EngineOptions {
   /** 素材を置いた公開フォルダの URL */
@@ -41,9 +44,9 @@ export class GameEngine {
   private readonly input: InputSource
   private readonly abort = new AbortController()
   private readonly renderer: SceneRenderer
-  private readonly field: FieldView
+  private readonly world: WorldView
   private readonly playerView: CharacterView
-  private readonly houndViews: HoundView[]
+  private readonly enemyViews: EnemyViews
   private readonly effects = new CombatEffects()
   private readonly sound = new SoundSystem()
   private readonly camera: FollowCamera
@@ -52,7 +55,7 @@ export class GameEngine {
   private state: GameState = 'title'
   private device: InputDevice = 'keyboardMouse'
   private settings: GameSettings
-  private target: Hound | null = null
+  private target: Enemy | null = null
   private shake = 0
   private defeatedFor = 0
   private frameRequest = 0
@@ -67,11 +70,11 @@ export class GameEngine {
     // 進行の生成は非同期のため、演出の受け口は後から差し込む
     let receive: (event: CombatEvent) => void = () => {}
     const [simulation, assets] = await Promise.all([
-      Simulation.create((event) => receive(event)), loadAssets(options.baseUrl, options.onProgress)
+      Simulation.create((event) => receive(event)), loadAssets(options.baseUrl, (ratio) => options.onProgress(ratio * DOWNLOAD_SHARE))
     ])
     const engine = new GameEngine(canvas, simulation, assets, settings)
     receive = engine.handleCombatEvent
-    await engine.renderer.prepare()
+    await engine.renderer.prepare((ratio) => options.onProgress(DOWNLOAD_SHARE + ratio * (1 - DOWNLOAD_SHARE)))
     engine.start()
     return engine
   }
@@ -81,19 +84,19 @@ export class GameEngine {
   ) {
     this.settings = { ...settings }
     this.sound.setVolume(settings.volume)
-    const { terrain, layout, physics, hounds, player } = simulation
+    const { terrain, layout, physics, enemies, player } = simulation
 
     this.renderer = new SceneRenderer(canvas, assets, settings.quality)
-    this.field = new FieldView(terrain, layout, assets)
-    this.field.setPlantDensity(RENDERING.quality[settings.quality].plants)
+    this.world = new WorldView(terrain, layout, assets)
+    this.world.setPlantDensity(RENDERING.quality[settings.quality].plants)
     this.playerView = new AdventurerView(assets.heroMotions, assets)
-    this.houndViews = hounds.map(() => new HoundView(assets.wolfMotions, assets.wolf))
+    this.enemyViews = new EnemyViews(enemies, assets)
     this.renderer.scene.add(
-      this.field.object, this.playerView.object, ...this.houndViews.map((view) => view.object), this.effects.object
+      this.world.object, this.playerView.object, this.enemyViews.object, this.effects.object
     )
 
     this.camera = new FollowCamera(physics, (x, z) => terrain.heightAt(x, z))
-    this.camera.snapTo(player.body.position, TEST_FIELD.spawn.yaw)
+    this.camera.snapTo(player.body.position, WORLD.spawn.yaw)
 
     this.keyboard = new KeyboardMouseInput(canvas, (locked) => {
       // Esc によるマウス固定の解除は keydown が届かないため、ここで停止する
@@ -147,7 +150,7 @@ export class GameEngine {
     this.settings = { ...settings }
     this.sound.setVolume(settings.volume)
     this.renderer.setQuality(settings.quality)
-    this.field.setPlantDensity(RENDERING.quality[settings.quality].plants)
+    this.world.setPlantDensity(RENDERING.quality[settings.quality].plants)
   }
 
   dispose (): void {
@@ -157,9 +160,9 @@ export class GameEngine {
     this.input.dispose()
     this.sound.dispose()
     this.effects.dispose()
-    this.field.dispose()
+    this.world.dispose()
     this.playerView.dispose()
-    this.houndViews.forEach((view) => view.dispose())
+    this.enemyViews.dispose()
     disposeAssets(this.assets)
     this.renderer.dispose()
     this.simulation.dispose()
@@ -170,7 +173,7 @@ export class GameEngine {
     this.target = null
     this.defeatedFor = 0
     this.loop.reset()
-    this.camera.snapTo(this.simulation.player.body.position, TEST_FIELD.spawn.yaw)
+    this.camera.snapTo(this.simulation.player.body.position, WORLD.spawn.yaw)
   }
 
   private setState (state: GameState): void {
@@ -207,10 +210,16 @@ export class GameEngine {
   private readonly handleCombatEvent = (event: CombatEvent): void => {
     this.effects.handle(event)
     this.sound.handle(event)
-    const { hit, heavyHit, guard, hurt } = EFFECTS.shake
+    const { hit, heavyHit, guard, hurt, roar, stomp, range } = EFFECTS.shake
     if (event.type === 'hit') this.shake = Math.max(this.shake, event.heavy ? heavyHit : hit)
     if (event.type === 'guard') this.shake = Math.max(this.shake, guard)
     if (event.type === 'hurt' || event.type === 'guardBreak') this.shake = hurt
+    if (event.type === 'roar' || event.type === 'stomp') {
+      // 地響きは、離れるほど弱く伝わる
+      const { x, z } = this.simulation.player.body.position
+      const near = Math.max(0, 1 - Math.hypot(event.position.x - x, event.position.z - z) / range)
+      this.shake = Math.max(this.shake, near * (event.type === 'roar' ? roar : event.heavy ? stomp * 1.8 : stomp))
+    }
   }
 
   // ---- 敵の選択 ----
@@ -219,25 +228,25 @@ export class GameEngine {
     this.target = this.target ? null : this.findVisibleTarget()
   }
 
-  private findVisibleTarget (): Hound | null {
+  private findVisibleTarget (): Enemy | null {
     return this.findTarget(CAMERA.target.maxDistance, CAMERA.target.halfAngle)
   }
 
   /** 画面中央に近く、主人公にも近い敵を優先して選ぶ */
-  private findTarget (maxDistance: number, halfAngle: number): Hound | null {
+  private findTarget (maxDistance: number, halfAngle: number): Enemy | null {
     const { x, z } = this.simulation.player.body.position
-    let best: Hound | null = null
+    let best: Enemy | null = null
     let bestScore = Infinity
-    for (const hound of this.simulation.hounds) {
-      if (!hound.alive) continue
-      const dx = hound.body.position.x - x
-      const dz = hound.body.position.z - z
+    for (const enemy of this.simulation.enemies) {
+      if (!enemy.alive) continue
+      const dx = enemy.body.position.x - x
+      const dz = enemy.body.position.z - z
       const distance = Math.hypot(dx, dz)
       const angle = Math.abs(wrapAngle(Math.atan2(dx, dz) - this.camera.yaw))
       if (distance > maxDistance || angle > halfAngle) continue
       const score = distance / maxDistance + angle / Math.PI
       if (score >= bestScore) continue
-      best = hound
+      best = enemy
       bestScore = score
     }
     return best
@@ -297,7 +306,7 @@ export class GameEngine {
 
   private present (dt: number): void {
     this.worldTime += dt
-    const { player, hounds } = this.simulation
+    const { player, projectiles } = this.simulation
     const pose = player.getPose(this.alpha)
     this.updateTarget()
     const targetPosition = this.target?.body.positionAt(this.alpha) ?? null
@@ -306,8 +315,7 @@ export class GameEngine {
 
     this.playerView.update(dt, pose)
     this.playerView.object.visible = this.camera.distanceTo(pose.position) > CAMERA.hideCharacterDistance
-    hounds.forEach((hound, i) => this.houndViews[i]!.update(dt, hound.getPose(this.alpha)))
-    this.field.update(this.worldTime, this.camera.position)
+    this.enemyViews.update(dt, this.alpha, this.renderer.camera, pose.position)
     this.sound.setListener(pose.position)
 
     this.shake *= Math.exp(-EFFECTS.shake.damping * dt)
@@ -318,7 +326,16 @@ export class GameEngine {
       this.camera.yaw + Math.sin(this.worldTime * frequency) * this.shake,
       this.camera.pitch + Math.cos(this.worldTime * frequency * 1.3) * this.shake
     )
-    this.effects.update(dt, pose, targetPosition, this.renderer.camera, this.worldTime)
+    const orbs = projectiles.active.map((orb) => orb.positionAt(this.alpha))
+    this.effects.update(dt, {
+      player: pose,
+      foes: this.simulation.enemies,
+      orbs,
+      marker: this.target && targetPosition ? { ...targetPosition, y: targetPosition.y + this.target.markerHeight } : null,
+      camera: this.renderer.camera,
+      time: this.worldTime
+    })
+    this.world.update(this.worldTime, this.renderer.camera, pose.position, this.effects.lights(orbs))
   }
 
   private report (elapsed: number): void {
@@ -328,7 +345,7 @@ export class GameEngine {
     this.fps = this.frames / this.sinceSnapshot
     this.frames = 0
     this.sinceSnapshot = 0
-    const { player, hounds, kills } = this.simulation
+    const { player, enemies, kills } = this.simulation
     const { position, speed, grounded } = player.body
     this.events.emit('snapshot', {
       fps: this.fps,
@@ -348,7 +365,7 @@ export class GameEngine {
       targetLocked: this.target !== null,
       targetAvailable: this.findVisibleTarget() !== null,
       kills,
-      threatened: hounds.some((hound) => hound.threatening)
+      threatened: enemies.some((enemy) => enemy.threatening)
     })
   }
 }

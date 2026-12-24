@@ -26,10 +26,12 @@ AT = {name: i for i, name in enumerate(NAMES)}
 SOURCE = {**TORSO, **{name: name for name in NAMES[len(TORSO):]}}
 SOURCE.update({f'{side}{finger}': f'{side}Hand{finger}1' for side in SIDES for finger in ('Index', 'Pinky')})
 
-# 握った手の、柄の向き、指の付け根の向き、握りの中心。主人公の基準姿勢で手首から測った値
-HANDLE = np.array([0.0, 0, 1])
-FINGER = {'Left': np.array([0.24, -0.96, 0.12]), 'Right': np.array([-0.24, -0.96, 0.12])}
-GRIP = np.array([0.0134, -0.0909, 0.0114])
+# 握った手の、柄の向き、指の付け根の向き、右手の握りの中心。主人公の基準姿勢で手首から測った値
+HERO_HANDS = {
+    'handle': {'Left': [0.0, 0, 1], 'Right': [0.0, 0, 1]},
+    'finger': {'Left': [0.24, -0.96, 0.12], 'Right': [-0.24, -0.96, 0.12]},
+    'grip': [0.0134, -0.0909, 0.0114]
+}
 # 握りから切っ先まで。data/combat.ts の bladeTo に合わせる
 BLADE_LENGTH = 0.83
 # 1秒あたりのコマ数。繰り返す動きは緩やかなので粗くてよい
@@ -101,7 +103,12 @@ class Source:
 
 
 class Target:
-    def __init__(self, path):
+    """動きを移す先の骨格。hands は手の寸法で、モデルごとに違う"""
+
+    def __init__(self, path, hands=HERO_HANDS):
+        self.handle = {side: np.array(v) for side, v in hands['handle'].items()}
+        self.finger = {side: np.array(v) for side, v in hands['finger'].items()}
+        self.grip = np.array(hands['grip'])
         rig = Rig(path)
         world = rig.sample(None, 0)[0]
         self.position = np.array([world[rig.index[n], :3, 3] for n in NAMES])
@@ -159,7 +166,7 @@ def retarget(source, target, clip, times):
         name = side + 'Hand'
         handle = unit(position[side + 'Index'] - position[side + 'Pinky'])
         finger = unit((position[side + 'Index'] + position[side + 'Pinky']) / 2 - position[name])
-        R[:, AT[name]] = frame(handle, finger) @ frame(HANDLE, unit(FINGER[side])).T @ target.rotation[AT[name]]
+        R[:, AT[name]] = frame(handle, finger) @ frame(target.handle[side], unit(target.finger[side])).T @ target.rotation[AT[name]]
         share_twist(R, target, side)
 
         # 足。つま先の付け根を元の接地位置に合わせ、足首の位置を決めて脚を曲げ直す
@@ -400,7 +407,7 @@ def sword_path(target, clip):
     """剣を握る位置と刃の向き"""
     hand = AT['RightHand']
     turn = clip['rotation'][:, hand] @ target.rotation[hand].T
-    return forward(target, clip['root'], clip['rotation'])[:, hand] + turn @ GRIP, turn @ HANDLE
+    return forward(target, clip['root'], clip['rotation'])[:, hand] + turn @ target.grip, turn @ target.handle['Right']
 
 
 PACK = 'sword_and_shield_'

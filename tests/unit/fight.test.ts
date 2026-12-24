@@ -1,18 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SIMULATION } from '../../data/simulation'
 import { Simulation } from '../../game/core/Simulation'
-import type { Hound } from '../../game/entities/Hound'
+import type { Enemy } from '../../game/entities/Enemy'
 import type { PlayerIntent } from '../../game/entities/Player'
 import type { CombatEvent } from '../../game/systems/combatEvents'
 
 const DT = SIMULATION.fixedStep
+const HOUNDS = [-4, 0, 4].map((x) => ({ kind: 'hound' as const, x, z: 21 }))
 
 let sim: Simulation
 let events: CombatEvent[]
 
 beforeEach(async () => {
   events = []
-  sim = await Simulation.create((event) => events.push(event))
+  sim = await Simulation.create((event) => events.push(event), HOUNDS)
 })
 
 afterEach(() => sim.dispose())
@@ -38,12 +39,12 @@ describe('一連の戦闘', () => {
   function fight (seconds: number, defend: boolean): { won: boolean, seconds: number } {
     let dodged = false
     for (let i = 0; i < seconds / DT; i++) {
-      const { player, hounds } = sim
+      const { player, enemies } = sim
       if (!player.alive) return { won: false, seconds: i * DT }
       if (sim.kills >= 3) return { won: true, seconds: i * DT }
       const me = player.body.position
-      const alive = hounds.filter((hound) => hound.alive)
-      const threat = alive.find((hound) => hound.attacking) ??
+      const alive = enemies.filter((enemy) => enemy.alive)
+      const threat = alive.find((enemy) => enemy.attacking) ??
         alive.sort((a, b) => distance(a) - distance(b))[0]
       if (!threat) {
         sim.step(DT, IDLE)
@@ -69,8 +70,8 @@ describe('一連の戦闘', () => {
     }
     return { won: false, seconds }
   }
-  const distance = (hound: Hound) =>
-    Math.hypot(hound.body.position.x - sim.player.body.position.x, hound.body.position.z - sim.player.body.position.z)
+  const distance = (enemy: Enemy) =>
+    Math.hypot(enemy.body.position.x - sim.player.body.position.x, enemy.body.position.z - sim.player.body.position.z)
 
   it('予備動作を見て避ければ、3匹の群れにほぼ勝て、体力にも余裕が残る', () => {
     // 1試合の結果は敵の初期位置のわずかな差で変わるため、位置をずらした多数の試合で判断する
@@ -82,18 +83,18 @@ describe('一連の戦闘', () => {
       ready()
       const x = (trial % 4) * 0.25 - 0.4
       const z = Math.floor(trial / 4) * 0.25 - 0.3
-      sim.hounds.forEach((hound, i) => place(hound.body, -4 + i * 4 + x, 21 + z, Math.PI))
+      sim.enemies.forEach((hound, i) => place(hound.body, -4 + i * 4 + x, 21 + z, Math.PI))
       if (fight(90, true).won) wins++
       remaining.push(sim.player.health)
     }
     remaining.sort((a, b) => a - b)
     expect(wins).toBeGreaterThanOrEqual(trials * 0.75)
     expect(remaining[trials / 2]).toBeGreaterThan(30)
-  }, 30_000)
+  })
 
   it('何もしなければ倒される', () => {
     ready()
-    sim.hounds.forEach((hound, i) => place(hound.body, -4 + i * 4, 21, Math.PI))
+    sim.enemies.forEach((hound, i) => place(hound.body, -4 + i * 4, 21, Math.PI))
     for (let i = 0; i < 60 * 90 && sim.player.alive; i++) sim.step(DT, IDLE)
     expect(sim.player.alive).toBe(false)
     expect(events.at(-1)!.type).toBeDefined()

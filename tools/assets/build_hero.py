@@ -7,6 +7,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix
 import common as c
+import humanoid as h
 
 source, output = sys.argv[sys.argv.index('--') + 1:]
 SCALE = 1.045
@@ -21,7 +22,6 @@ for action in list(bpy.data.actions):
     bpy.data.actions.remove(action)
 mesh = obj.data
 co = c.coordinates(mesh)
-normal = lambda v: np.asarray(v, float) / np.linalg.norm(v)
 
 groups = {g.name: g.index for g in obj.vertex_groups}
 weights = {name: np.zeros(len(co), np.float32) for name in ('LeftHand', 'RightHand', 'Head', 'neck')}
@@ -31,95 +31,20 @@ for v in mesh.vertices:
             if g.group == groups[name]:
                 weights[name][v.index] = g.weight
 
-# 元のモデルは脇腹が上腕に、胸当てが肩に、腰の上側が太ももに結び付いていて、手足を動かすと腰が絞られる。
-# 胴の点を背骨へ付け替え、細すぎる腰を鎧として自然な太さに広げる。高さは床からの距離 (m)
-SPINE = ('Hips', 'Spine02', 'Spine01', 'Spine')
+# 細すぎる腰を鎧として自然な太さに広げる。高さは床からの距離 (m)
 SPINE_HEIGHTS = (1.02, 1.10, 1.19, 1.28)
-WAIST_HEIGHTS = np.array([0.56, 0.58, 0.60, 0.62, 0.64, 0.66, 0.68, 0.70, 0.72, 0.74, 0.77]) * 1.74
-WAIST_WIDTH = (1, 1, 1.05, 1.11, 1.17, 1.16, 1.11, 1.08, 1.05, 1.02, 1)
-WAIST_DEPTH = (1, 1, 1.01, 1.04, 1.07, 1.05, 1.02, 1, 1, 1, 1)
+WAIST = (
+    np.array([0.56, 0.58, 0.60, 0.62, 0.64, 0.66, 0.68, 0.70, 0.72, 0.74, 0.77]) * 1.74,
+    (1, 1, 1.05, 1.11, 1.17, 1.16, 1.11, 1.08, 1.05, 1.02, 1),
+    (1, 1, 1.01, 1.04, 1.07, 1.05, 1.02, 1, 1, 1, 1)
+)
 
-
-def segment_distance(points, a, b):
-    t = np.clip((points - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
-    return np.linalg.norm(points - a - np.outer(t, b - a), axis=1)
-
-
-def rebuild_torso(points):
-    names = [g.name for g in obj.vertex_groups]
-    table = np.zeros((len(points), len(names)), np.float32)
-    for v in mesh.vertices:
-        for g in v.groups:
-            table[v.index, g.group] = g.weight
-    table /= np.maximum(table.sum(1, keepdims=True), 1e-6)
-    before = table.copy()
-    height = points[:, 2]
-    head = lambda name: np.array(rig.matrix_world @ rig.data.bones[name].head_local)
-    moved = np.zeros(len(points))
-
-    def release(name, keep):
-        column = table[:, names.index(name)]
-        moved[:] += column * (1 - keep)
-        column *= keep
-
-    for side in ('Left', 'Right'):
-        arm = segment_distance(points, head(side + 'Arm'), head(side + 'ForeArm'))
-        release(side + 'Arm', 1 - c.smoothstep(0.07, 0.1, arm))
-        release(side + 'ForeArm', 1 - c.smoothstep(0.1, 0.14, segment_distance(points, head(side + 'ForeArm'), head(side + 'Hand'))))
-        release(side + 'Shoulder', c.smoothstep(0.09, 0.16, np.abs(points[:, 0])) * c.smoothstep(1.24, 1.33, height))
-        release(side + 'UpLeg', 1 - c.smoothstep(0.95, 1.08, height))
-    # 首から下の胴は、高さに応じて背骨の4つの骨へなめらかに割り振る
-    below = 1 - c.smoothstep(1.36, 1.42, height)
-    for name in SPINE:
-        column = table[:, names.index(name)]
-        moved += column * below
-        column *= 1 - below
-    for i, name in enumerate(SPINE):
-        table[:, names.index(name)] += moved * np.interp(height, SPINE_HEIGHTS, np.eye(len(SPINE))[i])
-
-    torso = table[:, [names.index(n) for n in (*SPINE, 'LeftUpLeg', 'RightUpLeg', 'LeftShoulder', 'RightShoulder')]].sum(1)
-    center = head('Spine02')
-    for axis, factor in ((0, WAIST_WIDTH), (1, WAIST_DEPTH)):
-        scale = 1 + (np.interp(height, WAIST_HEIGHTS, factor) - 1) * torso
-        points[:, axis] = center[axis] + (points[:, axis] - center[axis]) * scale
-
-    changed = np.where(np.abs(table - before).max(1) > 1e-4)[0]
-    for i, group in enumerate(obj.vertex_groups):
-        for v in changed[(table[changed, i] > 1e-3) | (before[changed, i] > 0)]:
-            group.add([int(v)], float(table[v, i]), 'REPLACE')
-    print('胴の結び付けを直した点', len(changed))
-
-
-# 開いた手を、柄を握る形へ曲げる
-KNUCKLE, RADIUS = 0.082, 0.031
 to_world = np.array(obj.matrix_world)
 world = co @ to_world[:3, :3].T + to_world[:3, 3]
-rebuild_torso(world)
+h.rebuild_torso(obj, rig, world, SPINE_HEIGHTS, waist=WAIST)
 for side, sign in (('Left', -1), ('Right', 1)):
-    wrist = np.array(rig.matrix_world @ rig.data.bones[side + 'Hand'].head_local)
-    f = normal([-0.24 * sign, -0.12, -0.96])
-    n = np.array([sign, 0, 0], float)
-    n = normal(n - f * n.dot(f))
-    chosen = np.where(weights[side + 'Hand'] > 0.35)[0]
-    d = world[chosen] - wrist
-    t, h = d @ f, d @ n
-    side_axis = np.cross(f, n)
-    s = d @ side_axis
-    middle = (t > 0.06) & (t < 0.1)
-    base = np.median(h[middle & (h < np.percentile(h[middle], 70))])
-    h = h - base
-    thumb = c.smoothstep(0.012, 0.02, h - 0.1 * np.maximum(0, t - 0.06)) * c.smoothstep(0.035, 0.06, t)
-    angle = np.maximum(0, t - KNUCKLE) / RADIUS
-    bent = t > KNUCKLE
-    r = np.maximum(RADIUS - h, 0.004)
-    nt = np.where(bent, KNUCKLE + r * np.sin(angle), t)
-    nh = np.where(bent, RADIUS - r * np.cos(angle), h)
-    tt = np.minimum(t, 0.05 + (t - 0.05) * 0.72)
-    th = h + 0.024 * c.smoothstep(0.05, 0.1, t)
-    nt, nh = nt * (1 - thumb) + tt * thumb, nh * (1 - thumb) + th * thumb
-    world[chosen] = wrist + np.outer(nt, f) + np.outer(nh + base, n) + np.outer(s, side_axis)
-    grip = wrist + f * KNUCKLE + n * (RADIUS + base)
-    print(side, 'grip', [round(float(x), 4) for x in (grip - wrist) * SCALE])
+    grip, _ = h.close_hand(rig, world, weights[side + 'Hand'], side, [-0.24 * sign, -0.12, -0.96])
+    print(side, 'grip', [round(float(x), 4) for x in (grip - h.joint(rig, side + 'Hand')) * SCALE])
 inverse = np.linalg.inv(to_world)
 c.set_coordinates(mesh, world @ inverse[:3, :3].T + inverse[:3, 3])
 

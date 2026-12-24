@@ -2,7 +2,7 @@ export const RENDERING = {
   exposure: 1.18,
   /** 画質ごとの負荷。samples は等倍の画面での輪郭の補正で、高精細な画面では半分にする */
   quality: {
-    high: { maxPixelRatio: 1.5, samples: 4, shadowMapSize: 4096, ambientOcclusion: true, lightShafts: true, plants: 1 },
+    high: { maxPixelRatio: 1.5, samples: 4, shadowMapSize: 3072, ambientOcclusion: true, lightShafts: true, plants: 1 },
     low: { maxPixelRatio: 1, samples: 2, shadowMapSize: 2048, ambientOcclusion: false, lightShafts: false, plants: 0.45 }
   },
   /** 描画が遅いときに下げる解像度の割合と、判断に使う時間 (秒) */
@@ -34,12 +34,12 @@ export const RENDERING = {
     direction: { x: -0.82, y: 0.56, z: -0.45 },
     distance: 90
   },
-  shadow: { halfExtent: 30, depth: 220, bias: -0.0005, normalBias: 0.045, radius: 2 },
+  shadow: { halfExtent: 42, depth: 220, bias: -0.0005, normalBias: 0.045, radius: 2 },
   fog: {
     color: 0x6a717d,
     sunColor: 0xb09882,
     /** 地表の濃さと、高さによる薄まり方 */
-    density: 0.006,
+    density: 0.0044,
     falloff: 0.055,
     base: 0
   },
@@ -47,6 +47,8 @@ export const RENDERING = {
   bloom: { threshold: 1.1, strength: 0.16 },
   lightShafts: { strength: 0.34, decay: 0.965 },
   grade: { contrast: 1.05, saturation: 0.9, vignette: 0.34, grain: 0.018, shadowTint: 0xb2bccd, lightTint: 0xfff0dd },
+  /** 同時に使う点光源の数と、届かせる距離 (m) */
+  lights: { count: 5, range: 62 },
   torch: { color: 0xffab66, intensity: 24, distance: 13, decay: 2, flicker: 0.3 }
 } as const
 

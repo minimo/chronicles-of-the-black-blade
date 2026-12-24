@@ -1,8 +1,11 @@
+import type { EnemyKind } from '../../data/world'
 import { clamp } from '../core/math'
 import type { Vec3 } from '../types'
 import type { CombatEvent } from './combatEvents'
 
 const HEARING_DISTANCE = 26
+/** 咆哮と地響きは遠くまで届く */
+const FAR_HEARING_DISTANCE = 90
 
 /** 戦闘の効果音を Web Audio API で合成する。外部の音声ファイルは使わない */
 export class SoundSystem {
@@ -39,7 +42,8 @@ export class SoundSystem {
 
   handle (event: CombatEvent): void {
     const distance = Math.hypot(event.position.x - this.listener.x, event.position.z - this.listener.z)
-    const level = clamp(1 - distance / HEARING_DISTANCE, 0, 1) ** 1.5
+    const isLoud = event.type === 'roar' || event.type === 'stomp'
+    const level = clamp(1 - distance / (isLoud ? FAR_HEARING_DISTANCE : HEARING_DISTANCE), 0, 1) ** 1.5
     if (!this.context || level === 0) return
     const vary = 0.92 + Math.random() * 0.16
     switch (event.type) {
@@ -79,18 +83,81 @@ export class SoundSystem {
         for (const [i, note] of [392, 523, 659].entries()) this.tone(level * 0.1, 0.4, note, note, 'sine', i * 0.07)
         break
       case 'growl':
-        this.growl(level * 0.34, 0.6, 74 * vary)
-        break
       case 'lunge':
-        this.growl(level * 0.55, 0.22, 150 * vary)
+      case 'foeDeath':
+        this.voice(event.type, event.kind, level, vary)
         break
-      case 'houndDeath':
-        this.tone(level * 0.3, 0.42, 620 * vary, 210, 'triangle')
+      case 'gather':
+        // 放つ瞬間へ向けて高まる、鐘の倍音
+        for (const [i, partial] of [311, 466, 740].entries()) {
+          this.swell(level * 0.09, event.seconds + 0.12, partial * 0.72 * vary, partial * vary, i * 0.05)
+        }
+        break
+      case 'orb':
+        this.tone(level * 0.2, 0.5, 740 * vary, 311, 'sine')
+        this.hiss(level * 0.25, 0.4, 900, 2400, 2.2)
+        break
+      case 'orbBurst':
+        for (const partial of [523, 831, 1244]) this.tone(level * 0.12, 0.45, partial * vary, partial * vary * 0.9, 'sine')
+        this.hiss(level * 0.35, 0.22, 3000, 700, 0.9)
+        break
+      case 'shock':
+        this.tone(level * 0.6, 0.6, 180, 46, 'sine')
+        for (const partial of [233, 370, 587]) this.tone(level * 0.14, 1.1, partial, partial * 0.97, 'sine')
+        this.hiss(level * 0.5, 0.45, 500, 2600, 0.8)
+        break
+      case 'roar':
+        this.growl(level * 1.1, 1.35, 62 * vary)
+        this.growl(level * 0.7, 1.2, 97 * vary)
+        this.hiss(level * 0.5, 1.25, 420, 210, 0.6)
+        // 体に埋まった鐘の破片が、声に共鳴する
+        for (const partial of [147, 220, 349]) this.tone(level * 0.12, 1.9, partial, partial * 0.985, 'sine', 0.12)
+        break
+      case 'stomp':
+        this.tone(level * (event.heavy ? 1 : 0.6), event.heavy ? 0.5 : 0.24, 78 * vary, 30, 'sine')
+        this.hiss(level * (event.heavy ? 0.5 : 0.25), event.heavy ? 0.4 : 0.18, 260, 110, 0.7)
         break
       case 'death':
         this.tone(level * 0.7, 1.6, 92, 34, 'sine')
         break
     }
+  }
+
+  /** 敵の種類ごとの声 */
+  private voice (type: 'growl' | 'lunge' | 'foeDeath', kind: EnemyKind, level: number, vary: number): void {
+    if (kind === 'marauder') {
+      // 言葉にならない、短い掛け声と呻き
+      const isDeath = type === 'foeDeath'
+      this.growl(level * 0.5, isDeath ? 0.7 : 0.3, (isDeath ? 118 : 165) * vary)
+      this.hiss(level * 0.12, 0.25, 900, 500, 1.4)
+    } else if (kind === 'wraith') {
+      const [from, to] = type === 'foeDeath' ? [622, 156] : [277, 415]
+      this.swell(level * 0.16, type === 'foeDeath' ? 1.5 : 1.2, from * vary, to * vary)
+      this.swell(level * 0.1, 1.3, from * 1.19 * vary, to * 1.19 * vary, 0.08)
+      this.hiss(level * 0.14, 1.1, 1200, 400, 1.6)
+    } else if (kind === 'beast') {
+      this.growl(level * 0.8, type === 'foeDeath' ? 2 : 0.9, (type === 'foeDeath' ? 58 : 48) * vary)
+    } else if (type === 'growl') this.growl(level * 0.34, 0.6, 74 * vary)
+    else if (type === 'lunge') this.growl(level * 0.55, 0.22, 150 * vary)
+    else this.tone(level * 0.3, 0.42, 620 * vary, 210, 'triangle')
+  }
+
+  /** 終わりへ向けて大きくなる音 */
+  private swell (level: number, duration: number, from: number, to: number, delay = 0): void {
+    const context = this.context!
+    const start = context.currentTime + delay
+    const stop = start + duration
+    const gain = context.createGain()
+    gain.gain.setValueAtTime(0.0001, start)
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), start + duration * 0.85)
+    gain.gain.exponentialRampToValueAtTime(0.0001, stop)
+    gain.connect(this.master!)
+    const oscillator = context.createOscillator()
+    oscillator.frequency.setValueAtTime(from, start)
+    oscillator.frequency.exponentialRampToValueAtTime(to, stop)
+    oscillator.connect(gain)
+    oscillator.start(start)
+    oscillator.stop(stop)
   }
 
   private envelope (level: number, duration: number, delay: number): { gain: GainNode, start: number, stop: number } {

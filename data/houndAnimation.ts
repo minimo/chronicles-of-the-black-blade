@@ -14,6 +14,7 @@ export const HOUND_ANIMATION = {
   /** 動きを切り替えるときに姿勢の差を消す時間 (秒) */
   blend: { move: 0.3, attack: 0.22, stagger: 0.07, dead: 0.12 },
   maxCarrySpeed: 10,
+  flash: 1,
 
   /** よろめきは、のけぞるまでをそのままの速さで見せ、残りの時間で立ち直る */
   hit: { peak: 0.2 },

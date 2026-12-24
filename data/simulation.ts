@@ -6,6 +6,12 @@ export const SIMULATION = {
   /** UIへ状態スナップショットを送る間隔 (秒) */
   snapshotInterval: 0.1,
   gravity: 22,
+  /** 主人公からこの距離より遠い敵は、動きを止めて計算を省く (m) */
+  activeDistance: 95,
+  /** 倒した敵が再び現れるのに必要な、主人公との距離 (m)。目の前では現れない */
+  respawnDistance: 60,
+  /** 命中を調べる敵の範囲 (m) */
+  combatDistance: 16,
   /** 倒れてから結果画面を出すまでの時間 (秒) */
   defeatDelay: 1.9
 } as const

@@ -7,7 +7,7 @@ import { closestSegmentPoints, createRandom, wrapAngle } from '../../game/core/m
 import { Simulation } from '../../game/core/Simulation'
 import { AdventurerView } from '../../game/entities/AdventurerView'
 import { SWORD_GRIP } from '../../game/entities/heroRig'
-import type { Hound } from '../../game/entities/Hound'
+import type { Enemy, StrikeSource } from '../../game/entities/Enemy'
 import type { PlayerIntent } from '../../game/entities/Player'
 import { bladeSegment, sampleAdvance, sampleAttack } from '../../game/systems/attackMotion'
 import type { CombatEvent } from '../../game/systems/combatEvents'
@@ -16,6 +16,8 @@ import PATHS from '../../data/attackPaths.json'
 import { loadMotions } from './loadMotions'
 
 const DT = SIMULATION.fixedStep
+/** 主人公の剣と防御は、野犬だけの小さな群れで確かめる */
+const HOUNDS = [{ x: 24, z: 24 }, { x: -20, z: 20 }, { x: 5, z: -30 }].map((at) => ({ kind: 'hound' as const, ...at }))
 const ATTACK_IDS = Object.keys(ATTACKS) as AttackId[]
 
 let sim: Simulation
@@ -23,7 +25,7 @@ let events: CombatEvent[]
 
 beforeEach(async () => {
   events = []
-  sim = await Simulation.create((event) => events.push(event))
+  sim = await Simulation.create((event) => events.push(event), HOUNDS)
 })
 
 afterEach(() => sim.dispose())
@@ -52,8 +54,8 @@ function ready (): void {
 }
 
 /** 野犬を1匹だけ主人公の前に置く。他は遠くに残す */
-function houndAt (distance: number, side = 0): Hound {
-  const hound = sim.hounds[0]!
+function houndAt (distance: number, side = 0): Enemy {
+  const hound = sim.enemies[0]!
   const { x, z } = sim.player.body.position
   place(hound.body, x + side, z + distance, Math.PI)
   return hound
@@ -290,7 +292,7 @@ describe('納刀中の跳躍攻撃', () => {
   /** 剣を納めたまま立たせ、狼は遠くへ離す */
   function stand (): void {
     place(sim.player.body, 0, 12, 0)
-    sim.hounds.forEach((hound, i) => place(hound.body, 40, 40 + i * 4, 0))
+    sim.enemies.forEach((hound, i) => place(hound.body, 40, 40 + i * 4, 0))
   }
   const leaping = () => sim.player.action === 'attack' && sim.player.getPose(1).attack === 'leap'
 
@@ -351,21 +353,22 @@ describe('納刀中の跳躍攻撃', () => {
 
   it('跳んでいる間は低い攻撃を飛び越え、着地した後は受ける', () => {
     stand()
-    const attacker = {
-      alive: false,
-      body: sim.hounds[0]!.body,
+    const attacker: StrikeSource = {
+      origin: { x: 0, y: 0, z: 30 },
       consumeStrike: () => {},
-      strike: () => {
+      recoil: () => {},
+      strikes: () => {
         const { x, y, z } = sim.player.body.position
-        return { center: { x, y: y + 0.75, z }, radius: 0.27, damage: 16 }
+        const bite = { x, y: y + 0.75, z }
+        return [{ from: bite, to: bite, radius: 0.27, damage: 16, force: 1 }]
       }
-    } as unknown as Hound
+    }
     sim.player.press('attack')
     run(0.55, { y: 1 })
-    resolveCombat(sim.player, [attacker], () => {})
+    resolveCombat(sim.player, [], () => {}, [attacker])
     expect(sim.player.health).toBe(PLAYER_COMBAT.maxHealth)
     run(0.4)
-    resolveCombat(sim.player, [attacker], () => {})
+    resolveCombat(sim.player, [], () => {}, [attacker])
     expect(sim.player.health).toBe(PLAYER_COMBAT.maxHealth - 16)
   })
 
@@ -417,7 +420,7 @@ describe('命中判定', () => {
     expect(frozen * DT).toBeCloseTo(ATTACKS.heavy.hitStop, 1)
   })
 
-  it('倒すと撃破数が増え、時間が経つと再び現れる', () => {
+  it('倒すと撃破数が増え、遠くへ離れて時間が経つと再び現れる', () => {
     ready()
     const hound = houndAt(1.6)
     for (let i = 0; i < 6 && hound.alive; i++) {
@@ -427,7 +430,11 @@ describe('命中判定', () => {
     }
     expect(hound.alive).toBe(false)
     expect(sim.kills).toBe(1)
+    // 目の前では現れない
     run(HOUND.respawnTime + 0.5)
+    expect(hound.alive).toBe(false)
+    place(sim.player.body, 0, 105, 0)
+    run(0.1)
     expect(hound.alive).toBe(true)
   })
 })
@@ -551,7 +558,7 @@ describe('野犬', () => {
     let windupAt = -1
     for (let i = 0; i < 60 * 14 && sim.player.health === PLAYER_COMBAT.maxHealth; i++) {
       sim.step(DT, IDLE)
-      const { state } = sim.hounds[0]!.getPose(1)
+      const { state } = sim.enemies[0]!.getPose(1)
       if (states.at(-1) !== state) {
         states.push(state)
         if (state === 'attack') windupAt = i
@@ -568,7 +575,7 @@ describe('野犬', () => {
     const { walls } = { walls: sim.layout.blocks }
     const random = createRandom(8)
     place(sim.player.body, 0, -15, 0)
-    sim.hounds.forEach((hound, i) => place(hound.body, -3 + i * 3, -5, Math.PI))
+    sim.enemies.forEach((hound, i) => place(hound.body, -3 + i * 3, -5, Math.PI))
     let angle = 0
     let nearest = Infinity
     // 毎ステップの照合は最も悪い値だけを残し、最後にまとめて確かめる
@@ -579,8 +586,8 @@ describe('野犬', () => {
       if (i % 40 === 0) angle = random() * Math.PI * 2
       sim.player.health = PLAYER_COMBAT.maxHealth
       sim.step(DT, { ...IDLE, y: 1, cameraYaw: angle })
-      attackers = Math.max(attackers, sim.hounds.filter((hound) => hound.attacking).length)
-      for (const hound of sim.hounds) {
+      attackers = Math.max(attackers, sim.enemies.filter((hound) => hound.attacking).length)
+      for (const hound of sim.enemies) {
         const { x, y, z } = hound.body.position
         nearest = Math.min(nearest, Math.hypot(x - sim.player.body.position.x, z - sim.player.body.position.z))
         lowest = Math.min(lowest, y - sim.terrain.heightAt(x, z))

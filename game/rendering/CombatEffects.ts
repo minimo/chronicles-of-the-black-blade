@@ -4,12 +4,18 @@ import {
 } from 'three'
 import { ATTACKS } from '../../data/combat'
 import { EFFECTS } from '../../data/effects'
+import { MARAUDER, type MarauderAttack } from '../../data/marauder'
 import { clamp } from '../core/math'
+import type { Enemy } from '../entities/Enemy'
+import { Marauder } from '../entities/Marauder'
 import type { PlayerPose } from '../entities/Player'
-import { bladeSegment } from '../systems/attackMotion'
+import { bladeSegment, type BladeSegment } from '../systems/attackMotion'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Vec3 } from '../types'
+import type { LightSource } from '../world/fire'
 import { disposeObject } from './disposeObject'
+import { DustCloud } from './DustCloud'
+import { MagicEffects } from './MagicEffects'
 
 interface Spark {
   position: Vector3
@@ -24,6 +30,22 @@ interface Flash {
   size: number
 }
 
+/** 描画に必要な、この瞬間の戦場の様子 */
+export interface EffectScene {
+  player: PlayerPose
+  foes: readonly Enemy[]
+  /** 飛んでいる魔力の塊の位置 */
+  orbs: readonly Vec3[]
+  /** 選択中の敵の目印を出す位置 */
+  marker: Vec3 | null
+  camera: Camera
+  time: number
+}
+
+type Trail = Mesh<BufferGeometry, ShaderMaterial>
+
+/** 同時に残像を描く敵の数 */
+const FOE_TRAILS = 2
 const FORWARD = new Vector3(0, 0, 1)
 
 /** 火花、命中の閃光、剣の残像、選択中の敵の目印。すべて使い回しの領域に描く */
@@ -45,7 +67,10 @@ export class CombatEffects {
   }))
   private nextFlash = 0
 
-  private readonly trail = this.createTrail()
+  private readonly trail = this.createTrail(EFFECTS.colors.trail)
+  private readonly foeTrails = Array.from({ length: FOE_TRAILS }, () => this.createTrail(EFFECTS.colors.foeTrail))
+  private readonly dust = new DustCloud()
+  private readonly magic = new MagicEffects()
   private readonly marker = this.createMarker()
 
   private readonly matrix = new Matrix4()
@@ -57,7 +82,7 @@ export class CombatEffects {
   constructor () {
     this.sparkMesh.frustumCulled = false
     this.sparks.forEach((spark, i) => this.sparkMesh.setColorAt(i, spark.color))
-    this.object.add(this.sparkMesh, ...this.flashes.map((flash) => flash.mesh), this.trail, this.marker)
+    this.object.add(this.sparkMesh, ...this.flashes.map((flash) => flash.mesh), this.trail, ...this.foeTrails, this.dust.object, this.magic.object, this.marker)
   }
 
   handle (event: CombatEvent): void {
@@ -71,7 +96,12 @@ export class CombatEffects {
       this.flash(event.position, 1)
     } else if (event.type === 'hurt') {
       this.flash(event.position, 1.2)
-    }
+    } else if (event.type === 'stomp') {
+      this.dust.puff(event.position, event.heavy ? EFFECTS.dust.heavyCount : EFFECTS.dust.count)
+    } else if (event.type === 'orbBurst' || event.type === 'shock') {
+      this.burst(event.position, { x: 0, y: 0, z: 0 }, EFFECTS.magic.burstSparks, EFFECTS.colors.magic)
+      this.magic.handle(event)
+    } else if (event.type === 'gather') this.magic.handle(event)
   }
 
   private burst (position: Vec3, direction: Vec3, count: number, color: number): void {
@@ -100,7 +130,12 @@ export class CombatEffects {
     flash.size = size
   }
 
-  update (dt: number, player: PlayerPose, target: Vec3 | null, camera: Camera, time: number): void {
+  /** 魔力の光を、周りを照らす光源として返す */
+  lights (orbs: readonly Vec3[]): LightSource[] {
+    return this.magic.lights(orbs)
+  }
+
+  update (dt: number, { player, foes, orbs, marker, camera, time }: EffectScene): void {
     this.updateSparks(dt)
     for (const flash of this.flashes) {
       flash.age += dt
@@ -111,11 +146,13 @@ export class CombatEffects {
       flash.mesh.lookAt(camera.position)
       flash.mesh.material.uniforms.uStrength!.value = (1 - t) ** 1.5
     }
-    this.updateTrail(player)
+    this.dust.update(dt, camera)
+    this.magic.update(dt, orbs, camera, time)
+    this.updateTrails(player, foes)
 
-    this.marker.visible = target !== null
-    if (target) {
-      this.marker.position.set(target.x, target.y + 1.25 + Math.sin(time * 3) * 0.03, target.z)
+    this.marker.visible = marker !== null
+    if (marker) {
+      this.marker.position.set(marker.x, marker.y + Math.sin(time * 3) * 0.03, marker.z)
       this.marker.quaternion.copy(camera.quaternion)
     }
   }
@@ -141,25 +178,36 @@ export class CombatEffects {
   }
 
   /** 残像は当たり判定と同じ軌道から作るため、見えた範囲がそのまま届く範囲になる */
-  private updateTrail (player: PlayerPose): void {
+  private updateTrails (player: PlayerPose, foes: readonly Enemy[]): void {
+    const { attack, actionTime, position, yaw, action } = player
+    this.drawTrail(this.trail, action === 'attack' ? ATTACKS[attack] : null, actionTime, (t) => bladeSegment(attack, t, position, yaw))
+    const swinging = foes.filter((foe): foe is Marauder => foe instanceof Marauder && foe.attacking)
+    this.foeTrails.forEach((trail, i) => {
+      const foe = swinging[i]
+      const pose = foe?.getPose(1)
+      this.drawTrail(trail, pose ? MARAUDER.attacks[pose.move as MarauderAttack] : null, pose?.stateTime ?? 0, (t) => foe!.bladeAt(t))
+    })
+  }
+
+  private drawTrail (
+    trail: Trail, attack: { activeFrom: number, activeTo: number } | null, now: number, bladeAt: (time: number) => BladeSegment
+  ): void {
     const { segments, time, opacity } = EFFECTS.trail
-    const attack = ATTACKS[player.attack]
-    const end = Math.min(player.actionTime, attack.activeTo)
-    const start = Math.max(attack.activeFrom - 0.02, player.actionTime - time)
-    this.trail.visible = player.action === 'attack' && end > start
-    if (!this.trail.visible) return
-    const position = this.trail.geometry.attributes.position!
+    const end = attack ? Math.min(now, attack.activeTo) : 0
+    const start = attack ? Math.max(attack.activeFrom - 0.02, now - time) : 0
+    trail.visible = end > start
+    if (!trail.visible) return
+    const position = trail.geometry.attributes.position!
     for (let i = 0; i <= segments; i++) {
-      const t = start + ((end - start) * i) / segments
-      const { base, tip } = bladeSegment(player.attack, t, player.position, player.yaw)
+      const { base, tip } = bladeAt(start + ((end - start) * i) / segments)
       position.setXYZ(i * 2, base.x + (tip.x - base.x) * 0.35, base.y + (tip.y - base.y) * 0.35, base.z + (tip.z - base.z) * 0.35)
       position.setXYZ(i * 2 + 1, tip.x, tip.y, tip.z)
     }
     position.needsUpdate = true
-    this.trail.material.uniforms.uOpacity!.value = opacity
+    trail.material.uniforms.uOpacity!.value = opacity
   }
 
-  private createTrail (): Mesh<BufferGeometry, ShaderMaterial> {
+  private createTrail (color: number): Trail {
     const { segments } = EFFECTS.trail
     const uvs: number[] = []
     const indices: number[] = []
@@ -173,7 +221,7 @@ export class CombatEffects {
     geometry.setIndex(indices)
     const trail = new Mesh(geometry, new ShaderMaterial({
       transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
-      uniforms: { uColor: { value: new Color(EFFECTS.colors.trail) }, uOpacity: { value: 0 } },
+      uniforms: { uColor: { value: new Color(color) }, uOpacity: { value: 0 } },
       vertexShader: `
         varying vec2 vUv;
         void main () {
