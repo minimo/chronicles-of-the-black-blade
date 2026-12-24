@@ -32,7 +32,7 @@ export interface SaveData {
 }
 
 export const NAME_LENGTH = 12
-export const DEFAULT_NAME = '名もなき冒険者'
+export const DEFAULT_NAME = 'エーリッヒ'
 
 export function toHeroName (value: string): string {
   return [...value.trim()].slice(0, NAME_LENGTH).join('') || DEFAULT_NAME
