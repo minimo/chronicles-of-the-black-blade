@@ -17,8 +17,8 @@ export interface ChestData {
 const near = (site: { x: number, z: number }, dx: number, dz: number) => ({ x: site.x + dx, z: site.z + dz })
 
 export const CHESTS: Record<ChestId, ChestData> = {
-  /** 遺跡の広間の奥。黒の剣の分身が眠る */
-  hall: { x: 0, z: -19.9, yaw: 0, items: { blackSword: 1 } },
+  /** 遺跡の広間の奥。王国の兵が残した剣 */
+  hall: { x: 0, z: -19.9, yaw: 0, items: { soldierSword: 1 } },
   /** 狩人の小屋の軒下。リウが兄に贈った木彫りの小鳥 */
   hunter: { x: -107.4, z: 55.4, yaw: 1.1, gold: 15, items: { woodenBird: 1 } },
   camp: { ...near(SITES.camp, -1.6, -10.4), yaw: 0.2, gold: 60, items: { potion: 1 } },
@@ -40,7 +40,7 @@ export const INSCRIPTIONS: Record<InscriptionId, { x: number, z: number, yaw: nu
   },
   hall: {
     x: -4.2, z: -20.32, yaw: 0, title: '広間の石板',
-    text: '「掘り当てたのは、青銅の破片だけではなかった。人の打った物ではない、黒の剣が一振り。手にした石工は、斬るたびに若返った。櫃に納め、鍵は湖へ捨てた」\n広間の奥に、錠の朽ちた櫃が見える。'
+    text: '「掘り当てた物は、どれも人の手に余った。最後の炉を落とし、我らはここを去る。兵の剣を一振り、櫃に残す。次に来る者が、身を守れるように」\n広間の奥に、錠の朽ちた櫃が見える。'
   }
 }
 

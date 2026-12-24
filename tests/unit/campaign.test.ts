@@ -134,7 +134,7 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
   sim.dispose()
 }, 90_000)
 
-it('神殿跡の宝箱から黒の剣を手に入れると、均衡が画面に出る', async () => {
+it('神殿跡の宝箱からは王国の長剣が手に入り、均衡は黒の剣を持つまで画面に出ない', async () => {
   const sim = await Simulation.create(() => {}, [])
   const { adventure, player } = sim
   const shown = () => [describePlay(sim).balance, describeJournal(sim, '灰の人', 'items').balance]
@@ -145,7 +145,10 @@ it('神殿跡の宝箱から黒の剣を手に入れると、均衡が画面に�
   sim.physics.step()
   sim.press('interact')
   for (let i = 0; i < 1.8 / DT; i++) sim.step(DT, IDLE, true)
-  expect(adventure.inventory.count('blackSword')).toBe(1)
+  expect(adventure.inventory.count('soldierSword')).toBe(1)
+  expect(shown()).toEqual([null, null])
+
+  adventure.inventory.add('blackSword')
   expect(shown()).toEqual([0, 0])
   adventure.balance.shift(BALANCE.soulDrain.shift.wraith)
   expect(shown()).toEqual([BALANCE.soulDrain.shift.wraith, BALANCE.soulDrain.shift.wraith])

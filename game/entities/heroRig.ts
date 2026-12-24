@@ -179,8 +179,8 @@ export function attachEquipment (rig: HeroRig, assets: GameAssets, body: Object3
   part(rig.scabbard, new CylinderGeometry(0.028, 0.011, 0.11, 18).scale(1, 1, 0.5).translate(0, -0.84, 0), brass)
 
   const swords: Wardrobe = {
-    ironSword: addSteelBlade(rig.sword, assets, 'ironSword'), steelSword: addSteelBlade(rig.sword, assets, 'steelSword'),
-    blackSword: addCursedBlade(rig.sword, assets, leather)
+    ironSword: addSteelBlade(rig.sword, assets, 'ironSword'), soldierSword: addSteelBlade(rig.sword, assets, 'soldierSword'),
+    steelSword: addSteelBlade(rig.sword, assets, 'steelSword'), blackSword: addCursedBlade(rig.sword, assets, leather)
   }
   const shields: Wardrobe = { kiteShield: addKiteShield(rig.shield, assets), wardenShield: addWardenShield(rig.shield, assets, leather) }
   const dye = createArmorDye(body)

@@ -127,7 +127,16 @@ describe('依頼', () => {
       if (goal.type === 'inspect') expect(goal.count).toBe(Object.keys(INSCRIPTIONS).length)
       if (goal.type === 'bring') expect(Object.values(CHESTS).some(({ items }) => items && goal.item in items)).toBe(true)
     }
-    expect(CHESTS.hall.items).toEqual({ blackSword: 1 })
+  })
+
+  it('遺跡の宝箱の剣は、始めの剣より強く、店の剣には及ばない。黒の剣は、まだどこからも手に入らない', () => {
+    expect(CHESTS.hall.items).toEqual({ soldierSword: 1 })
+    expect(ITEMS.soldierSword.power).toBeGreaterThan(ITEMS.ironSword.power!)
+    expect(ITEMS.soldierSword.power).toBeLessThan(ITEMS.steelSword.power!)
+    const found = [
+      ...Object.values(CHESTS).map(({ items }) => items), ...Object.values(QUESTS).map(({ reward }) => reward.items), STARTING_GEAR.items
+    ].flatMap((items) => Object.keys(items ?? {}))
+    expect([...found, ...SHOPS.merchant.goods, ...SHOPS.smith.goods]).not.toContain('blackSword')
   })
 })
 
@@ -156,8 +165,7 @@ describe('宝箱と報酬', () => {
 
 describe('宇宙の均衡', () => {
   it('黒の剣を持っていても、祈り、敵を倒し、依頼を果たすだけでは動かない', () => {
-    adventure.open('hall')
-    expect(adventure.hasBlackSword).toBe(true)
+    adventure.inventory.add('blackSword')
     adventure.pray('chaos')
     for (const kind of Object.keys(BOUNTY) as (keyof typeof BOUNTY)[]) adventure.slay(kind)
     for (const id of QUEST_ORDER) {

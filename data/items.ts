@@ -3,7 +3,7 @@ import { PLAYER_COMBAT } from './combat'
 export type ItemKind = 'sword' | 'shield' | 'armor' | 'potion' | 'quest' | 'relic'
 export type EquipSlot = 'sword' | 'shield' | 'armor'
 export type ItemId =
-  | 'ironSword' | 'steelSword' | 'blackSword'
+  | 'ironSword' | 'soldierSword' | 'steelSword' | 'blackSword'
   | 'kiteShield' | 'wardenShield'
   | 'leatherArmor' | 'mailArmor' | 'plateArmor'
   | 'potion' | 'woodenBird'
@@ -23,9 +23,10 @@ export interface ItemData {
 
 export const ITEMS: Record<ItemId, ItemData> = {
   ironSword: { name: '鉄の剣', kind: 'sword', power: 10, description: '破片拾いなら誰もが提げている、飾り気のない剣。' },
+  soldierSword: { name: '王国の長剣', kind: 'sword', power: 12, description: '滅びた王国の兵の長剣。長く櫃に眠っていたのに、刃は鈍っていない。' },
   steelSword: { name: '鋼の長剣', kind: 'sword', power: 13, price: 180, description: 'ドゥランが折り返して鍛えた幅広の刃。重さを乗せて斬れる。' },
   blackSword: {
-    // 銘は未定。決まったら、ここの名前を変える
+    // 中盤以降に登場させる。今はどこにも置いていない。銘は未定で、決まったらここの名前を変える
     name: '黒の剣', kind: 'sword', power: 14,
     description: '神々が鍛えた魔剣の、数ある分身の一振り。斬ったものの魂を啜り、使い手の活力に変える。何を斬るかによって、天秤は法にも混沌にも傾く。'
   },

@@ -20,5 +20,6 @@ export const ARMOR_LOOKS: Partial<Record<ItemId, ArmorLook>> = {
 /** 鉄の剣の素材を作り替える倍率と色 */
 export const BLADE_LOOKS = {
   ironSword: { width: 1.15, thickness: 1.1, color: 0xffffff, roughness: 0.85, shine: 1.5 },
+  soldierSword: { width: 1.42, thickness: 1.2, color: 0xd8cfbd, roughness: 0.68, shine: 1.8 },
   steelSword: { width: 1.75, thickness: 1.25, color: 0xf4f6ff, roughness: 0.5, shine: 2.1 }
 } as const
