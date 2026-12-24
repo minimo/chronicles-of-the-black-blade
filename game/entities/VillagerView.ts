@@ -1,6 +1,8 @@
 import { Group, Quaternion, Vector3 } from 'three'
+import { FOOT_HEIGHTS, GROUND_FIT } from '../../data/heroAnimation'
 import { VILLAGER } from '../../data/people'
 import { VILLAGER_ANIMATION as ANIMATION } from '../../data/villagerAnimation'
+import { GroundFit } from '../animation/GroundFit'
 import { Inertia } from '../animation/Inertia'
 import { Locomotion, type Gait } from '../animation/Locomotion'
 import type { MotionSet } from '../animation/MotionSet'
@@ -11,6 +13,7 @@ import { StanceStep } from '../animation/StanceStep'
 import { StanceTurn } from '../animation/StanceTurn'
 import { clamp, damp, wrapAngle } from '../core/math'
 import type { Vec3 } from '../types'
+import { Footsteps, type Footing } from './Footing'
 import type { VillagerPose } from './Villager'
 
 type Key = keyof typeof ANIMATION.blend
@@ -38,20 +41,30 @@ export class VillagerView {
   private readonly rotation = new Quaternion()
   private readonly nod = new Quaternion()
   private readonly axis = new Vector3()
+  /** 地面に合わせた、画面に出す姿勢 */
+  private readonly shown: Pose
+  private readonly fit: GroundFit | null = null
+  private readonly footsteps: Footsteps | null = null
   private key: Key | null = null
   private keyTime = 0
   private lastYaw: number | null = null
+  /** 槌を持つ手の高さと、下がり始めてから下がった距離 (m) */
+  private readonly hand: number
+  private handHeight = 0
+  private handFell = 0
   private lookYaw = 0
   private lookPitch = 0
 
   /** モデルを渡さなければ、姿勢の計算だけを行う */
-  constructor (private readonly motions: MotionSet, source?: Group) {
+  constructor (private readonly motions: MotionSet, source?: Group, footing?: Footing, private readonly onHammer?: (position: Vec3) => void) {
     const count = motions.bones.length
     this.skeleton = new Skeleton(motions)
     this.pose = new Pose(count)
+    this.shown = new Pose(count)
     this.inertia = new Inertia(count)
     this.neck = motions.indexOf('neck')
     this.head = motions.indexOf('Head')
+    this.hand = motions.indexOf('RightHand')
     const { skeleton } = this
     this.legs = ['Left', 'Right'].map((side) => skeleton.chain(`${side}UpLeg`, `${side}Leg`, `${side}Foot`))
     this.feet = this.legs.map(() => new Vector3())
@@ -62,6 +75,11 @@ export class VillagerView {
     this.locomotion = new Locomotion(motions, skeleton, this.legs.map((leg) => ({ ...leg, pivot: 0 })), ANIMATION)
     this.step = new StanceStep(skeleton, this.legs, ANIMATION.step)
     this.turn = new StanceTurn(skeleton, this.legs, ANIMATION.turn)
+    if (footing) {
+      const feet = ['Left', 'Right'].map((side) => [motions.indexOf(`${side}Foot`), motions.indexOf(`${side}ToeBase`)])
+      this.fit = new GroundFit(skeleton, this.legs, footing.groundHeight, GROUND_FIT)
+      this.footsteps = new Footsteps(skeleton, 'villager', feet, FOOT_HEIGHTS.human, footing)
+    }
     if (!source) return
     this.model = new SkinnedModel(source, motions)
     this.object.add(this.model.object)
@@ -91,17 +109,32 @@ export class VillagerView {
       const placed = this.step.apply(dt, pose, this.stanceOf(key), turned) || this.turn.apply(dt, pose, turned)
       if (placed) this.inertia.correct(pose)
     }
+    if (key === 'work') this.strike(villager.position)
     this.lookAt(dt, villager, key)
 
     this.object.position.set(villager.position.x, villager.position.y, villager.position.z)
     this.object.rotation.y = villager.yaw
-    this.model?.apply(pose)
+    skeleton.update(pose)
+    this.footsteps?.update(villager.position, villager.yaw, 0.2)
+    this.fit?.apply(dt, this.shown.copy(pose), villager.position, villager.yaw, 1)
+    this.model?.apply(this.shown)
   }
 
   private choose ({ activity, speed }: VillagerPose): Key {
     // 歩みが止まるまでは歩きを続け、足を滑らせない
     if (speed > ANIMATION.movingSpeed) return 'walk'
     return activity === 'walk' ? 'idle' : activity
+  }
+
+  /** 槌を振り下ろしきった瞬間を知らせる。振り上げてから、手の下がる向きが変わった時とみなす */
+  private strike (position: Vec3): void {
+    this.skeleton.update(this.pose)
+    const height = this.skeleton.positions[this.hand]!.y
+    if (height > this.handHeight + 0.0005) {
+      if (this.handFell > ANIMATION.hammer.fall) this.onHammer?.(position)
+      this.handFell = 0
+    } else this.handFell += this.handHeight - height
+    this.handHeight = height
   }
 
   private stanceOf (key: Key): Vector3[] {

@@ -1,6 +1,9 @@
 import { Group, Matrix4, Quaternion, Vector3 } from 'three'
-import { HERO_ANIMATION as ANIMATION } from '../../data/heroAnimation'
+import { ATTACKS, PLAYER_COMBAT } from '../../data/combat'
+import { FOOT_HEIGHTS, GROUND_FIT, HERO_ANIMATION as ANIMATION } from '../../data/heroAnimation'
+import { GroundFit } from '../animation/GroundFit'
 import type { MotionSet } from '../animation/MotionSet'
+import { Pose } from '../animation/Pose'
 import { Skeleton, type Chain } from '../animation/Skeleton'
 import { SkinnedModel } from '../animation/SkinnedModel'
 import { clamp, damp, moveToward, smoothstep } from '../core/math'
@@ -9,6 +12,7 @@ import { disposeObject } from '../rendering/disposeObject'
 import type { Equipment } from '../systems/Inventory'
 import type { CharacterView } from './CharacterView'
 import { ClothCape, type CapeCollider, type CapeFrame, type CapePlate } from './ClothCape'
+import { Footsteps, type Footing } from './Footing'
 import { HeroMotion } from './HeroMotion'
 import { attachEquipment, createHeroRig, SWORD_GRIP } from './heroRig'
 import type { PlayerPose } from './Player'
@@ -60,8 +64,13 @@ export class AdventurerView implements CharacterView {
   /** 基準姿勢での左の前腕の向きと、盾の表が向く方向 */
   private readonly strap = { arm: new Vector3(), front: new Vector3() }
   private readonly legs: Record<'left' | 'right', Chain>
+  private readonly swordArm: Chain
   private readonly bodyParts: { group: Group, bone: number, offset: Vector3 }[]
 
+  /** 地面に合わせた、画面に出す姿勢。次のコマの演技に影響しないよう、元の姿勢とは分ける */
+  private readonly shown: Pose
+  private readonly fit: GroundFit | null = null
+  private readonly footsteps: Footsteps | null = null
   private viewY: number | null = null
   private previousSpeed = 0
   private pitch = 0
@@ -79,7 +88,7 @@ export class AdventurerView implements CharacterView {
   private readonly axisZ = new Vector3()
   private readonly ankles = [new Vector3(), new Vector3()]
 
-  constructor (motions: MotionSet, assets?: GameAssets) {
+  constructor (motions: MotionSet, assets?: GameAssets, footing?: Footing) {
     const { rig } = this
     this.skeleton = new Skeleton(motions)
     this.motion = new HeroMotion(motions, this.skeleton)
@@ -96,10 +105,17 @@ export class AdventurerView implements CharacterView {
       left: this.skeleton.chain('LeftUpLeg', 'LeftLeg', 'LeftFoot'),
       right: this.skeleton.chain('RightUpLeg', 'RightLeg', 'RightFoot')
     }
+    this.swordArm = this.skeleton.chain('RightArm', 'RightForeArm', 'RightHand')
     this.bodyParts = ([['hips', rig.hips], ['spine', rig.spine], ['chest', rig.chest]] as const).map(([name, group]) => ({
       group, bone: this.bones[name], offset: group.position.clone().sub(restPositions[this.bones[name]]!)
     }))
     this.object.add(rig.root)
+    this.shown = new Pose(motions.bones.length)
+    if (footing) {
+      const feet = ['Left', 'Right'].map((side) => [motions.indexOf(`${side}Foot`), motions.indexOf(`${side}ToeBase`)])
+      this.fit = new GroundFit(this.skeleton, [this.legs.left, this.legs.right], footing.groundHeight, GROUND_FIT)
+      this.footsteps = new Footsteps(this.skeleton, 'hero', feet, FOOT_HEIGHTS.human, footing)
+    }
     if (!assets) return
     this.model = new SkinnedModel(assets.hero, motions)
     rig.root.add(this.model.object)
@@ -125,15 +141,22 @@ export class AdventurerView implements CharacterView {
     rig.root.position.set(state.position.x, this.viewY, state.position.z)
     rig.root.rotation.y = state.yaw
 
+    // 前のコマで地面に合わせた分を戻してから、演技の続きを計算する
+    skeleton.update(motion.pose)
     motion.update(dt, state)
     skeleton.update(motion.pose)
     this.leanBody(dt, state)
+    const pose = this.shown.copy(motion.pose)
+    if (state.grounded) this.footsteps?.update(state.position, state.yaw, clamp(state.speed / ANIMATION.fullStride, 0.15, 1))
+    const planted = state.grounded && state.action !== 'dodge' && state.action !== 'dead'
+    this.fit?.apply(dt, pose, rig.root.position, state.yaw, planted ? 1 : 0)
     for (const { group, bone, offset } of this.bodyParts) {
       skeleton.turnOf(bone, group.quaternion)
       group.position.copy(offset).applyQuaternion(group.quaternion).add(skeleton.positions[bone]!)
     }
+    this.graspHilt(pose, state)
     this.placeEquipment(dt, state)
-    this.model?.apply(motion.pose)
+    this.model?.apply(pose)
     rig.root.updateMatrixWorld(true)
     skeleton.turnOf(this.bones.leftHand, this.turn)
     rig.root.localToWorld(this.palm.copy(HANDS.left.grip).applyQuaternion(this.turn).add(skeleton.positions[this.bones.leftHand]!))
@@ -168,6 +191,36 @@ export class AdventurerView implements CharacterView {
     skeleton.update(pose)
   }
 
+  /** 抜刀と納刀で剣が持ち替わる瞬間に、右手を腰の柄へ届かせる */
+  private graspHilt (pose: Pose, { action, actionTime, attack }: PlayerPose): void {
+    const at = action === 'draw' || action === 'sheathe' ? PLAYER_COMBAT[action].attachAt
+      : action === 'attack' ? ATTACKS[attack].drawAt : undefined
+    if (at === undefined) return
+    const { lead, follow, wrist } = ANIMATION.grasp
+    const weight = smoothstep(at - lead, at, actionTime) * (1 - smoothstep(at, at + follow, actionTime))
+    if (weight <= 0) return
+    const { skeleton, bones, stored, held, lean: toward, axisX: target } = this
+    this.findScabbard()
+    // 握った剣が鞘と平行になるよう、手首を先に回す
+    this.holdSword()
+    toward.copy(held.rotation).invert().premultiply(stored.rotation)
+    this.turn.identity().slerp(toward, weight * wrist)
+    skeleton.setRotation(pose, bones.rightHand, this.turn.multiply(skeleton.rotations[bones.rightHand]!))
+    skeleton.update(pose)
+
+    skeleton.turnOf(bones.rightHand, this.turn)
+    target.set(0, SWORD_GRIP, 0).applyQuaternion(stored.rotation).add(stored.position)
+      .sub(this.axisY.copy(HANDS.right.grip).applyQuaternion(this.turn))
+    skeleton.reach(pose, this.swordArm, target.lerpVectors(skeleton.positions[bones.rightHand]!, target, weight))
+  }
+
+  /** 鞘に収めた剣の位置と向き */
+  private findScabbard (): void {
+    const { stored, rig: { scabbard, hips } } = this
+    stored.position.copy(scabbard.position).applyQuaternion(hips.quaternion).add(hips.position)
+    stored.rotation.copy(hips.quaternion).multiply(scabbard.quaternion)
+  }
+
   private placeEquipment (dt: number, state: PlayerPose): void {
     const { rig } = this
     const { mount } = ANIMATION
@@ -177,8 +230,7 @@ export class AdventurerView implements CharacterView {
     rig.flask.visible = drinking
 
     this.holdSword()
-    this.stored.position.copy(rig.scabbard.position).applyQuaternion(rig.hips.quaternion).add(rig.hips.position)
-    this.stored.rotation.copy(rig.hips.quaternion).multiply(rig.scabbard.quaternion)
+    this.findScabbard()
     this.settle(rig.sword, this.swordHeld, 0)
     this.holdShield()
     this.carryShield()

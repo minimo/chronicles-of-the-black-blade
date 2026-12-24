@@ -57,6 +57,47 @@ function until (enemy: Enemy, state: string, seconds = 20): void {
 const distanceTo = (enemy: Enemy) =>
   Math.hypot(enemy.body.position.x - sim.player.body.position.x, enemy.body.position.z - sim.player.body.position.z)
 
+describe('戦闘中の判定', () => {
+  const { alertDistance } = PLAYER_COMBAT
+  const inCombat = () => sim.player.getPose(1).inCombat
+
+  /** 主人公に背を向けた略奪者を distance だけ北に置き、気付かれない状態で1回進める */
+  async function apart (distance: number): Promise<Enemy> {
+    sim = await Simulation.create(() => {}, [{ kind: 'marauder', x: 0, z: 12 + distance, yaw: 0 }])
+    place(0, 12, 0)
+    sim.step(DT, IDLE, true)
+    return sim.enemies[0]!
+  }
+
+  it('敵が近くにいれば、気付かれていなくても戦闘中になる', async () => {
+    const foe = await apart(alertDistance - 2)
+    expect(foe.threatening).toBe(false)
+    expect(inCombat()).toBe(true)
+  })
+
+  it('敵が遠くにいて、気付かれていなければ戦闘中にならない', async () => {
+    const foe = await apart(alertDistance + 4)
+    expect(foe.threatening).toBe(false)
+    expect(inCombat()).toBe(false)
+  })
+
+  it('気付かれていれば、敵が離れていても戦闘中になる', async () => {
+    const foe = await face('beast', 24)
+    until(foe, 'alert')
+    expect(distanceTo(foe)).toBeGreaterThan(alertDistance)
+    run(DT)
+    expect(inCombat()).toBe(true)
+  })
+
+  it('近くの敵を倒すと、戦闘中ではなくなる', async () => {
+    const foe = await apart(5)
+    expect(inCombat()).toBe(true)
+    foe.receiveHit(blow({ damage: 1000 }))
+    run(DT)
+    expect(inCombat()).toBe(false)
+  })
+})
+
 describe('ジャストガード', () => {
   const { deflect } = PLAYER_COMBAT
   const LAIR = { x: 20, z: -200 }
@@ -103,7 +144,7 @@ describe('ジャストガード', () => {
     expect(sim.player.stamina).toBeGreaterThanOrEqual(stamina)
   })
 
-  it('鐘喰いの爪も弾けるが、咆哮は防ぐだけでよろけさせられない', async () => {
+  it('天秤喰いの爪も弾けるが、咆哮は防ぐだけでよろけさせられない', async () => {
     const foe = await face('beast', 4, LAIR)
     deflectNext(foe, 1, () => foe.getPose(1).move.startsWith('swipe'))
     expect(stateOf(foe)).toBe('reel')
@@ -353,7 +394,7 @@ describe('亡霊', () => {
   })
 })
 
-describe('鐘喰い', () => {
+describe('天秤喰い', () => {
   const LAIR = { x: 20, z: -200 }
 
   it('咆哮で気付きを知らせ、離れた相手には構えてから突進する', async () => {
@@ -369,6 +410,18 @@ describe('鐘喰い', () => {
     expect(states.join(' ')).toMatch(/^(idle )?alert chase.* chargeReady charge/)
     expect(ready).toBeGreaterThan(1)
     expect(sim.player.health).toBeLessThan(70)
+  })
+
+  it('立ち止まっている相手へ踏み込み、前脚の薙ぎ払いを当てる', async () => {
+    const foe = await face('beast', 5, LAIR)
+    let struck = false
+    run(20, {}, () => {
+      const { state, move } = foe.getPose(1)
+      struck = sim.player.health < PLAYER_COMBAT.maxHealth && state === 'attack' && move.startsWith('swipe')
+      if (!struck) sim.player.health = PLAYER_COMBAT.maxHealth
+      return struck
+    })
+    expect(struck).toBe(true)
   })
 
   it('正面では前脚、後ろに回ると尾で攻撃する', async () => {
@@ -426,8 +479,8 @@ describe('鐘喰い', () => {
   })
 
   it('突進は岩壁を突き抜けず、ぶつかるとひるむ', async () => {
-    // ねぐらの壁を背にして立つ
-    const foe = await face('beast', 14, { x: 20, z: -214 })
+    // ねぐらの北の壁を背にし、落ちた秤皿の東に立つ
+    const foe = await face('beast', 14, { x: 34, z: -214 })
     let deepest = Infinity
     let crashed = false
     run(60, {}, () => {
@@ -437,8 +490,8 @@ describe('鐘喰い', () => {
       const before = crashed
       crashed ||= events.at(-1)?.type === 'stomp' && stateOf(foe) === 'stagger'
       // 突進が始まったら脇へ退き、壁へ向かわせる
-      if (stateOf(foe) === 'charge') place(20 + 8, -214, 0)
-      else if (stateOf(foe) === 'chase' && foe.getPose(1).stateTime < DT * 2) place(20, -219, 0)
+      if (stateOf(foe) === 'charge') place(34 + 8, -214, 0)
+      else if (stateOf(foe) === 'chase' && foe.getPose(1).stateTime < DT * 2) place(34, -219, 0)
       return crashed && !before
     })
     expect(deepest).toBeGreaterThan(-0.15)

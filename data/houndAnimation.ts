@@ -1,5 +1,7 @@
 /** 狼の演技の選び方とつなぎ方 */
 export const HOUND_ANIMATION = {
+  /** 坂に沿わせるために調べる、体の中心から前後の足までの距離 (m)、調べ始める高さ (m)、傾きの上限 (rad) */
+  slope: { reach: 0.42, above: 0.5, max: 0.5, damping: 10 },
   gaits: [
     { clip: 'idle', speed: 0, cadence: 1.05 },
     { clip: 'walk', speed: 1.2, cadence: 1.05 },

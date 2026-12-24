@@ -8,8 +8,8 @@ import { WORLD } from '../../data/world'
 import { createRandom } from '../../game/core/math'
 import { Adventure } from '../../game/systems/Adventure'
 import type { CombatEvent } from '../../game/systems/combatEvents'
-import { Conversation, Reading } from '../../game/systems/conversation'
-import { DEFAULT_NAME, NAME_LENGTH, parseSave, SAVE_VERSION, toHeroName, type SaveData } from '../../game/systems/saveData'
+import { Conversation, Epilogue, Reading } from '../../game/systems/conversation'
+import { DEFAULT_NAME, NAME_LENGTH, parseSave, SAVE_VERSION, toHeroName, withEquipment, type SaveData } from '../../game/systems/saveData'
 
 let adventure: Adventure
 let events: CombatEvent[]
@@ -59,16 +59,16 @@ describe('商人', () => {
     expect(adventure.buy('wardenShield', 'merchant')).toBe(false)
     // 店に並んでいない物は買えない
     expect(adventure.buy('steelSword', 'merchant')).toBe(false)
-    expect(adventure.buy('weepingRust', 'smith')).toBe(false)
+    expect(adventure.buy('blackSword', 'smith')).toBe(false)
   })
 
   it('遺物は商人だけが買い取り、装備は売れない', () => {
-    adventure.inventory.add('bellShard')
-    expect(adventure.sell('bellShard', 'smith')).toBe(false)
+    adventure.inventory.add('balanceShard')
+    expect(adventure.sell('balanceShard', 'smith')).toBe(false)
     expect(adventure.sell('ironSword', 'merchant')).toBe(false)
-    expect(adventure.sell('bellShard', 'merchant')).toBe(true)
-    expect(adventure.inventory.gold).toBe(STARTING_GEAR.gold + ITEMS.bellShard.value!)
-    expect(adventure.sell('bellShard', 'merchant')).toBe(false)
+    expect(adventure.sell('balanceShard', 'merchant')).toBe(true)
+    expect(adventure.inventory.gold).toBe(STARTING_GEAR.gold + ITEMS.balanceShard.value!)
+    expect(adventure.sell('balanceShard', 'merchant')).toBe(false)
   })
 })
 
@@ -92,29 +92,29 @@ describe('依頼', () => {
     expect(adventure.accept('hounds')).toBe(false)
   })
 
-  it('刻文を先に読み、手鈴を先に拾っていても、受けた時に達成になる', () => {
+  it('刻文を先に読み、小秤を先に拾っていても、受けた時に達成になる', () => {
     for (const id of Object.keys(INSCRIPTIONS) as InscriptionId[]) adventure.read(id)
     adventure.open('hunter')
     adventure.accept('ruins')
-    adventure.accept('handBell')
-    expect([stage('ruins'), stage('handBell')]).toEqual(['ready', 'ready'])
-    adventure.turnIn('handBell')
-    expect(adventure.inventory.count('handBell')).toBe(0)
+    adventure.accept('herbScale')
+    expect([stage('ruins'), stage('herbScale')]).toEqual(['ready', 'ready'])
+    adventure.turnIn('herbScale')
+    expect(adventure.inventory.count('herbScale')).toBe(0)
   })
 
-  it('鐘喰いの依頼は、二つ果たすと頼まれる。先に倒していても受けられる', () => {
-    expect(stage('bellEater')).toBe('locked')
-    expect(adventure.accept('bellEater')).toBe(false)
+  it('天秤喰いの依頼は、二つ果たすと頼まれる。先に倒していても受けられる', () => {
+    expect(stage('balanceEater')).toBe('locked')
+    expect(adventure.accept('balanceEater')).toBe(false)
     adventure.slay('beast')
     for (const id of Object.keys(INSCRIPTIONS) as InscriptionId[]) adventure.read(id)
     adventure.open('hunter')
-    for (const id of ['ruins', 'handBell'] as const) {
+    for (const id of ['ruins', 'herbScale'] as const) {
       adventure.accept(id)
       adventure.turnIn(id)
     }
-    expect(stage('bellEater')).toBe('available')
-    adventure.accept('bellEater')
-    expect(stage('bellEater')).toBe('ready')
+    expect(stage('balanceEater')).toBe('available')
+    adventure.accept('balanceEater')
+    expect(stage('balanceEater')).toBe('ready')
   })
 
   it('依頼と宝箱の品が、実際の配置で果たせる数になっている', () => {
@@ -127,7 +127,7 @@ describe('依頼', () => {
       if (goal.type === 'inspect') expect(goal.count).toBe(Object.keys(INSCRIPTIONS).length)
       if (goal.type === 'bring') expect(Object.values(CHESTS).some(({ items }) => items && goal.item in items)).toBe(true)
     }
-    expect(CHESTS.hall.items).toEqual({ weepingRust: 1 })
+    expect(CHESTS.hall.items).toEqual({ blackSword: 1 })
   })
 })
 
@@ -219,7 +219,7 @@ describe('会話', () => {
     expect(talk.view.shop).toBeNull()
   })
 
-  it('均衡と鐘喰いの討伐で挨拶が変わる', () => {
+  it('均衡と天秤喰いの討伐で挨拶が変わる', () => {
     const { greeting } = PEOPLE.keeper
     expect(open('keeper').view.text).toBe(greeting.even)
     adventure.balance.value = 60
@@ -236,14 +236,52 @@ describe('会話', () => {
   })
 })
 
+describe('結び', () => {
+  it('最後の依頼を報告した会話だけが結びへ続き、均衡で一節が変わる', () => {
+    adventure.slay('beast')
+    for (const id of Object.keys(INSCRIPTIONS) as InscriptionId[]) adventure.read(id)
+    adventure.open('hunter')
+    adventure.accept('herbScale')
+    adventure.turnIn('herbScale')
+    const report = (id: QuestId) => {
+      adventure.accept(id)
+      const talk = new Conversation(QUESTS[id].giver, adventure)
+      talk.choose(talk.view.options.findIndex((label) => label.includes(QUESTS[id].title)))
+      return talk.concluded
+    }
+    expect([report('ruins'), report('balanceEater')]).toEqual([false, true])
+
+    const read = (leaning: 'law' | 'even' | 'chaos') => {
+      const epilogue = new Epilogue('ミラ', leaning)
+      const pages = [epilogue.view.text]
+      while (epilogue.choose()) pages.push(epilogue.view.text)
+      return pages
+    }
+    expect(read('even').at(-1)).toContain('ミラ')
+    expect(new Set((['law', 'even', 'chaos'] as const).map((leaning) => read(leaning)[1])).size).toBe(3)
+  })
+})
+
 describe('保存', () => {
+  it('装備の変更だけを記録へ写し、記録にない物は写さない', () => {
+    const { inventory } = adventure
+    inventory.add('mailArmor')
+    const saved = record()
+    inventory.add('steelSword')
+    inventory.equip('mailArmor')
+    inventory.equip('steelSword')
+    const next = withEquipment(saved, inventory.equipment)
+    expect(next.equipment).toEqual({ ...saved.equipment, armor: 'mailArmor' })
+    expect({ ...next, equipment: saved.equipment }).toEqual(saved)
+  })
+
   it('文字にして読み戻すと、旅の状態が元どおりになる', () => {
     adventure.accept('hounds')
     adventure.slay('hound')
     adventure.open('hall')
     adventure.read('hall')
     adventure.pray('chaos')
-    adventure.inventory.equip('weepingRust')
+    adventure.inventory.equip('blackSword')
     adventure.slay('beast')
     const saved = record()
     const loaded = parseSave(JSON.parse(JSON.stringify(saved)))
@@ -263,6 +301,25 @@ describe('保存', () => {
       { ...saved, equipment: { ...saved.equipment, sword: 'steelSword' } }
     ]
     for (const value of broken) expect(parseSave(value), JSON.stringify(value)?.slice(0, 80)).toBeNull()
+  })
+
+  it('名前を変える前の記録は、依頼と所持品を引き継いで読む', () => {
+    const { items, ...rest } = record()
+    const old = {
+      ...rest, version: 1, items: { ...items, weepingRust: 1, handBell: 1, bellShard: 2, tuningFork: 1, clapper: 1 },
+      equipment: { ...rest.equipment, sword: 'weepingRust' },
+      quests: { hounds: { stage: 'done', count: 5 }, handBell: { stage: 'ready', count: 1 }, bellEater: { stage: 'active', count: 0 } }
+    }
+    const loaded = parseSave(old)!
+    expect(loaded.version).toBe(SAVE_VERSION)
+    expect(loaded.items).toEqual({ ...items, blackSword: 1, herbScale: 1, balanceShard: 2, plumbBob: 1, counterweight: 1 })
+    expect(loaded.quests).toEqual({
+      hounds: { stage: 'done', count: 5 }, herbScale: { stage: 'ready', count: 1 }, balanceEater: { stage: 'active', count: 0 }
+    })
+    expect(loaded.equipment).toEqual({ ...rest.equipment, sword: 'blackSword' })
+    // 版2では、剣の名前だけが今と違う
+    const second = { ...rest, version: 2, items: { ...items, weepingRust: 1, herbScale: 1 }, equipment: { ...rest.equipment, sword: 'weepingRust' } }
+    expect(parseSave(second)).toMatchObject({ items: { blackSword: 1, herbScale: 1 }, equipment: { sword: 'blackSword' } })
   })
 
   it('範囲を外れた値は収め、知らない品物や依頼は捨てる', () => {

@@ -14,7 +14,7 @@ export interface SpellData {
 
 export const SPELLS: Record<SpellId, SpellData> = {
   bolt: {
-    name: '魔力の弾丸', description: '左手から響きの塊を撃ち出す。',
+    name: '魔力の弾丸', description: '左手に集めた揺らぎの塊を撃ち出す。',
     cost: 16, castTime: 0.42, duration: 0.95, cancelFrom: 0.6, cooldown: 1.2
   },
   barrier: {

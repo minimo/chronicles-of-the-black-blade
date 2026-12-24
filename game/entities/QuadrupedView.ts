@@ -4,9 +4,11 @@ import { Locomotion, type Gait, type Leg } from '../animation/Locomotion'
 import type { MotionSet } from '../animation/MotionSet'
 import { Pose } from '../animation/Pose'
 import { Skeleton } from '../animation/Skeleton'
+import type { FootHeights } from '../animation/FootSensor'
 import { clamp, damp, wrapAngle } from '../core/math'
 import type { EnemyPose } from './Enemy'
 import { FoeModel, type EnemyView } from './EnemyView'
+import { Footsteps, type Footing } from './Footing'
 
 const X_AXIS = new Vector3(1, 0, 0)
 const Y_AXIS = new Vector3(0, 1, 0)
@@ -34,6 +36,8 @@ export interface QuadrupedRig {
   pelvis: string
   neck: string
   head: string
+  /** 足音を立てるつま先の骨と、着いたとみなす高さ、足音が最も強くなる速さ (m/s) */
+  steps: { walker: 'hound' | 'beast', toes: readonly string[], heights: FootHeights, fullStride: number }
 }
 
 /** 移動ではない演技。blend は、姿勢の差を消す時間の種類 */
@@ -49,6 +53,7 @@ export abstract class QuadrupedView implements EnemyView {
   protected readonly model: FoeModel | null = null
   private readonly skeleton: Skeleton
   private readonly locomotion: Locomotion
+  private readonly footsteps: Footsteps | null = null
   private readonly inertia: Inertia
   private readonly pose: Pose
   private readonly legs: Leg[]
@@ -65,8 +70,8 @@ export abstract class QuadrupedView implements EnemyView {
 
   /** モデルを渡さなければ、姿勢の計算だけを行う */
   constructor (
-    protected readonly motions: MotionSet, rig: QuadrupedRig, private readonly animation: QuadrupedAnimation, source?: Group,
-    adapt?: (material: MeshStandardMaterial) => void
+    protected readonly motions: MotionSet, private readonly rig: QuadrupedRig, private readonly animation: QuadrupedAnimation, source?: Group,
+    protected readonly footing?: Footing, adapt?: (material: MeshStandardMaterial) => void
   ) {
     const count = motions.bones.length
     this.skeleton = new Skeleton(motions)
@@ -81,6 +86,10 @@ export abstract class QuadrupedView implements EnemyView {
     this.locomotion = new Locomotion(motions, this.skeleton, this.legs, animation)
     this.bones = {
       chest: motions.indexOf(rig.chest), pelvis: motions.indexOf(rig.pelvis), neck: motions.indexOf(rig.neck), head: motions.indexOf(rig.head)
+    }
+    if (footing) {
+      const { walker, toes, heights } = rig.steps
+      this.footsteps = new Footsteps(this.skeleton, walker, toes.map((toe) => [motions.indexOf(toe)]), heights, footing)
     }
     if (!source) return
     this.model = new FoeModel(source, motions, adapt)
@@ -103,6 +112,7 @@ export abstract class QuadrupedView implements EnemyView {
     this.previousYaw = enemy.yaw
     this.compose(dt, enemy, yawRate)
     this.skeleton.update(this.pose)
+    if (enemy.state !== 'dead') this.footsteps?.update(enemy.position, enemy.yaw, clamp(enemy.speed / this.rig.steps.fullStride, 0.1, 1))
     this.bendBody(dt, enemy, yawRate)
     this.turnHead(dt, enemy)
     this.object.visible = true

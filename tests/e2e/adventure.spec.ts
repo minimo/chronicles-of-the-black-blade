@@ -50,7 +50,7 @@ test('名前を付けて旅を始め、記録があれば続きからも始め�
 test('商人と売り買いし、装備を替え、読み直しても続きから始められる', async ({ page }) => {
   await placeSave(page, {
     ...facing(PEOPLE.merchant.stops[0]!, 2.2), gold: 200,
-    items: { ironSword: 1, weepingRust: 1, kiteShield: 1, leatherArmor: 1, potion: 1, bellShard: 1 }
+    items: { ironSword: 1, blackSword: 1, kiteShield: 1, leatherArmor: 1, potion: 1, balanceShard: 1 }
   })
   await page.goto('/')
   await resume(page)
@@ -62,16 +62,16 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
   await expect(page.getByTestId('shop-gold')).toHaveText('60')
   // 金貨が足りない物と、もう持っている装備は買えない
   await expect(page.getByTestId('buy-wardenShield')).toBeDisabled()
-  await page.getByTestId('sell-bellShard').click()
+  await page.getByTestId('sell-balanceShard').click()
   await expect(page.getByTestId('shop-gold')).toHaveText('105')
-  await expect(page.getByTestId('sell-bellShard')).toBeHidden()
+  await expect(page.getByTestId('sell-balanceShard')).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('dialogue')).toBeHidden()
 
   await page.keyboard.press('KeyI')
   await page.getByTestId('item-wardenShield').click()
   await expect(page.getByTestId('defense')).toHaveText('14')
-  await page.getByTestId('item-weepingRust').click()
+  await page.getByTestId('item-blackSword').click()
   await expect(page.getByTestId('attack')).toHaveText('14')
   await expect(page.getByTestId('item-ironSword')).toHaveAttribute('aria-pressed', 'false')
   await page.keyboard.press('KeyM')
@@ -97,18 +97,18 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
 })
 
 test('宝箱を開けると依頼の品が手に入り、届け先が示される', async ({ page }) => {
-  await placeSave(page, { ...facing(CHESTS.hunter, 1.3), quests: { handBell: { stage: 'active', count: 0 } } })
+  await placeSave(page, { ...facing(CHESTS.hunter, 1.3), quests: { herbScale: { stage: 'active', count: 0 } } })
   await page.goto('/')
   await resume(page)
   await expect(page.getByTestId('hint')).toContainText('開ける')
   await page.keyboard.press('KeyE')
-  await expect(page.getByTestId('notices')).toContainText('欠けた手鈴')
+  await expect(page.getByTestId('notices')).toContainText('片皿の小秤')
   await expect(page.getByTestId('hud-gold')).toHaveText('40')
   await expect(page.getByTestId('hint')).toBeHidden()
   await page.keyboard.press('KeyI')
   await page.getByTestId('tab-quests').click()
-  await expect(page.getByTestId('quest-handBell')).toHaveAttribute('data-stage', 'ready')
-  await expect(page.getByTestId('quest-handBell')).toContainText('リウに報告する')
+  await expect(page.getByTestId('quest-herbScale')).toHaveAttribute('data-stage', 'ready')
+  await expect(page.getByTestId('quest-herbScale')).toContainText('リウに報告する')
 })
 
 test('癒やしの魔術で傷が塞がり、祠で祈ると全快して旅が記録される', async ({ page }) => {
@@ -126,4 +126,26 @@ test('癒やしの魔術で傷が塞がり、祠で祈ると全快して旅が�
   await expect.poll(() => gauge(page, '体力')).toBe(100)
   expect(await gauge(page, '魔力')).toBe(100)
   expect((await saved(page)).health).toBe(100)
+})
+
+test('最後の依頼を報告すると結びが流れ、読み終えると旅を続けられる', async ({ page }) => {
+  await placeSave(page, {
+    ...facing(PEOPLE.keeper.stops[0]!, 2.2), beastSlain: true,
+    quests: { hounds: { stage: 'done', count: 5 }, ruins: { stage: 'done', count: 3 }, balanceEater: { stage: 'ready', count: 1 } }
+  })
+  await page.goto('/')
+  await resume(page)
+  await expect(page.getByTestId('hint')).toContainText('話す')
+  await page.keyboard.press('KeyE')
+  await page.getByText('「天秤喰い」を報告する').click()
+  await page.getByText('立ち去る').click()
+  await expect(page.getByTestId('dialogue')).toContainText('揺れる天秤')
+  await page.getByText('続きを読む').click()
+  await page.getByText('続きを読む').click()
+  await expect(page.getByTestId('dialogue-text')).toContainText('ミラの名は')
+  await page.screenshot({ path: 'test-results/epilogue.png' })
+  await page.getByText('旅を続ける').click()
+  await expect(page.getByTestId('dialogue')).toBeHidden()
+  await expect(page.getByTestId('hud-gold')).toHaveText('425')
+  expect((await saved(page)).quests.balanceEater.stage).toBe('done')
 })

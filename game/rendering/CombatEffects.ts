@@ -2,6 +2,7 @@ import {
   AdditiveBlending, BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4,
   Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, ShaderMaterial, Vector3, type Camera
 } from 'three'
+import type { Ground } from '../../data/audio'
 import type { AltarId } from '../../data/balance'
 import { ATTACKS } from '../../data/combat'
 import { EFFECTS } from '../../data/effects'
@@ -13,6 +14,7 @@ import { Marauder } from '../entities/Marauder'
 import type { PlayerPose } from '../entities/Player'
 import { bladeSegment, type BladeSegment } from '../systems/attackMotion'
 import type { CombatEvent } from '../systems/combatEvents'
+import type { Footfall } from '../systems/SoundSystem'
 import type { Vec3 } from '../types'
 import type { LightSource } from '../world/fire'
 import { BarrierEffect } from './BarrierEffect'
@@ -97,6 +99,13 @@ export class CombatEffects {
     this.sparks.forEach((spark, i) => this.sparkMesh.setColorAt(i, spark.color))
     this.object.add(this.sparkMesh, ...this.flashes.map((flash) => flash.mesh), this.trail, ...this.foeTrails, this.dust.object, this.magic.object,
       this.wisps.object, this.barrier.object, this.marker)
+  }
+
+  /** 土の上を走る足元に、土煙を立てる。天秤喰いは、どこを踏んでも立てる */
+  step ({ walker, position, force }: Footfall, ground: Ground): void {
+    const { from, beastCount } = EFFECTS.footDust
+    if (walker === 'beast') this.dust.puff(position, beastCount)
+    else if (ground === 'dirt' && force > from) this.dust.kick(position)
   }
 
   handle (event: CombatEvent): void {

@@ -44,6 +44,8 @@ export class HeroMotion {
   /** ガードしたまま歩いているか。歩きが途切れてからの時間 */
   private guardWalking = false
   private guardPaused = 0
+  /** 抜刀して立つ演技の時刻 */
+  private armedTime = 0
   /** 急に止まる演技の経過時間。使っていなければ無限大 */
   private stopping = Infinity
   /** 移動の入力が途切れてからの時間 */
@@ -80,6 +82,7 @@ export class HeroMotion {
     const turned = wrapAngle(state.yaw - (this.lastYaw ?? state.yaw))
     this.lastYaw = state.yaw
     this.locomotion.advance(dt, state.speed)
+    this.updateArmedTime(dt, state)
     this.updateStop(dt, state)
     this.updateLanding(dt, state)
     const previousAction = this.lastAction
@@ -102,6 +105,12 @@ export class HeroMotion {
     const placed = this.guardStep.apply(dt, this.pose, this.guardStance, turned) ||
       (key === GUARD_STAND && this.guardTurn.apply(dt, this.pose, turned))
     if (placed) this.inertia.correct(this.pose)
+  }
+
+  /** 戦闘中は、見回しや剣を眺める仕草に入らないよう、静かに構える間だけを繰り返す。仕草の途中なら打ち切って構えに戻る */
+  private updateArmedTime (dt: number, { inCombat }: PlayerPose): void {
+    this.armedTime += dt
+    if (inCombat) this.armedTime %= ANIMATION.armedIdle.calm
   }
 
   private updateGuardWalk (dt: number, state: PlayerPose): void {
@@ -140,7 +149,9 @@ export class HeroMotion {
     if (this.landing) return { key: `land/${this.landing.clip}`, duration: blend.land }
     if (this.stopping < Infinity) return { key: 'stop', duration: blend.stop }
     const moving = state.speed > ANIMATION.movingSpeed
-    return { key: `move/${armed}/${moving}`, duration: moving ? blend.move : blend.idle }
+    // 戦闘が始まって仕草を打ち切ったときも、姿勢の差をなめらかに消す
+    const stance = !armed ? 'free' : state.inCombat ? 'alert' : 'armed'
+    return { key: `move/${stance}/${moving}`, duration: moving ? blend.move : blend.idle }
   }
 
   private compose (dt: number, state: PlayerPose): void {
@@ -206,8 +217,11 @@ export class HeroMotion {
       motions.sample(this.landing.clip, this.landing.time, pose)
     } else if (this.stopping < Infinity) {
       motions.sample('stop', this.stopping, pose)
+      // 抜刀していれば、足だけで踏ん張り、上半身は構えを保つ
+      if (armed) pose.blend(motions.sample('armedIdle', this.armedTime, layer), 1, this.upperBody)
     } else {
-      this.locomotion.sample(dt, armed ? ANIMATION.gaits.armed : ANIMATION.gaits.free, pose)
+      if (armed) this.locomotion.sample(dt, ANIMATION.gaits.armed, pose, this.armedTime)
+      else this.locomotion.sample(dt, ANIMATION.gaits.free, pose)
       const { weight, duration } = ANIMATION.landing.absorb
       if (this.absorbing < duration) {
         pose.blend(motions.sample('land', this.absorbing, layer), weight * Math.sin((this.absorbing / duration) * Math.PI))
@@ -218,7 +232,7 @@ export class HeroMotion {
 
   private updateStop (dt: number, state: PlayerPose): void {
     const { from, delay } = ANIMATION.stop
-    const free = state.action === 'move' && !state.armed && state.grounded
+    const free = state.action === 'move' && state.grounded
     const wasReleased = this.released
     this.released = state.wantsMove ? 0 : wasReleased + dt
     if (!free || state.wantsMove) this.stopping = Infinity

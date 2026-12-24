@@ -78,7 +78,7 @@ const stairs: BlockSpec[] = Array.from({ length: STEP.count }, (_, i) => ({
   height: STEP.height * (i + 1)
 }))
 
-/** 王国が鐘の破片を掘るために築いた石造りの跡 */
+/** 王国が天秤の破片を掘り、天秤を架けようとした石造りの跡 */
 export const RUINS = {
   walls: [
     // 屋根の落ちた広間。南に入口、東に狭い通路がある
@@ -138,12 +138,12 @@ const GATE_ANGLE = Math.atan2(VILLAGE_GATE.x - VILLAGE.x, VILLAGE_GATE.z - VILLA
 const SECTION = 4 / WALL_RADIUS
 const GATE_GAP = 2.3 / WALL_RADIUS
 
-/** 灯守の村。鐘の番をしてきた人々が、柵の内側に身を寄せる */
+/** 灯守の村。天秤の番をしてきた人々が、柵の内側に身を寄せる */
 const village: Placement[] = [
   { model: 'gate_wood', ...VILLAGE_GATE, yaw: GATE_ANGLE },
   ...ring('palisade', VILLAGE, WALL_RADIUS, GATE_ANGLE - GATE_GAP - SECTION * 11, GATE_ANGLE - GATE_GAP, 11, [3, 8]),
   ...ring('palisade', VILLAGE, WALL_RADIUS, GATE_ANGLE + GATE_GAP, GATE_ANGLE + GATE_GAP + SECTION * 12, 12, [5, 10, 11]),
-  inVillage('bellpost', 0, 0, GATE_ANGLE),
+  inVillage('balance_post', 0, 0, GATE_ANGLE),
   inVillage('well', -8, 5, 0.6),
   around('house_b', -21, -6),
   around('house_a', 20, -9),
@@ -325,15 +325,15 @@ export const WORLD = {
     ],
     law: [{ model: 'law_altar', ...LAW, yaw: -0.98 }],
     chaos: [{ model: 'chaos_altar', ...CHAOS, yaw: 0.7 }],
-    /** 二つの響きを巡って争った者たちの旗が残る */
+    /** 天秤の破片を奪い合った兵の旗が残る */
     field: [
       field('standard', 0, 0, 0.3), field('standard', -8, 5, -0.4), field('standard', 9, -6, 0.8), field('standard', -4, -11, 1.4),
       field('standard', 13, 7, -0.1), field('standard', -15, -6, 0.6), field('stakes', 5, 6, 0.4), field('stakes', -10, -2, 1.7), field('stakes', 2, -7, 2.6),
       field('bones', -3, 3, 1.1), field('debris', 4, 0), field('debris', -7, -7), field('debris', 9, 3), field('cart_broken', 14, -1, 0.7)
     ],
-    /** 鐘喰いの窪。獣が集めた鐘と骨 */
+    /** 天秤喰いの窪。落ちた大きな秤皿と、獣が集めた骨 */
     lair: [
-      lair('great_bell', 3, -19, 0.12), lair('bones', -17, -8, 0.8), lair('bones', 18, 2, -1.9), lair('bones', -13, 14, 2.4),
+      lair('great_pan', 3, -19, 0.12), lair('bones', -17, -8, 0.8), lair('bones', 18, 2, -1.9), lair('bones', -13, 14, 2.4),
       lair('debris', -8, -14), lair('debris', 9, -9), lair('debris', 14, 12), lair('debris', -18, 5), lair('debris', -3, 17),
       lair('menhir_c', -7.5, 27, 0.4), lair('menhir_c', 8, 27.5, 2.1)
     ]

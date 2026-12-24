@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import type { PersonId } from '../../data/people'
 import { MotionSet } from '../animation/MotionSet'
+import { SoundBank } from '../audio/SoundBank'
 import { toFloatAttributes } from '../world/instancing'
 import { disposeObject } from './disposeObject'
 
@@ -71,6 +72,7 @@ export interface GameAssets {
   grass: Texture
   sky: Texture
   skyLight: DataTexture
+  sounds: SoundBank
 }
 
 /** 建物と祭壇の材料 */
@@ -124,9 +126,12 @@ function toLayers (texture: Texture, isColor: boolean): DataArrayTexture {
   return layers
 }
 
-/** 使用するモデルと画像をすべて読み込む。onProgress には 0 から 1 を渡す */
+/** 素材を置いたフォルダ。末尾に / が付く */
+export const assetRoot = (baseUrl: string): string => `${baseUrl.replace(/\/$/, '')}/assets/`
+
+/** 使用するモデル、画像、音をすべて読み込む。onProgress には 0 から 1 を渡す */
 export async function loadAssets (baseUrl: string, onProgress: (ratio: number) => void): Promise<GameAssets> {
-  const root = `${baseUrl.replace(/\/$/, '')}/assets/`
+  const root = assetRoot(baseUrl)
   const models = new GLTFLoader()
   const images = new TextureLoader()
   let finished = 0
@@ -163,10 +168,10 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
   }
 
   const [
-    hero, wolf, heroMotions, wolfMotions, rocks, plants, arms, ruins, trees, groundColor, groundDetail, wall, floor, cloth,
+    sounds, hero, wolf, heroMotions, wolfMotions, rocks, plants, arms, ruins, trees, groundColor, groundDetail, wall, floor, cloth,
     bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, people
   ] = await Promise.all([
-    model('hero'), model('wolf'), motions('hero'), motions('wolf'), model('rocks'), model('plants'), model('arms'), model('ruins'), model('trees'),
+    SoundBank.load(root, track), model('hero'), model('wolf'), motions('hero'), motions('wolf'), model('rocks'), model('plants'), model('arms'), model('ruins'), model('trees'),
     image('ground_color.webp', true), image('ground_detail.jpg'), surface('wall'), surface('floor'), surface('cloth'),
     pair('bark'), pair('fir_branch'), image('fir_far_color.webp', true, false), image('grass.webp', true, false),
     image('sky.webp', true, false),
@@ -197,7 +202,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     groundColor: toLayers(groundColor, true),
     groundDetail: toLayers(groundDetail, false),
     wall: { ...wall, height: new HeightMap(HEIGHT_SAMPLE, readPixels(wall.detail, HEIGHT_SAMPLE, HEIGHT_SAMPLE)) },
-    floor, cloth, bark, branch, farTree, grass, sky, skyLight
+    floor, cloth, bark, branch, farTree, grass, sky, skyLight, sounds
   }
 }
 

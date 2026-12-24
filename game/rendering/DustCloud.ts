@@ -12,6 +12,15 @@ interface Puff {
   size: number
 }
 
+interface PuffStyle {
+  life: number
+  rise: number
+  spread: number
+  size: number
+  /** 中心から離して出す割合 */
+  away: number
+}
+
 /** 重い足音や衝突で舞い上がる土煙。使い回しの板をカメラへ向けて描く */
 export class DustCloud {
   readonly object: InstancedMesh<PlaneGeometry, ShaderMaterial>
@@ -64,14 +73,19 @@ export class DustCloud {
     this.object.frustumCulled = false
   }
 
-  puff (at: Vec3, count: number): void {
-    const { life, rise, spread, size } = EFFECTS.dust
+  /** 走る足が蹴り上げた、小さな土煙 */
+  kick (at: Vec3): void {
+    const { life, spread, size } = EFFECTS.footDust
+    this.puff(at, 1, { life, spread, size, rise: 0.35, away: 0.1 })
+  }
+
+  puff (at: Vec3, count: number, { life, rise, spread, size, away: distance }: PuffStyle = { ...EFFECTS.dust, away: 1 }): void {
     for (let i = 0; i < count; i++) {
       const puff = this.puffs[this.next]!
       this.next = (this.next + 1) % this.puffs.length
       const angle = Math.random() * Math.PI * 2
-      const away = 0.3 + Math.random() * 0.9
-      puff.position.set(at.x + Math.sin(angle) * away, at.y + 0.15 + Math.random() * 0.25, at.z + Math.cos(angle) * away)
+      const away = (0.3 + Math.random() * 0.9) * distance
+      puff.position.set(at.x + Math.sin(angle) * away, at.y + (0.15 + Math.random() * 0.25) * Math.min(1, size), at.z + Math.cos(angle) * away)
       const speed = spread * (0.4 + Math.random() * 0.6)
       puff.velocity.set(Math.sin(angle) * speed, rise * (0.4 + Math.random()), Math.cos(angle) * speed)
       puff.duration = puff.life = life * (0.6 + Math.random() * 0.4)

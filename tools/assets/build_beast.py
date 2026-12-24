@@ -1,7 +1,7 @@
-"""大型の獣「鐘喰い」のモデルを作る。
+"""大型の獣「天秤喰い」のモデルを作る。
 
 使い方: blender -b -P build_beast.py -- 熊のglb 素材フォルダ 出力glb
-熊の体と骨を下地に、耳と尾を落とし、肩を盛り上げ、角、鐘の破片、鐘の舌のような尾を足す。
+熊の体と骨を下地に、耳と尾を落とし、肩を盛り上げ、角、天秤の破片、先が分銅のように固まった尾を足す。
 """
 import os
 import sys
@@ -209,12 +209,12 @@ def rigid(point, count):
 
 
 def plant(name, origin, out, lean, width, size, height=0.62, low=0.0, sink=0.12, turn=0.0):
-    """鐘の破片を体に突き立てる。out は面の外向き、lean は伸びる向き"""
+    """天秤の破片を体に突き立てる。out は面の外向き、lean は伸びる向き"""
     up = s.unit(lean)
     front = s.unit(np.asarray(out) - up * np.dot(out, up))
     side = np.cross(front, up)
     front, side = front * np.cos(turn) + side * np.sin(turn), side * np.cos(turn) - front * np.sin(turn)
-    vertices, faces, uvs = s.bell_shard(rng, width, height, size=size, low=low)
+    vertices, faces, uvs = s.bronze_shard(rng, width, height, size=size, low=low)
     placed = np.asarray(origin) + (vertices - [0, 0, sink]) @ np.stack([side, front, up], 1).T
     add(name, placed, faces, uvs + rng.uniform(0, 1, 2), bronze, rigid(Vector(origin), len(placed)))
 
@@ -225,7 +225,7 @@ def surface(px, py, direction=(0, 0, -1), start=2.2):
     return (np.array(hit[0]), np.array(hit[1])) if hit[0] else (None, None)
 
 
-# ---- 鐘の破片。背骨に沿って大きく、脇に小さく、首の周りは襟のように並ぶ ----
+# ---- 天秤の破片。背骨に沿って大きく、脇に小さく、首の周りは襟のように並ぶ ----
 for i, along in enumerate(np.linspace(-0.52, 0.72, 8)):
     point, normal = surface(0.012 * (-1) ** i, along)
     big = 0.42 * np.exp(-((along + 0.1) / 0.5) ** 2) + 0.17
@@ -255,7 +255,7 @@ for side in (-1, 1):
     vertices, faces, uvs = s.tube(tusk, 0.019 * (1 - np.linspace(0, 1, 14) ** 2 * 0.93), 9, tile=0.3)
     add(f'tusk{side}', vertices, faces if side > 0 else [tuple(reversed(f)) for f in faces], uvs, horn, [[('jaw', 1.0)]] * len(vertices))
 
-# ---- 尾。先は鐘の舌の形に固まった青銅の塊 ----
+# ---- 尾。先は分銅のように固まった青銅の塊 ----
 tail_points = np.array([(0.005, 0.78, 1.02), (0.005, 1.0, 1.04), (0.005, 1.26, 0.95), (0.005, 1.55, 0.8), (0.005, 1.86, 0.66), (0.005, 2.18, 0.58), (0.005, 2.46, 0.57)])
 count = 64
 path = s.curve(tail_points, count)
@@ -284,7 +284,7 @@ for i, f in enumerate(np.linspace(0.1, 0.84, 12)):
     k = int(f * (count - 1))
     tangent = s.unit(path[k + 1] - path[k])
     up = s.unit(np.array([0, 0, 1.0]) - tangent * tangent[2])
-    vertices, shard_faces, shard_uvs = s.bell_shard(rng, 0.8, 0.6, size=0.2 * (1 - f * 0.55))
+    vertices, shard_faces, shard_uvs = s.bronze_shard(rng, 0.8, 0.6, size=0.2 * (1 - f * 0.55))
     lean = s.unit(up * 0.62 + tangent * 0.78)
     front = s.unit(tangent - lean * tangent.dot(lean))
     placed = path[k] + up * radii[k] * 0.8 + (vertices - [0, 0, 0.03]) @ np.stack([np.cross(front, lean), front, lean], 1).T
@@ -292,7 +292,7 @@ for i, f in enumerate(np.linspace(0.1, 0.84, 12)):
 profile = [(0.0, 0.05), (0.05, 0.075), (0.1, 0.07), (0.17, 0.12), (0.25, 0.172), (0.33, 0.178), (0.4, 0.14), (0.45, 0.075), (0.47, 0.004)]
 end, direction = path[-6], s.unit(path[-1] - path[-6])
 vertices, faces, uvs = s.tube(np.array([end + direction * d for d, _ in profile]), [r for _, r in profile], 24, bump=lambda f, a: 1 + 0.025 * np.sin(a * 5 + f * 9), tile=0.6)
-add('clapper', vertices, faces, uvs, bronze, [[(bones[-1], 1.0)]] * len(vertices))
+add('weight', vertices, faces, uvs, bronze, [[(bones[-1], 1.0)]] * len(vertices))
 
 # 尾の骨
 bpy.context.view_layer.objects.active = rig
@@ -309,7 +309,7 @@ bpy.ops.object.mode_set(mode='OBJECT')
 for item in parts:
     # 面の表裏をそろえる
     bpy.context.view_layer.objects.active = item
-    if item.name.startswith(('tail', 'clapper', 'horn', 'tusk')) and 'shard' not in item.name:
+    if item.name.startswith(('tail', 'weight', 'horn', 'tusk')) and 'shard' not in item.name:
         center = Vector(np.mean([v.co for v in item.data.vertices][:19], 0))
         face = item.data.polygons[4]
         if face.normal.dot(face.center - center) < 0:

@@ -2,15 +2,18 @@ import type { EnemyKind } from './world'
 
 export type AltarId = 'law' | 'chaos'
 
-/** 宇宙の均衡。負が法、正が混沌、0 付近が均衡 */
+/** 宇宙の天秤の傾き。負が法、正が混沌、0 付近が均衡 */
 export const BALANCE = {
   limit: 100,
   /** 祈るたびに傾く量 */
   altar: { law: -14, chaos: 14 } satisfies Record<AltarId, number>,
-  /** 倒すと傾く量。響きから生まれた物を鎮めると、法へ寄る */
+  /** 倒すと傾く量。混沌から生まれた物を鎮めると、法へ寄る */
   slain: { hound: 0, marauder: 0, wraith: -2, beast: -10 } satisfies Record<EnemyKind, number>,
-  /** 哭き錆で命を吸うたびに傾く量と、戻る体力 */
-  soulDrain: { shift: 1.5, heal: 7 },
+  /**
+   * 黒の剣で魂を啜ったときに戻る体力と、斬った相手ごとに傾く量。
+   * 生き物や人の魂を啜れば混沌へ、混沌から生まれた物の魂を啜れば法へ傾く
+   */
+  soulDrain: { heal: 7, shift: { hound: 1.5, marauder: 1.5, wraith: -1.5, beast: -1.5 } satisfies Record<EnemyKind, number> },
   /** この値を超えて傾くと、法または混沌の地と呼ばれる */
   tilted: 30,
   /** 見た目が今の値に追い付く早さ (1/秒) */
@@ -31,7 +34,7 @@ export interface BoonData {
 
 export const BOONS: Record<AltarId, BoonData> = {
   law: { name: '静律の加護', description: '受ける傷が浅くなり、息が乱れない。', duration: 150, taken: 0.72, dealt: 1, cost: 1, staminaRegen: 1.5 },
-  chaos: { name: '渦音の加護', description: '刃と魔術が荒ぶり、魔力をあまり使わない。', duration: 150, taken: 1, dealt: 1.28, cost: 0.6, staminaRegen: 1 }
+  chaos: { name: '渦動の加護', description: '刃と魔術が荒ぶり、魔力をあまり使わない。', duration: 150, taken: 1, dealt: 1.28, cost: 0.6, staminaRegen: 1 }
 }
 
 /** 均衡に応じた光。法は冷たい白金、混沌は紫へ寄せる。0 のときは data/rendering.ts の値のまま */
@@ -45,6 +48,21 @@ export const BALANCE_LIGHT = {
     sun: 0xe2a6c0, sunIntensity: 0.74, sky: 0.86,
     shadowTint: 0xab9dd0, lightTint: 0xeadcef, saturation: 0.92, haze: 0x5a2f86, hazeAmount: 0.15
   }
+} as const
+
+/** 灯守の村の広場に立つ天秤。寸法は tools/assets/build_structures.py の PIVOT と ARM に合わせる */
+export const VILLAGE_BALANCE = {
+  pivot: 4, arm: 1.7,
+  /** 傾き切ったときの腕の角度 (rad)。皿が人の頭に当たらない範囲にする */
+  maxTilt: 0.23,
+  /** 腕が今の傾きへ戻る強さと、揺れの収まりやすさ */
+  stiffness: 2.2, damping: 0.32,
+  /** 絶えず続く小さな揺れの大きさ (rad) と、法と混沌に寄り切ったときの速さ (rad/s) */
+  sway: { size: 0.02, lawSpeed: 0.5, chaosSpeed: 2.6 },
+  /** 依頼を果たしたときに腕を振る速さ (rad/s) */
+  swing: 0.26,
+  /** 腕の速さに応じて、皿が遅れて傾く量 */
+  panLag: 0.35
 } as const
 
 /** 傾きに応じた、祭壇の光の倍率。自分の側へ傾き切ると toward、逆へ傾き切ると away */

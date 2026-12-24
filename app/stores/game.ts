@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { reactive, ref, shallowRef } from 'vue'
+import { reactive, ref, shallowRef, watch } from 'vue'
+import { loadSettings, saveSettings } from '~~/game/core/SettingsStore'
 import type { DialogueView } from '~~/game/systems/conversation'
 import type { GameSettings, GameSnapshot, GameState, InputDevice, JournalView, Notice, SaveSummary } from '~~/game/types'
 
@@ -32,7 +33,8 @@ export const useGameStore = defineStore('game', () => {
     setTimeout(() => { notices.value = notices.value.filter((item) => item.key !== key) }, NOTICE_TIME)
   }
 
-  const settings = reactive<GameSettings>({ sensitivity: 1, invertY: false, volume: 0.7, quality: 'high' })
+  const settings = reactive<GameSettings>(loadSettings())
+  watch(settings, saveSettings)
 
   return { state, device, ready, progress, error, debug, snapshot, dialogue, journal, save, notices, notify, settings }
 })

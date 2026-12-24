@@ -87,7 +87,7 @@ watch(() => store.journal?.page, focusFirst)
                 ]"
                 @click="ITEMS[id].power && emit('equip', id)"
               >
-                <ItemIcon :kind="ITEMS[id].kind" class="size-8" :class="id === 'weepingRust' ? 'text-[#8c1626]' : 'text-[#4c3820]'" />
+                <ItemIcon :kind="ITEMS[id].kind" class="size-8" :class="id === 'blackSword' ? 'text-[#8c1626]' : 'text-[#4c3820]'" />
                 <span>
                   {{ ITEMS[id].name }}<span v-if="count > 1" class="ml-2 text-sm tabular-nums">×{{ count }}</span>
                   <span class="block text-xs leading-relaxed opacity-80">{{ ITEMS[id].description }}</span>

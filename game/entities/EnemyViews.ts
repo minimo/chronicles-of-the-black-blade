@@ -4,6 +4,7 @@ import type { Vec3 } from '../types'
 import { BeastView } from './BeastView'
 import type { Enemy } from './Enemy'
 import type { EnemyView } from './EnemyView'
+import type { Footing } from './Footing'
 import { HoundView } from './HoundView'
 import { MarauderView } from './MarauderView'
 import { ViewRange } from './ViewRange'
@@ -13,12 +14,12 @@ import { WraithView } from './WraithView'
 const RANGE = 130
 const BOUNDS = { radius: 2.4, beast: 7 }
 
-function createView (enemy: Enemy, index: number, assets: GameAssets): EnemyView {
+function createView (enemy: Enemy, index: number, assets: GameAssets, footing: Footing): EnemyView {
   switch (enemy.kind) {
-    case 'hound': return new HoundView(assets.wolfMotions, assets.wolf)
-    case 'marauder': return new MarauderView(assets.marauderMotions, assets.marauder)
+    case 'hound': return new HoundView(assets.wolfMotions, assets.wolf, footing)
+    case 'marauder': return new MarauderView(assets.marauderMotions, assets.marauder, footing)
     case 'wraith': return new WraithView(assets.wraithMotions, assets.wraith, index)
-    case 'beast': return new BeastView(assets.beastMotions, assets.beast)
+    case 'beast': return new BeastView(assets.beastMotions, assets.beast, footing)
   }
 }
 
@@ -28,8 +29,8 @@ export class EnemyViews {
   private readonly views: EnemyView[]
   private readonly range = new ViewRange(RANGE)
 
-  constructor (private readonly enemies: readonly Enemy[], assets: GameAssets) {
-    this.views = enemies.map((enemy, i) => createView(enemy, i, assets))
+  constructor (private readonly enemies: readonly Enemy[], assets: GameAssets, footing: Footing) {
+    this.views = enemies.map((enemy, i) => createView(enemy, i, assets, footing))
     this.object.add(...this.views.map((view) => view.object))
   }
 

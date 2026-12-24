@@ -1,0 +1,133 @@
+import { expect, it } from 'vitest'
+import { BEAST } from '../../data/beast'
+import { PLAYER_COMBAT } from '../../data/combat'
+import type { ItemId } from '../../data/items'
+import type { PersonId } from '../../data/people'
+import { CHESTS, INSCRIPTIONS } from '../../data/places'
+import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
+import { SIMULATION } from '../../data/simulation'
+import type { EnemyKind } from '../../data/world'
+import { Simulation, type StepIntent } from '../../game/core/Simulation'
+import type { Enemy } from '../../game/entities/Enemy'
+import { Conversation, Epilogue, type Dialogue } from '../../game/systems/conversation'
+
+const DT = SIMULATION.fixedStep
+const IDLE: StepIntent = { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }
+
+/** 移動だけを省き、戦い、会話、買い物、調べ物は実際の配置と操作で行う */
+it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、結びまでたどり着ける', async () => {
+  let dialogue: Dialogue | null = null
+  const sim = await Simulation.create(() => {})
+  sim.host = { converse: (opened) => { dialogue = opened }, save: () => {} }
+  const { player, adventure } = sim
+  const { inventory, quests } = adventure
+  const stage = (id: QuestId) => quests.records.get(id)?.stage
+
+  const run = (seconds: number, hidden = false, intent: Partial<StepIntent> = {}) => {
+    for (let i = 0; i < Math.round(seconds / DT); i++) sim.step(DT, { ...IDLE, ...intent }, hidden)
+  }
+  const stand = (x: number, z: number, yaw: number) => {
+    player.body.teleport({ x, y: sim.terrain.heightAt(x, z) + 0.03, z }, yaw)
+    sim.physics.step()
+  }
+  /** 振り終わるのを待ってから剣を納め、動けるようになるまで進める */
+  const sheathe = () => {
+    const ready = () => player.getPose(1).action === 'move'
+    for (let i = 0; i < 5 / DT && (player.armed || !ready()); i++) {
+      if (player.armed && ready()) sim.press('toggleWeapon')
+      sim.step(DT, IDLE, true)
+    }
+    run(0.2, true)
+    expect([player.armed, ready()]).toEqual([false, true])
+  }
+  const touch = ({ x, z, yaw }: { x: number, z: number, yaw: number }) => {
+    stand(x + Math.sin(yaw) * 1.3, z + Math.cos(yaw) * 1.3, yaw + Math.PI)
+    sheathe()
+    sim.press('interact')
+    run(1.8, true)
+  }
+  const talk = (id: PersonId, ...labels: string[]): Conversation => {
+    // 住人は歩き回るため、剣を納めてから近づく
+    sheathe()
+    const { position, yaw } = sim.villagers.find((villager) => villager.id === id)!.body
+    stand(position.x + Math.sin(yaw) * 2.1, position.z + Math.cos(yaw) * 2.1, yaw + Math.PI)
+    dialogue = null
+    sim.press('interact')
+    run(0.5, true)
+    expect(dialogue, id).toBeInstanceOf(Conversation)
+    const opened = dialogue as unknown as Conversation
+    for (const label of labels) opened.choose(opened.view.options.findIndex((option) => option.includes(label)))
+    sim.endDialogue()
+    return opened
+  }
+  const accept = (id: QuestId) => {
+    talk(QUESTS[id].giver, QUESTS[id].title, '引き受ける')
+    expect(stage(id), id).toBeDefined()
+  }
+  const report = (id: QuestId) => {
+    expect(stage(id), id).toBe('ready')
+    const talked = talk(QUESTS[id].giver, QUESTS[id].title)
+    expect(stage(id), id).toBe('done')
+    return talked
+  }
+  const buy = (person: PersonId, id: ItemId) => {
+    expect(talk(person, '品物').buy(id), `${id} 金貨${inventory.gold}`).toBe(true)
+    expect(inventory.equip(id)).toBe(true)
+  }
+
+  const distance = ({ body }: Enemy) => Math.hypot(body.position.x - player.body.position.x, body.position.z - player.body.position.z)
+  /** 近くの敵と戦う。見て避け、減れば薬を飲む。体力は戦いの前にだけ、祠で祈ったものとして戻す */
+  const defeat = (target: Enemy) => {
+    player.recover()
+    const { position, yaw } = target.body
+    const gap = target.kind === 'beast' ? 11 : 6
+    stand(position.x + Math.sin(yaw) * gap, position.z + Math.cos(yaw) * gap, yaw + Math.PI)
+    if (!player.armed) sim.press('toggleWeapon')
+    let evaded = false
+    for (let i = 0; i < 180 / DT && target.alive && player.alive; i++) {
+      const foe = sim.enemies.filter(({ alive, present }) => alive && present).sort((a, b) => distance(a) - distance(b))[0]!
+      const { state, stateTime } = foe.getPose(1)
+      const { x, z } = foe.body.position
+      const cameraYaw = Math.atan2(x - player.body.position.x, z - player.body.position.z)
+      const danger = (state === 'attack' && stateTime > 0.45 && stateTime < 0.95) || (state === 'charge' && distance(foe) < 5)
+      if (danger && !evaded) sim.press('dodge')
+      evaded = danger
+      const reach = foe.kind === 'beast' ? BEAST.walk.stopDistance + 0.4 : 1.9
+      if (!danger && player.health < 45 && i % 20 === 0) sim.press('potion')
+      else if (!danger && distance(foe) < reach && i % 14 === 0) sim.press('attack')
+      sim.step(DT, { ...IDLE, cameraYaw, x: danger ? 1 : 0, y: !danger && distance(foe) > reach ? 1 : 0 })
+    }
+    expect([target.kind, target.alive, player.alive]).toEqual([target.kind, false, true])
+    run(0.5, true)
+  }
+  const hunt = (id: QuestId, kind: EnemyKind) => {
+    for (const enemy of sim.enemies) if (enemy.kind === kind && enemy.present && enemy.alive && stage(id) !== 'ready') defeat(enemy)
+  }
+
+  accept('hounds')
+  hunt('hounds', 'hound')
+  report('hounds')
+  accept('herbScale')
+  touch(CHESTS.hunter)
+  report('herbScale')
+  accept('marauders')
+  hunt('marauders', 'marauder')
+  report('marauders')
+  buy('smith', 'steelSword')
+  accept('ruins')
+  for (const tablet of Object.values(INSCRIPTIONS)) {
+    touch(tablet)
+    sim.endDialogue()
+  }
+  report('ruins')
+  buy('merchant', 'wardenShield')
+  while (inventory.count('potion') < 4) expect(talk('merchant', '品物').buy('potion')).toBe(true)
+
+  accept('balanceEater')
+  hunt('balanceEater', 'beast')
+  expect(report('balanceEater').concluded).toBe(true)
+  expect(QUEST_ORDER.every((id) => stage(id) === 'done')).toBe(true)
+  expect(new Epilogue('灰の人', adventure.balance.leaning).view.text.length).toBeGreaterThan(20)
+  expect(player.health).toBeLessThanOrEqual(PLAYER_COMBAT.maxHealth)
+  sim.dispose()
+}, 90_000)

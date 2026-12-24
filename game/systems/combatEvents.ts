@@ -26,7 +26,7 @@ export type CombatEvent =
   | { type: 'fizzle', position: Vec3 }
   /** 魔力の弾丸を撃つ、弾ける。障壁を張る、障壁で受け止める、障壁が消える */
   | { type: 'bolt' | 'boltBurst' | 'barrier' | 'absorb' | 'barrierEnd', position: Vec3 }
-  /** 哭き錆が、倒した相手の響きを吸う。position は倒れた相手の位置 */
+  /** 黒の剣が、倒した相手の魂を啜る。position は倒れた相手の位置 */
   | { type: 'soul', position: Vec3 }
   /** 祭壇で祈る、加護が切れる */
   | { type: 'pray' | 'boonEnd', position: Vec3, altar: AltarId }

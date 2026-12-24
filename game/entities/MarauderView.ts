@@ -1,7 +1,9 @@
 import { Group, type Vector3 } from 'three'
 import { MARAUDER_ANIMATION as ANIMATION } from '../../data/foeAnimation'
+import { FOOT_HEIGHTS, GROUND_FIT } from '../../data/heroAnimation'
 import { MARAUDER } from '../../data/marauder'
 import { DirectionalWalk, type Leg } from '../animation/DirectionalWalk'
+import { GroundFit } from '../animation/GroundFit'
 import { Inertia } from '../animation/Inertia'
 import { Locomotion } from '../animation/Locomotion'
 import type { MotionSet } from '../animation/MotionSet'
@@ -9,9 +11,10 @@ import { Pose } from '../animation/Pose'
 import { ShieldSweep } from '../animation/ShieldSweep'
 import { Skeleton } from '../animation/Skeleton'
 import { StanceStep } from '../animation/StanceStep'
-import { smoothstep } from '../core/math'
+import { clamp, smoothstep } from '../core/math'
 import type { EnemyPose } from './Enemy'
 import { FoeModel, type EnemyView } from './EnemyView'
+import { Footsteps, type Footing } from './Footing'
 import { hitTime } from './QuadrupedView'
 
 type Blend = keyof typeof ANIMATION.blend
@@ -30,14 +33,19 @@ export class MarauderView implements EnemyView {
   private readonly legs: Leg[]
   private readonly feet: Vector3[]
   private readonly stance: Vector3[]
+  /** 地面に合わせた、画面に出す姿勢 */
+  private readonly shown: Pose
+  private readonly fit: GroundFit | null = null
+  private readonly footsteps: Footsteps | null = null
   private key = ''
   private lastStateTime = 0
 
   /** モデルを渡さなければ、姿勢の計算だけを行う */
-  constructor (private readonly motions: MotionSet, source?: Group) {
+  constructor (private readonly motions: MotionSet, source?: Group, footing?: Footing) {
     const count = motions.bones.length
     this.skeleton = new Skeleton(motions)
     this.pose = new Pose(count)
+    this.shown = new Pose(count)
     this.inertia = new Inertia(count)
     const { skeleton } = this
     this.legs = ['Left', 'Right'].map((side) => ({
@@ -50,6 +58,10 @@ export class MarauderView implements EnemyView {
     skeleton.update(motions.sample('guard', 0, this.pose))
     this.stance = this.legs.map(({ end }) => skeleton.positions[end]!.clone())
     this.feet = this.stance.map((position) => position.clone())
+    if (footing) {
+      this.fit = new GroundFit(skeleton, this.legs, footing.groundHeight, GROUND_FIT)
+      this.footsteps = new Footsteps(skeleton, 'marauder', this.legs.map(({ end, toe }) => [end, toe]), FOOT_HEIGHTS.human, footing)
+    }
     if (!source) return
     this.model = new FoeModel(source, motions)
     this.object.add(this.model.object)
@@ -82,7 +94,10 @@ export class MarauderView implements EnemyView {
     this.object.visible = sinking < 1
     this.object.position.set(foe.position.x, foe.position.y - sinking * 0.5, foe.position.z)
     this.object.rotation.y = foe.yaw
-    this.model?.apply(this.pose)
+    this.skeleton.update(this.pose)
+    this.footsteps?.update(foe.position, foe.yaw, clamp(foe.speed / 5, 0.15, 1))
+    this.fit?.apply(dt, this.shown.copy(this.pose), foe.position, foe.yaw, foe.state === 'dead' ? 0 : 1)
+    this.model?.apply(this.shown)
     this.model?.flash(foe.sinceHit, ANIMATION.flash)
   }
 

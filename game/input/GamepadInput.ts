@@ -1,4 +1,5 @@
 import { GAMEPAD, GAMEPAD_BINDINGS, GAMEPAD_DIRECTIONS, GAMEPAD_MENU_BINDINGS, GAMEPAD_SHEATHED_BINDINGS } from '../../data/input'
+import type { Pulse } from '../../data/rumble'
 import { clamp, lerp } from '../core/math'
 import type { GameAction, GamepadKind, MenuCommand } from '../types'
 import type { InputSource } from './InputSource'
@@ -75,6 +76,8 @@ export class GamepadInput implements InputSource {
   /** 画面が切り替わる前から倒しているスティックを、中央へ戻すまで無視する */
   private stickBlocked = true
   private menuRepeatIn = 0
+  /** 震えの終わる時刻 (ms) と、その強さ */
+  private rumbling = { until: 0, strength: 0 }
 
   constructor (private readonly handlers: GamepadHandlers, private readonly read: ReadGamepads = readGamepads) {}
 
@@ -127,6 +130,17 @@ export class GamepadInput implements InputSource {
   setEnabled (enabled: boolean): void {
     this.enabled = enabled
     this.clear()
+  }
+
+  /** 使っている機器を震わせる。強い震えの途中では、弱い震えで上書きしない */
+  vibrate ({ strong, weak, seconds }: Pulse, now = performance.now()): void {
+    const pad = this.read().find((each) => each?.index === this.activeIndex)
+    // 震える仕組みのない機器やブラウザでは、項目自体がない
+    const actuator = pad?.vibrationActuator as GamepadHapticActuator | null | undefined
+    const strength = Math.max(strong, weak)
+    if (!actuator || (now < this.rumbling.until && strength < this.rumbling.strength)) return
+    this.rumbling = { until: now + seconds * 1000, strength }
+    actuator.playEffect('dual-rumble', { duration: seconds * 1000, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {})
   }
 
   dispose (): void {

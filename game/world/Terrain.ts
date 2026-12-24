@@ -83,7 +83,7 @@ export class Terrain {
       const distance2 = (x - hill.x) ** 2 + (z - hill.z) ** 2
       const rise = hill.height * Math.exp(-distance2 / (2 * hill.spread ** 2))
       height += rise
-      // 釣鐘形の斜面の傾き。歩ける丘には尾根を加えない
+      // なだらかに盛り上がる斜面の傾き。歩ける丘には尾根を加えない
       steepness = Math.max(steepness, smoothstep(0.75, 1.5, (rise * Math.sqrt(distance2)) / hill.spread ** 2) * 0.6)
     }
 

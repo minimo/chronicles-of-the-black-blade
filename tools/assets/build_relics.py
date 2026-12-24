@@ -1,4 +1,4 @@
-"""宝箱、灯籠、呪われた剣、丸盾と、均衡の傾きで育つ結晶や異形の草を1つの glb にまとめる。
+"""宝箱、灯籠、黒の剣、丸盾と、均衡の傾きで育つ結晶や異形の草を1つの glb にまとめる。
 使い方: blender -b -P build_relics.py -- 素材フォルダ 出力glb
 計算で作る物は材質の名前だけを付け、実際の材質は描画側で割り当てる。座標は Blender のまま (Z が上、正面は -Y)"""
 import os
@@ -156,10 +156,10 @@ def tube(shape, kind, path, radii, sides=8, shade=None, grain=1.0):
     shape.add(kind, vertices, faces, uvs, shade=tints)
 
 
-# ---- 哭き錆。握りの中心が原点で、刃は下 (-Z) へ伸びる。平たい面は X を向く ----
+# ---- 黒の剣。握りの中心が原点で、刃は下 (-Z) へ伸びる。平たい面は X を向く ----
 
-def weeping_rust():
-    sword = Shape('weeping_rust')
+def black_sword():
+    sword = Shape('black_sword')
     top, tip, rows = -0.115, -0.845, 46
     vertices, uvs, faces, tints = [], [], [], []
     notch = np.zeros((rows + 1, 2))
@@ -202,7 +202,7 @@ def weeping_rust():
                 a = i * 2
                 faces.append((a - 2, a - 1, a + 1, a))
         sword.add('curse', vertices, faces, uvs)
-    # 割れた鐘の縁を曲げた鍔、革を巻いた握り、鐘の舌の形の柄頭
+    # 波打つ鍔、革を巻いた握り、丸みのある柄頭
     for side in (-1, 1):
         steps = np.linspace(0, 1, 12)
         path = [(0.002 * np.sin(s * 9), side * (0.008 + 0.088 * s), -0.098 - 0.034 * s ** 2 + 0.012 * np.sin(s * 4)) for s in steps]
@@ -249,7 +249,7 @@ def warden_shield():
                 faces.append((a, a + 1, size + a + 1, size + a))
         shield.add('planks', vertices, faces, uvs, smooth=False, shade=tints)
     lathe(shield, 'iron', [(radius - 0.018, -0.015), (radius + 0.004, -0.017), (radius + 0.011, -0.004), (radius + 0.008, 0.011), (radius - 0.012, 0.013)], 52, axis='Y')
-    # 中央の青銅の鐘と、それを囲む輪
+    # 伏せた秤皿をかたどった中央の青銅と、それを囲む輪
     lathe(shield, 'bronze', [(0.118, -0.056), (0.112, -0.07), (0.094, -0.073), (0.082, -0.082), (0.07, -0.108), (0.046, -0.128), (0.02, -0.136), (0.0, -0.138)], 40, axis='Y')
     lathe(shield, 'bronze', [(0.204, -0.036), (0.2, -0.05), (0.186, -0.052), (0.182, -0.04)], 48, axis='Y')
     for i in range(8):
@@ -358,7 +358,7 @@ def tendrils(name, count, reach):
     plant.finish()
 
 
-weeping_rust()
+black_sword()
 warden_shield()
 crystals('crystals_a', 7, 1.0)
 crystals('crystals_b', 5, 0.75)

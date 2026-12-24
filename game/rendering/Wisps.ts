@@ -31,7 +31,7 @@ export interface WispStream {
   swirl?: number
 }
 
-/** 響きや精霊の光。弧を描いて流れる粒を、まとめて1回で描く */
+/** 揺らぎや精霊の光。弧を描いて流れる粒を、まとめて1回で描く */
 export class Wisps {
   readonly object: Points<BufferGeometry, ShaderMaterial>
   private readonly wisps: Wisp[] = Array.from({ length: EFFECTS.wisps.pool }, () => ({

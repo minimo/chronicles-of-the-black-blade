@@ -1,4 +1,5 @@
 import { Color } from 'three'
+import type { Ground } from '../../data/audio'
 import { RUINS, WORLD } from '../../data/world'
 import { clamp, smoothstep, valueNoise } from '../core/math'
 import { grassToneAt } from './grassTone'
@@ -44,6 +45,15 @@ export class GroundCover {
   /** 林の中か。0 から 1 */
   woodsAt (x: number, z: number): number {
     return this.layers[this.indexAt(x, z) * 4]! / 255
+  }
+
+  /** 足元の地面の種類 */
+  groundAt (x: number, z: number): Ground {
+    const at = this.indexAt(x, z) * 4
+    const [woods, dirt, rock, paved] = this.layers.subarray(at, at + 4) as unknown as [number, number, number, number]
+    if (paved > 110 || rock > 140) return 'stone'
+    if (dirt > 120) return 'dirt'
+    return woods > 120 ? 'leaves' : 'grass'
   }
 
   private indexAt (x: number, z: number): number {

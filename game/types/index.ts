@@ -64,8 +64,12 @@ export type GraphicsQuality = 'high' | 'low'
 export interface GameSettings {
   sensitivity: number
   invertY: boolean
-  /** 0 から 1 */
+  /** 音量。0 から 1。volume は全体、残りは種類ごと */
   volume: number
+  music: number
+  effects: number
+  /** コントローラーを震わせるか */
+  vibration: boolean
   quality: GraphicsQuality
 }
 

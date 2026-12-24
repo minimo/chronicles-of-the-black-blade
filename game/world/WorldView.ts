@@ -1,6 +1,7 @@
 import {
-  Color, CylinderGeometry, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, type PerspectiveCamera
+  Color, CylinderGeometry, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, type Material, type PerspectiveCamera
 } from 'three'
+import { AUDIO, type Ground } from '../../data/audio'
 import { ALTAR_GLOW } from '../../data/balance'
 import { ALTARS, SHRINES, type ChestId } from '../../data/places'
 import { PALETTE, RENDERING } from '../../data/rendering'
@@ -8,6 +9,8 @@ import { WORLD } from '../../data/world'
 import { createRandom, lerp } from '../core/math'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import { disposeObject } from '../rendering/disposeObject'
+import type { FireSound } from '../audio/Ambience'
+import type { CombatEvent } from '../systems/combatEvents'
 import type { Vec3 } from '../types'
 import { Backdrop } from './Backdrop'
 import { createBuildingMaterials, setLawGlow, type BuildingMaterials } from './buildingMaterials'
@@ -22,12 +25,16 @@ import { RelicsView } from './RelicsView'
 import { RuinsView } from './RuinsView'
 import { StructureView } from './StructureView'
 import type { Terrain } from './Terrain'
+import { VillageBalance } from './VillageBalance'
 import type { WorldLayout } from './worldLayout'
 
 /** 炎を描く距離 (m) */
 const FIRE_RANGE = 150
 /** 影の範囲の角までの距離。画面の外にある物の影を描くかどうかに使う */
 const SHADOW_REACH = RENDERING.shadow.halfExtent * 1.15
+
+/** 石の床に乗っているとみなす、地形からの高さ (m) */
+const ON_FLOOR = 0.12
 
 /** 世界の見た目。配置は物理コライダーと同じデータを参照する */
 export class WorldView {
@@ -38,23 +45,29 @@ export class WorldView {
   private readonly plants: PlantField
   private readonly structures: StructureView
   private readonly relics: RelicsView
+  private readonly villageBalance: VillageBalance
   private readonly growth: GrowthView
   private readonly materials: BuildingMaterials
   /** 混沌の祭壇の割れ目から漏れる光の強さ */
   private readonly chaosGlow = { value: 1 }
   private readonly altars: { source: LightSource, intensity: number, sign: number }[] = []
   private readonly rocks: InstancePool[]
+  private readonly cover: GroundCover
   private readonly fires: { object: Group, x: number, z: number }[] = []
+  /** 燃える音を立てる火 */
+  readonly fireSounds: FireSound[] = []
   private readonly lights: LightPool
   private readonly frustum = new Frustum()
 
   constructor (private readonly terrain: Terrain, layout: WorldLayout, private readonly assets: GameAssets) {
-    const cover = new GroundCover(terrain, layout.footprints)
+    const cover = this.cover = new GroundCover(terrain, layout.footprints)
     const backdrop = new Backdrop(terrain, assets)
     this.ground = new GroundView(terrain, cover, assets)
     this.materials = createBuildingMaterials(assets, this.time, this.chaosGlow)
     this.structures = new StructureView(layout, assets, this.time, this.materials)
     this.relics = new RelicsView(layout, assets, this.materials.pale, this.time)
+    const post = layout.sites.village!.find(({ model }) => model === 'balance_post')!
+    this.villageBalance = new VillageBalance(post, assets.structures, this.materials as unknown as Record<string, Material>)
     this.growth = new GrowthView(terrain, cover, assets, this.materials)
     this.forest = new ForestView(layout.trees, backdrop.trees, assets, this.time)
     this.plants = new PlantField(terrain, cover, assets, this.time)
@@ -62,7 +75,7 @@ export class WorldView {
     this.lights = new LightPool([...this.addTorches(), ...this.addCampfires(), ...this.addShrineLights(), ...this.addGlows()])
     this.object.add(
       this.ground.object, backdrop.object, new RuinsView(terrain, assets, this.time).object, this.structures.object,
-      this.relics.object, this.growth.object, this.forest.object, this.plants.object, ...this.rocks.map((pool) => pool.mesh), this.lights.object
+      this.villageBalance.object, this.relics.object, this.growth.object, this.forest.object, this.plants.object, ...this.rocks.map((pool) => pool.mesh), this.lights.object
     )
   }
 
@@ -70,6 +83,7 @@ export class WorldView {
   updateProgress (dt: number, eye: Vec3, opened: ReadonlySet<ChestId>, balance: number): void {
     this.relics.update(dt, eye, opened)
     this.growth.update(eye, balance)
+    this.villageBalance.update(dt, balance)
     const glowOf = (sign: number) => {
       const lean = (balance / 100) * sign
       return lerp(1, lean > 0 ? ALTAR_GLOW.toward : ALTAR_GLOW.away, Math.abs(lean))
@@ -91,6 +105,21 @@ export class WorldView {
     this.structures.update(eye)
     this.lights.update(time, focus, moving)
     for (const { object, x, z } of this.fires) object.visible = Math.hypot(x - eye.x, z - eye.z) < FIRE_RANGE
+  }
+
+  /** 依頼を果たした人が現れると、広場の天秤が大きく振れる */
+  handle (event: CombatEvent): void {
+    if (event.type === 'quest' && event.stage === 'done') this.villageBalance.swing()
+  }
+
+  /** 足元の地面の種類。地形より高い所は、石の床や段とみなす */
+  groundAt ({ x, y, z }: Vec3): Ground {
+    return y - this.terrain.heightAt(x, z) > ON_FLOOR ? 'stone' : this.cover.groundAt(x, z)
+  }
+
+  /** 林の中か。0 から 1 */
+  woodsAt (x: number, z: number): number {
+    return this.cover.woodsAt(x, z)
   }
 
   /** 下草の量を 0 から 1 の割合で変える */
@@ -136,6 +165,7 @@ export class WorldView {
       mesh.castShadow = mesh.receiveShadow = true
       mesh.position.set(x, y, z)
       this.object.add(mesh)
+      this.fireSounds.push({ position: { x, y: y + height, z }, gain: AUDIO.fire.torch })
       return this.addFire({ x, y: y + height + 0.04, z }, 1)
     })
   }
@@ -156,6 +186,7 @@ export class WorldView {
           this.object.add(log)
         }
       }
+      this.fireSounds.push({ position: { x, y, z }, gain: AUDIO.fire.campfire * size })
       return this.addFire({ x, y: y + height, z }, size)
     })
   }
@@ -169,7 +200,7 @@ export class WorldView {
     return { position: { ...position, y: position.y + 0.55 }, color, intensity: intensity * size, distance: distance * size, flicker }
   }
 
-  /** 祠の鐘の下に灯る、小さな火 */
+  /** 祠の小さな天秤の前に灯る、小さな火 */
   private addShrineLights (): LightSource[] {
     const { height, front, size, color, intensity, distance, flicker } = RENDERING.shrineFlame
     const dish = new CylinderGeometry(0.075, 0.045, 0.05, 16).translate(0, -0.02, 0)

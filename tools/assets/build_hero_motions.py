@@ -448,6 +448,7 @@ def sword_path(target, clip):
 PACK = 'sword_and_shield_'
 LOOPS = (
     ('idle', ['breathing_idle'], False), ('walk', ['walking'], True), ('run', ['running'], True), ('sprint', ['sprint'], True),
+    # 先頭の idle_4 の長さを、data/heroAnimation.ts の armedIdle.calm に合わせる。戦闘中はここだけを繰り返す
     ('armedIdle', [PACK + 'idle_4', PACK + 'idle', PACK + 'idle_4', PACK + 'idle_2'], False),
     ('armedWalk', [PACK + 'walk'], True), ('armedRun', [PACK + 'run'], True),
     ('guard', [PACK + 'block_idle'], False), ('fall', ['falling_idle'], False)

@@ -69,7 +69,7 @@ export function createStoneMaterial (surface: Surface, brightness: number): Mesh
   return material
 }
 
-/** 二つの祭壇の響きが、地面を染める範囲 */
+/** 二つの祭壇の力が、地面を染める範囲 */
 const INFLUENCE = Object.entries(WORLD.influence).map(([name, { x, z, inner, outer }]) => `
   float ${name}Influence (vec2 place) {
     return smoothstep(${outer.toFixed(1)}, ${inner.toFixed(1)}, distance(place, vec2(${x.toFixed(1)}, ${z.toFixed(1)})));
@@ -238,6 +238,12 @@ export function withoutSpecular (fragmentShader: string): string {
     material.specularF90 = 0.0;`)
 }
 
+/** 根元の位置ごとにずれた、風の強まりと弱まり。立体の木と遠景の1枚絵で同じ揺れにする */
+export const GUST_GLSL = `
+  float gustAt (vec2 root, float time) {
+    return sin(time * 1.1 + root.x * 0.21 + root.y * 0.17) * 0.6 + sin(time * 2.7 + root.x * 0.9) * 0.25;
+  }`
+
 export interface FoliageOptions {
   map: Texture
   normalMap?: Texture
@@ -269,14 +275,15 @@ export function createFoliageMaterial (options: FoliageOptions): MeshStandardMat
     shader.uniforms.uTime = wind
     shader.vertexShader = patch(shader.vertexShader, '#include <common>', `#include <common>
       uniform float uTime;
-      varying float vTall;`)
+      varying float vTall;
+      ${GUST_GLSL}`)
     shader.vertexShader = patch(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
       vTall = position.y;
       #ifdef USE_INSTANCING
       {
         vec2 root = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
         float bendAmount = pow(clamp(position.y / ${swayHeight.toFixed(2)}, 0.0, 1.0), 1.6) * ${sway.toFixed(3)};
-        float gust = sin(uTime * 1.1 + root.x * 0.21 + root.y * 0.17) * 0.6 + sin(uTime * 2.7 + root.x * 0.9) * 0.25;
+        float gust = gustAt(root, uTime);
         float flutter = sin(uTime * 5.3 + position.x * 3.0 + position.z * 4.0 + root.y) * 0.15;
         transformed.x += (gust + flutter) * bendAmount;
         transformed.z += (gust * 0.4 + flutter) * bendAmount;

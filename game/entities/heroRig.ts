@@ -83,7 +83,7 @@ function addSteelBlade (parent: Group, assets: GameAssets, id: keyof typeof BLAD
   return part(parent, blade, steel)
 }
 
-/** 哭き錆。黒い刃の割れ目が赤く光る */
+/** 黒の剣。刃の割れ目が赤く光る */
 function addCursedBlade (parent: Group, assets: GameAssets, wrap: Material): Object3D {
   const materials: Record<string, Material> = {
     blade: new MeshStandardMaterial({ color: 0x1f191c, roughness: 0.38, metalness: 0.85, vertexColors: true, envMapIntensity: 1.1 }),
@@ -93,12 +93,12 @@ function addCursedBlade (parent: Group, assets: GameAssets, wrap: Material): Obj
   const sword = new Group()
   // 素材は握りの中心が原点
   sword.position.y = SWORD_GRIP
-  for (const { geometry, material } of assets.relics.weeping_rust!) part(sword, geometry.clone(), materials[material.name]!)
+  for (const { geometry, material } of assets.relics.black_sword!) part(sword, geometry.clone(), materials[material.name]!)
   parent.add(sword)
   return sword
 }
 
-/** 鐘番の丸盾 */
+/** 秤守の丸盾 */
 function addWardenShield (parent: Group, assets: GameAssets, wrap: Material): Object3D {
   const { planks, bronze } = assets.surfaces
   const materials: Record<string, Material> = {
@@ -180,7 +180,7 @@ export function attachEquipment (rig: HeroRig, assets: GameAssets, body: Object3
 
   const swords: Wardrobe = {
     ironSword: addSteelBlade(rig.sword, assets, 'ironSword'), steelSword: addSteelBlade(rig.sword, assets, 'steelSword'),
-    weepingRust: addCursedBlade(rig.sword, assets, leather)
+    blackSword: addCursedBlade(rig.sword, assets, leather)
   }
   const shields: Wardrobe = { kiteShield: addKiteShield(rig.shield, assets), wardenShield: addWardenShield(rig.shield, assets, leather) }
   const dye = createArmorDye(body)

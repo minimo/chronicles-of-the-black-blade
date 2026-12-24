@@ -70,13 +70,13 @@ def tube(path, radii, segments=12, up=(0, 0, 1), bump=None, tile=1.0, flatten=1.
     return np.array(vertices), grid_faces(len(path), columns), np.array(uvs)
 
 
-def bell_radius(h):
-    """鐘の輪郭。h は口 (0) から肩 (1) まで"""
+def flare_radius(h):
+    """破片の反り。h は外へ開いた縁 (0) から、すぼまった側 (1) まで"""
     return 0.5 * np.interp(h, [0, 0.05, 0.14, 0.35, 0.65, 0.86, 0.95, 1.0], [1.0, 0.985, 0.9, 0.72, 0.62, 0.56, 0.44, 0.0])
 
 
-def bell_shard(rng, width, height, thickness=0.06, size=1.0, low=0.0):
-    """割れた鐘の一片。口の側を +Z へ向けて立て、外側を +Y へ向ける。高さは size、幅は鐘を回る角度 width (rad)"""
+def bronze_shard(rng, width, height, thickness=0.06, size=1.0, low=0.0):
+    """反りのある青銅の破片。厚い縁の側を +Z へ向けて立て、外側を +Y へ向ける。高さは size、幅は角度 width (rad)"""
     notch, side_low = rng.uniform(-0.6, 0.6), rng.choice([-1, 1])
     rows, columns = 13, 11
     phase = rng.uniform(0, 50)
@@ -90,7 +90,7 @@ def bell_shard(rng, width, height, thickness=0.06, size=1.0, low=0.0):
             a = s * width / 2 * ragged * (0.72 + 0.28 * np.sin(t * np.pi) - 0.22 * t ** 3)
             bite = (0.42 * abs(s - notch) ** 0.8 * (1.25 if s * side_low > 0 else 0.7) + 0.16 * value_noise(np.array(s * 4 + phase), np.array(1.0))) * t ** 2.5
             h = low + height * (1 - t * (1 - bite))
-            r = bell_radius(h)
+            r = flare_radius(h)
             for shell, out in ((outer, 0), (inner, thickness)):
                 shell.append((np.sin(a) * (r - out), np.cos(a) * (r - out) - r, (low + height - h) / height))
             uvs.append((a * r * 1.2, t * height))

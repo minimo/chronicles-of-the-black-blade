@@ -19,7 +19,7 @@ const RANGE = 95
 const TABLET = { width: 0.92, height: 1.24, depth: 0.2 }
 /** 刻文の画像の大きさ */
 const INK = { width: 512, height: 640 }
-/** 呪われた剣の眠る箱から漂う光 */
+/** 黒の剣の眠る箱から漂う光 */
 const CURSE = { color: 0x7a1f3d, radius: 1.5 }
 
 /** 上端が丸く、角の欠けた石板 */
@@ -145,7 +145,7 @@ export class RelicsView {
     group.add(lid)
     this.addParts(group, this.assets.relics.chest!)
     this.addParts(lid, this.assets.relics.chest_lid!)
-    const cursed = CHESTS[id].items?.weepingRust !== undefined
+    const cursed = CHESTS[id].items?.blackSword !== undefined
     const motes = cursed ? createMotes(time, CURSE.color, CURSE.radius) : null
     if (motes) group.add(motes)
     return { id, lid, motes }

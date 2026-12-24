@@ -153,7 +153,7 @@ describe('魔術', () => {
   })
 })
 
-describe('装備と呪われた剣', () => {
+describe('装備と黒の剣', () => {
   /** 野犬の目の前で斬る */
   const slash = () => {
     const hound = sim.enemies[0]!
@@ -183,9 +183,9 @@ describe('装備と呪われた剣', () => {
     expect(100 - sim.player.health).toBeLessThan(26)
   })
 
-  it('哭き錆で倒すと体力が戻って混沌へ傾き、鉄の剣では起きない', () => {
+  it('黒の剣で倒すと体力が戻って天秤が傾き、鉄の剣では起きない', () => {
     const hound = sim.enemies[0]!
-    for (const sword of ['ironSword', 'weepingRust'] as const) {
+    for (const sword of ['ironSword', 'blackSword'] as const) {
       sim.adventure.inventory.add(sword)
       sim.adventure.inventory.equip(sword)
       hound.respawn()
@@ -201,12 +201,36 @@ describe('装備と呪われた剣', () => {
       sim.player.press('attack')
       run(0.8)
       expect(hound.alive).toBe(false)
-      const cursed = sword === 'weepingRust'
-      expect(sim.player.health).toBe(cursed ? 50 + BALANCE.soulDrain.heal : 50)
-      expect(sim.adventure.balance.value).toBe(cursed ? BALANCE.soulDrain.shift : 0)
-      expect(count('soul')).toBe(cursed ? 1 : 0)
+      const black = sword === 'blackSword'
+      expect(sim.player.health).toBe(black ? 50 + BALANCE.soulDrain.heal : 50)
+      expect(sim.adventure.balance.value).toBe(black ? BALANCE.soulDrain.shift.hound : 0)
+      expect(count('soul')).toBe(black ? 1 : 0)
     }
     expect(sim.adventure.inventory.gold).toBeGreaterThan(STARTING_GEAR.gold)
+  })
+
+  it('黒の剣は、人を斬れば混沌へ、混沌から生まれた物を斬れば法へ天秤を傾ける', async () => {
+    const tilt: number[] = []
+    for (const kind of ['marauder', 'wraith'] as const) {
+      sim.dispose()
+      await start([{ kind, x: 0, z: 22, yaw: Math.PI }])
+      const foe = sim.enemies[0]!
+      sim.adventure.inventory.add('blackSword')
+      sim.adventure.inventory.equip('blackSword')
+      place(0, 12, 0)
+      sim.player.press('toggleWeapon')
+      run(0.7)
+      // 背中へ斬り付け、盾で防がれないようにする
+      place(0, 13.2, 0, foe)
+      Object.assign(foe, { health: 1 })
+      sim.player.press('attack')
+      run(0.8)
+      expect(foe.alive, kind).toBe(false)
+      tilt.push(sim.adventure.balance.value - BALANCE.slain[kind])
+    }
+    expect(tilt).toEqual([BALANCE.soulDrain.shift.marauder, BALANCE.soulDrain.shift.wraith])
+    expect(tilt[0]).toBeGreaterThan(0)
+    expect(tilt[1]).toBeLessThan(0)
   })
 })
 
@@ -298,7 +322,7 @@ describe('均衡で変わる敵と、保存からの再開', () => {
     expect(sim.player.body.position.y).toBeLessThan(ground + 0.2)
   })
 
-  it('保存した所と状態から再開し、倒した鐘喰いは戻らない', () => {
+  it('保存した所と状態から再開し、倒した天秤喰いは戻らない', () => {
     place(40, 88, 1.2)
     sim.player.health = 64
     sim.adventure.slay('beast')

@@ -191,10 +191,56 @@ describe('立ち止まった姿', () => {
   })
 })
 
+describe('抜刀して立つ姿', () => {
+  const { calm } = HERO_ANIMATION.armedIdle
+  const standing: PlayerPose = {
+    position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0, yawRate: 0, verticalSpeed: 0, grounded: true,
+    action: 'move', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: true, inCombat: false, wantsMove: false, moveAngle: 0
+  }
+  const rest = hero.sample('armedIdle', 0, new Pose(hero.bones.length))
+
+  /** seconds 秒立ち続け、inCombat の間だけ戦闘中にする。毎コマの姿勢を check に渡す */
+  function stand (seconds: number, inCombat: (time: number) => boolean, check: (pose: Pose, time: number) => void): void {
+    const motion = new HeroMotion(hero, new Skeleton(hero))
+    for (let time = 0; time < seconds; time += DT) {
+      motion.update(DT, { ...standing, inCombat: inCombat(time) })
+      check(motion.pose, time)
+    }
+  }
+
+  it('静かな構えの区間は、終わりが始まりの姿勢につながる', () => {
+    expect(largestTurn(rest, hero.sample('armedIdle', calm, new Pose(hero.bones.length)))).toBeLessThan(0.01)
+  })
+
+  it('戦闘中は、立ち続けても見回したり剣を眺めたりしない', () => {
+    let largest = 0
+    stand(40, () => true, (pose) => { largest = Math.max(largest, largestTurn(rest, pose)) })
+    expect(largest).toBeLessThan(0.2)
+  })
+
+  it('戦闘中でなければ、見回したり剣を眺めたりする', () => {
+    let largest = 0
+    stand(17, () => false, (pose) => { largest = Math.max(largest, largestTurn(rest, pose)) })
+    expect(largest).toBeGreaterThan(1)
+  })
+
+  // 見回している途中と、剣を眺めている途中
+  it.each([4.3, 9.5, 13.6])('仕草を始めて %s 秒の所で戦闘が始まると、飛ばずに構えへ戻る', (startAt) => {
+    const previous = new Pose(hero.bones.length)
+    let fastest = 0
+    stand(startAt + 20, (time) => time >= startAt, (pose, time) => {
+      if (time >= startAt) fastest = Math.max(fastest, largestTurn(previous, pose))
+      if (time > startAt + HERO_ANIMATION.blend.idle + DT) expect(largestTurn(rest, pose)).toBeLessThan(0.2)
+      previous.copy(pose)
+    })
+    expect(fastest).toBeLessThan(0.25)
+  })
+})
+
 describe('走っている間の乱れ', () => {
   const running: PlayerPose = {
     position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 4.8, yawRate: 0, verticalSpeed: 0, grounded: true,
-    action: 'move', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: false, wantsMove: true, moveAngle: 0
+    action: 'move', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: false, inCombat: false, wantsMove: true, moveAngle: 0
   }
 
   /** 走り続けている主人公に、frames コマ分の変化を与え、その後も含めて毎コマ check を呼ぶ */
@@ -256,7 +302,7 @@ describe('走っている間の乱れ', () => {
 describe('盾を構えたままの移動', () => {
   const guarding: PlayerPose = {
     position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0, yawRate: 0, verticalSpeed: 0, grounded: true,
-    action: 'guard', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: true, wantsMove: false, moveAngle: 0
+    action: 'guard', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: true, inCombat: false, wantsMove: false, moveAngle: 0
   }
   const feet = ['LeftFoot', 'RightFoot'].map((name) => hero.indexOf(name))
   const toes = HERO_FEET.map((name) => hero.indexOf(name))

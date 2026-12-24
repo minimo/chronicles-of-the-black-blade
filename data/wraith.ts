@@ -1,6 +1,6 @@
 import type { Vec3Tuple } from '../game/types'
 
-/** 遺跡に残る響きが人の形を取った、異界の存在 */
+/** 遺跡に染みた揺らぎが人の形を取った、異界の存在 */
 export const WRAITH = {
   maxHealth: 70,
   body: { radius: 0.36, height: 1.8 },

@@ -1,5 +1,17 @@
 /** 主人公の演技の選び方とつなぎ方 */
+/** 足が着いたとみなす高さ (m)。人は足首とつま先の高さの合計、獣はつま先だけの高さで比べる */
+export const FOOT_HEIGHTS = {
+  human: { lift: 0.08, land: 0.025 },
+  hound: { lift: 0.05, land: 0.02 },
+  beast: { lift: 0.14, land: 0.075 }
+} as const
+
+/** 坂や段差に両足を合わせる強さ */
+export const GROUND_FIT = { maxOffset: 0.34, maxDrop: 0.2, maxTilt: 0.45, damping: 16 } as const
+
 export const HERO_ANIMATION = {
+  /** 足音が最も強くなる速さ (m/s) */
+  fullStride: 7,
   /**
    * 速度ごとの演技。中間の速度では2つを同じ位相で混ぜる。
    * cadence は1秒あたりの歩行周期の数で、足りない歩幅は脚の開きで補う。
@@ -17,6 +29,11 @@ export const HERO_ANIMATION = {
       { clip: 'armedRun', speed: 4.3, cadence: 1.48 }
     ]
   },
+  /**
+   * 抜刀して立つ演技 (armedIdle) は、静かな構え、見回し、静かな構え、剣を眺める仕草の順に並んでいる。
+   * calm は最初の静かな構えの長さ (秒)。始まりと終わりの姿勢が同じなので、戦闘中はここだけを繰り返す
+   */
+  armedIdle: { calm: 2.536 },
   /** 演技の歩幅を伸び縮みさせてよい範囲と、実際の速さに合わせる早さ */
   stride: { min: 0.35, max: 1.25, damping: 24 },
   speedDamping: 16,
@@ -73,5 +90,7 @@ export const HERO_ANIMATION = {
   /** 段差を上り下りしたときの見た目の高さの追従速度 */
   heightDamping: 20,
   /** 剣と盾が、収納場所と手の間を移る時間 (秒) */
-  mount: { sword: 0.12, shield: 0.26 }
+  mount: { sword: 0.12, shield: 0.26 },
+  /** 剣を持ち替える瞬間に、右手を鞘の柄へ届かせる。その前後の、寄せる時間と離れる時間 (秒)。wrist は手首を鞘の向きへ合わせる割合 */
+  grasp: { lead: 0.17, follow: 0.18, wrist: 0.75 }
 } as const

@@ -1,8 +1,10 @@
+import { EPILOGUE } from '../../data/epilogue'
 import { ITEMS, SHOPS, type ItemId } from '../../data/items'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { INSCRIPTIONS, type InscriptionId } from '../../data/places'
 import { QUESTS, type QuestId } from '../../data/quests'
 import type { Adventure } from './Adventure'
+import type { Leaning } from './CosmicBalance'
 
 export interface ShopEntry {
   id: ItemId
@@ -35,6 +37,8 @@ export interface Dialogue {
 }
 
 export class Conversation implements Dialogue {
+  /** この会話で最後の依頼を果たしたか */
+  concluded = false
   private text: string
   private options: Option[] = []
   private shopping = false
@@ -106,6 +110,7 @@ export class Conversation implements Dialogue {
 
   private report (id: QuestId): boolean {
     this.adventure.turnIn(id)
+    this.concluded ||= QUESTS[id].final === true
     return this.say(QUESTS[id].thanks)
   }
 
@@ -130,6 +135,27 @@ export class Conversation implements Dialogue {
         : (Object.keys(ITEMS) as ItemId[]).filter((id) => ITEMS[id].value !== undefined && inventory.count(id) > 0)
             .map((id) => ({ id, price: ITEMS[id].value!, owned: inventory.count(id), available: true }))
     }
+  }
+}
+
+/** 最後の依頼を果たした後の結び。読み終えても旅は続けられる */
+export class Epilogue implements Dialogue {
+  private page = 0
+  private readonly pages: string[]
+
+  constructor (name: string, leaning: Leaning) {
+    this.pages = [EPILOGUE.opening, EPILOGUE.land[leaning], EPILOGUE.closing(name)]
+  }
+
+  get view (): DialogueView {
+    const isLast = this.page === this.pages.length - 1
+    return { speaker: EPILOGUE.title, role: EPILOGUE.role, text: this.pages[this.page]!, options: [isLast ? '旅を続ける' : '続きを読む'], shop: null }
+  }
+
+  choose (): boolean {
+    if (this.page === this.pages.length - 1) return false
+    this.page++
+    return true
   }
 }
 

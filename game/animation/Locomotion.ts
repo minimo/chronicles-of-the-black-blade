@@ -73,13 +73,13 @@ export class Locomotion {
     this.idleTime += dt
   }
 
-  /** 足が滑らないよう、歩幅を実際に進んでいる速さに合わせる */
-  sample (dt: number, gaits: readonly Gait[], out: Pose): Pose {
+  /** 足が滑らないよう、歩幅を実際に進んでいる速さに合わせる。idleTime は立ち姿の時刻 */
+  sample (dt: number, gaits: readonly Gait[], out: Pose, idleTime = this.idleTime): Pose {
     const { layer, settings: { stride } } = this
     const { lower, upper, weight, cadence } = blendGaits(gaits, this.speed)
     this.phase = (this.phase + cadence * dt) % 1
-    const lowerLength = this.sampleGait(lower.clip, out)
-    const length = lerp(lowerLength, this.sampleGait(upper.clip, layer), weight)
+    const lowerLength = this.sampleGait(lower.clip, idleTime, out)
+    const length = lerp(lowerLength, this.sampleGait(upper.clip, idleTime, layer), weight)
     out.blend(layer, weight)
     // 立ち姿の足の開きは歩幅ではない。立ち姿が混ざる分だけ補正を弱め、止まれば何もしない
     const walking = lowerLength > 0 ? 1 : weight
@@ -88,9 +88,9 @@ export class Locomotion {
   }
 
   /** 1周期で進む距離を返す。立ち姿なら 0 */
-  private sampleGait (name: string, out: Pose): number {
+  private sampleGait (name: string, idleTime: number, out: Pose): number {
     const { duration, speed } = this.motions.clip(name)
-    this.motions.sample(name, speed ? this.phase * duration : this.idleTime, out)
+    this.motions.sample(name, speed ? this.phase * duration : idleTime, out)
     return (speed ?? 0) * duration
   }
 

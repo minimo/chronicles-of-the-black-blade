@@ -1,6 +1,7 @@
 import { Texture, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { PLAYER_COMBAT, ATTACKS, type AttackId } from '../../data/combat'
+import { Simulation } from '../../game/core/Simulation'
 import { AdventurerView } from '../../game/entities/AdventurerView'
 import { ClothCape } from '../../game/entities/ClothCape'
 import type { PlayerPose } from '../../game/entities/Player'
@@ -13,7 +14,7 @@ const motions = loadMotions('hero')
 const HEM_POINTS = 13
 const STANDING: PlayerPose = {
   position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0, yawRate: 0, verticalSpeed: 0, grounded: true,
-  action: 'move', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: false, wantsMove: false, moveAngle: 0
+  action: 'move', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: false, inCombat: false, wantsMove: false, moveAngle: 0
 }
 
 /** 主人公を動かし、毎コマの骨の位置と一緒に check を呼ぶ */
@@ -110,5 +111,32 @@ describe('背負った盾とマント', () => {
     expect(crossed / (frames - settled)).toBeLessThan(0.03)
     expect(hem).toBeLessThan(0.8)
     view.dispose()
+  })
+})
+
+describe('抜刀と納刀', () => {
+  it.each(['draw', 'sheathe'] as const)('%s で剣が持ち替わる瞬間、右手が柄に届いている', async (action) => {
+    const sim = await Simulation.create(() => {}, [])
+    const view = new AdventurerView(motions)
+    const palm = Reflect.get(view, 'held') as { position: Vector3 }
+    const { rig } = view
+    const step = () => {
+      sim.step(1 / 60, { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 })
+      view.update(1 / 60, sim.player.getPose(1))
+    }
+    sim.player.press('toggleWeapon')
+    if (action === 'sheathe') {
+      for (let i = 0; i < 90; i++) step()
+      sim.player.press('toggleWeapon')
+    }
+    let nearest = Infinity
+    for (let i = 0; i < 45; i++) {
+      step()
+      Reflect.apply(Reflect.get(view, 'holdSword') as () => void, view, [])
+      const hilt = rig.scabbard.position.clone().applyQuaternion(rig.hips.quaternion).add(rig.hips.position)
+      nearest = Math.min(nearest, palm.position.distanceTo(hilt))
+    }
+    expect(nearest).toBeLessThan(0.05)
+    sim.dispose()
   })
 })

@@ -1,3 +1,4 @@
+import { AUDIO } from '../../data/audio'
 import { BALANCE } from '../../data/balance'
 import { CAMERA } from '../../data/camera'
 import { EFFECTS } from '../../data/effects'
@@ -9,21 +10,23 @@ import { WORLD } from '../../data/world'
 import { AdventurerView } from '../entities/AdventurerView'
 import type { CharacterView } from '../entities/CharacterView'
 import type { Enemy } from '../entities/Enemy'
+import type { Footing } from '../entities/Footing'
 import { EnemyViews } from '../entities/EnemyViews'
 import { VillagerViews } from '../entities/VillagerViews'
 import { CombinedInput } from '../input/CombinedInput'
 import { GamepadInput } from '../input/GamepadInput'
 import type { InputSource } from '../input/InputSource'
 import { KeyboardMouseInput } from '../input/KeyboardMouseInput'
-import { disposeAssets, loadAssets, type GameAssets } from '../rendering/AssetLibrary'
+import { assetRoot, disposeAssets, loadAssets, type GameAssets } from '../rendering/AssetLibrary'
 import { CombatEffects } from '../rendering/CombatEffects'
 import { SceneRenderer } from '../rendering/SceneRenderer'
 import type { CombatEvent } from '../systems/combatEvents'
-import { Conversation, type Dialogue } from '../systems/conversation'
+import { Conversation, Epilogue, type Dialogue } from '../systems/conversation'
 import type { Leaning } from '../systems/CosmicBalance'
 import { FollowCamera } from '../systems/FollowCamera'
-import { DEFAULT_NAME, toHeroName } from '../systems/saveData'
-import { SoundSystem } from '../systems/SoundSystem'
+import { rumbleFor } from '../systems/rumble'
+import { DEFAULT_NAME, toHeroName, withEquipment } from '../systems/saveData'
+import { SoundSystem, type Footfall } from '../systems/SoundSystem'
 import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, JournalPage, MenuCommand, Vec3 } from '../types'
 import { paintMap } from '../world/mapImage'
 import { WorldView } from '../world/WorldView'
@@ -46,6 +49,9 @@ export interface EngineOptions {
   onProgress: (ratio: number) => void
 }
 
+/** 音を鳴らせない状態がこれだけ続いたら知らせる (秒) */
+const SILENCE_NOTICE_AFTER = 1
+
 /** 進行、描画、入力、音をつなぎ、更新順序とゲーム状態を管理する */
 export class GameEngine {
   readonly events = new EventEmitter<GameEvents>()
@@ -60,7 +66,7 @@ export class GameEngine {
   private readonly enemyViews: EnemyViews
   private readonly villagerViews: VillagerViews
   private readonly effects = new CombatEffects()
-  private readonly sound = new SoundSystem()
+  private readonly sound: SoundSystem
   private readonly camera: FollowCamera
   private readonly loop = new FixedStepLoop(SIMULATION.fixedStep, SIMULATION.maxFrameTime)
   private readonly store = new SaveStore()
@@ -80,6 +86,7 @@ export class GameEngine {
   private target: Enemy | null = null
   private shake = 0
   private defeatedFor = 0
+  private silentFor = 0
   private frameRequest = 0
   private lastTime = 0
   private worldTime = 0
@@ -94,7 +101,7 @@ export class GameEngine {
     const [simulation, assets] = await Promise.all([
       Simulation.create((event) => receive(event)), loadAssets(options.baseUrl, (ratio) => options.onProgress(ratio * DOWNLOAD_SHARE))
     ])
-    const engine = new GameEngine(canvas, simulation, assets, settings)
+    const engine = new GameEngine(canvas, simulation, assets, settings, assetRoot(options.baseUrl))
     receive = engine.handleCombatEvent
     await engine.renderer.prepare(engine.enemyViews.object, (ratio) => options.onProgress(DOWNLOAD_SHARE + ratio * (1 - DOWNLOAD_SHARE)))
     engine.start()
@@ -102,19 +109,22 @@ export class GameEngine {
   }
 
   private constructor (
-    canvas: HTMLCanvasElement, private readonly simulation: Simulation, private readonly assets: GameAssets, settings: GameSettings
+    canvas: HTMLCanvasElement, private readonly simulation: Simulation, private readonly assets: GameAssets, settings: GameSettings,
+    root: string
   ) {
     this.settings = { ...settings }
-    this.sound.setVolume(settings.volume)
+    this.sound = new SoundSystem(assets.sounds, root)
+    this.sound.setVolumes(settings)
     const { terrain, layout, physics, enemies, villagers, player } = simulation
     simulation.host = { converse: (dialogue) => this.converse(dialogue), save: () => this.save() }
 
     this.renderer = new SceneRenderer(canvas, assets, settings.quality)
     this.world = new WorldView(terrain, layout, assets)
     this.world.setPlantDensity(RENDERING.quality[settings.quality].plants)
-    this.playerView = new AdventurerView(assets.heroMotions, assets)
-    this.enemyViews = new EnemyViews(enemies, assets)
-    this.villagerViews = new VillagerViews(villagers, assets)
+    const footing: Footing = { groundHeight: (x, z, fromY) => physics.groundHeight(x, z, fromY), onStep: this.handleFootfall }
+    this.playerView = new AdventurerView(assets.heroMotions, assets, footing)
+    this.enemyViews = new EnemyViews(enemies, assets, footing)
+    this.villagerViews = new VillagerViews(villagers, assets, footing, (position) => this.sound.hammer(position))
     this.renderer.scene.add(
       this.world.object, this.playerView.object, this.enemyViews.object, this.villagerViews.object, this.effects.object
     )
@@ -230,11 +240,12 @@ export class GameEngine {
   /** 会話を終える。村での用事は、その場で記録しておく */
   leaveDialogue (): void {
     if (!this.dialogue) return
-    const talked = this.dialogue instanceof Conversation
+    const talk = this.dialogue instanceof Conversation ? this.dialogue : null
     this.dialogue = null
     this.simulation.endDialogue()
     this.camera.release()
-    if (talked) this.save(false)
+    if (talk) this.save(false)
+    if (talk?.concluded) return this.converse(new Epilogue(this.name, this.simulation.adventure.balance.leaning))
     this.showDialogue()
     this.enter()
   }
@@ -256,6 +267,9 @@ export class GameEngine {
     if (this.state !== 'journal' || !inventory.equip(id)) return
     this.playerView.wear(inventory.equipment)
     this.handleCombatEvent({ type: 'equip', position: this.simulation.player.body.position })
+    // 倒れて記録から再開しても、選んだ装備のままにする
+    const data = this.store.load()
+    if (data) this.store.save(withEquipment(data, inventory.equipment))
     this.showJournal()
   }
 
@@ -291,7 +305,7 @@ export class GameEngine {
 
   updateSettings (settings: GameSettings): void {
     this.settings = { ...settings }
-    this.sound.setVolume(settings.volume)
+    this.sound.setVolumes(settings)
     this.renderer.setQuality(settings.quality)
     this.world.setPlantDensity(RENDERING.quality[settings.quality].plants)
   }
@@ -386,7 +400,9 @@ export class GameEngine {
 
   private readonly handleCombatEvent = (event: CombatEvent): void => {
     this.effects.handle(event)
+    this.world.handle(event)
     this.sound.handle(event)
+    this.rumble(event)
     noticesFor(event).forEach((notice) => this.events.emit('noticed', notice))
     const { hit, heavyHit, guard, deflect, hurt, roar, stomp, range } = EFFECTS.shake
     if (event.type === 'hit') this.shake = Math.max(this.shake, event.heavy ? heavyHit : hit)
@@ -399,6 +415,52 @@ export class GameEngine {
       const near = Math.max(0, 1 - Math.hypot(event.position.x - x, event.position.z - z) / range)
       this.shake = Math.max(this.shake, near * (event.type === 'roar' ? roar : event.heavy ? stomp * 1.8 : stomp))
     }
+  }
+
+  private rumble (event: CombatEvent): void {
+    if (this.device === 'keyboardMouse' || !this.settings.vibration || this.state === 'title') return
+    const pulse = rumbleFor(event, this.simulation.player.body.position)
+    if (pulse) this.gamepad.vibrate(pulse)
+  }
+
+  /** 足が地面に着いたら、足元の地面に合わせて音と土煙を出す */
+  private readonly handleFootfall = (footfall: Footfall): void => {
+    const ground = this.world.groundAt(footfall.position)
+    const { armor } = this.simulation.adventure.inventory.equipment
+    this.sound.step(footfall, ground, armor === 'leatherArmor' ? 'leather' : 'mail')
+    this.effects.step(footfall, ground)
+    if (footfall.walker !== 'beast') return
+    const { x, z } = this.simulation.player.body.position
+    const near = Math.max(0, 1 - Math.hypot(footfall.position.x - x, footfall.position.z - z) / EFFECTS.shake.range)
+    this.shake = Math.max(this.shake, near * EFFECTS.shake.beastStep * (0.4 + footfall.force * 0.6))
+  }
+
+  /** コントローラーの操作では音を許可しないブラウザがある。鳴らないまま遊び続けないよう、一度だけ知らせる */
+  private noticeSilence (dt: number): void {
+    if (this.silentFor > SILENCE_NOTICE_AFTER) return
+    this.silentFor = this.state === 'playing' && this.sound.blocked ? this.silentFor + dt : 0
+    if (this.silentFor > SILENCE_NOTICE_AFTER) {
+      this.events.emit('noticed', { tone: 'warning', text: 'まだ音を鳴らせない', detail: '画面をクリックするかキーを押すと、鳴り始める' })
+    }
+  }
+
+  /** 周りの様子を音に伝える */
+  private updateSound (dt: number): void {
+    const { player, enemies } = this.simulation
+    const { position } = player.body
+    const hunters = enemies.filter(({ alive, present, threatening, body }) => alive && present && threatening &&
+      Math.hypot(body.position.x - position.x, body.position.z - position.z) < AUDIO.music.threat)
+    this.sound.update(dt, {
+      listener: position,
+      yaw: this.camera.yaw,
+      scene: this.state === 'title' ? 'title' : player.alive ? 'journey' : null,
+      foes: hunters.length,
+      boss: hunters.some(({ kind }) => kind === 'beast'),
+      paused: this.state === 'paused' || this.state === 'journal',
+      height: position.y,
+      woods: this.world.woodsAt(position.x, position.z),
+      fires: this.world.fireSounds
+    })
   }
 
   // ---- 敵の選択 ----
@@ -462,6 +524,8 @@ export class GameEngine {
       this.present(dt)
       this.checkDefeat(dt)
     }
+    this.updateSound(dt)
+    this.noticeSilence(dt)
     this.renderer.render(this.worldTime, elapsed, this.enemyViews.objectOf(this.simulation.focus))
     this.report(elapsed)
   }
@@ -503,7 +567,6 @@ export class GameEngine {
     this.playerView.object.visible = this.camera.distanceTo(pose.position) > CAMERA.hideCharacterDistance
     this.enemyViews.update(dt, this.alpha, this.renderer.camera, pose.position)
     this.villagerViews.update(dt, this.alpha, this.renderer.camera, pose.position)
-    this.sound.setListener(pose.position)
 
     this.shake *= Math.exp(-EFFECTS.shake.damping * dt)
     const { frequency } = EFFECTS.shake

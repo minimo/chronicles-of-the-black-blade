@@ -66,6 +66,8 @@ export interface PlayerPose {
   gesture: Gesture
   /** 剣と盾を手に持っているか */
   armed: boolean
+  /** 敵が近くにいるか、敵に気付かれているか */
+  inCombat: boolean
   /** 移動の入力があるか。止まろうとしている間は false */
   wantsMove: boolean
   /** 体の向きから見た、進む向き (rad)。左が正。ガード中の移動以外では 0 */
@@ -92,6 +94,8 @@ export class Player {
   /** 加護による倍率 */
   modifiers: Modifiers = NO_MODIFIERS
   armed = false
+  /** 敵が近くにいるか、敵に気付かれているか。立ち姿だけに使う */
+  inCombat = false
   exhausted = false
   /** 1回の攻撃で同じ敵に二度当てないための記録 */
   readonly struck = new Set<object>()
@@ -822,6 +826,7 @@ export class Player {
       spell: this.casting,
       gesture: this.gesture,
       armed: this.armed,
+      inCombat: this.inCombat,
       wantsMove: this.wantsMove
     }
   }

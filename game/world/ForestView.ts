@@ -6,9 +6,11 @@ import { createRandom, lerp } from '../core/math'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import { patch } from '../rendering/shaderPatch'
 import { InstancePool, thinOut, transform, type PoolView } from './instancing'
-import { createFoliageMaterial, withoutSpecular } from './surfaceMaterials'
+import { createFoliageMaterial, GUST_GLSL, withoutSpecular } from './surfaceMaterials'
 import { TREE_VARIANTS, type TreePlacement } from './worldLayout'
 
+/** 梢の揺れの大きさ (m) と、揺れ切る高さ (m) */
+const SWAY = { sway: 0.34, swayHeight: 18 }
 const TREE_NAMES = ['fir_a', 'fir_b', 'fir_c'] as const
 /** 遠景の木の画像に並ぶ3本の、元の高さと半径 (m) */
 const FAR_TREES = [
@@ -44,7 +46,7 @@ export class ForestView {
 
   constructor (trees: readonly TreePlacement[], distant: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>) {
     this.addNearTrees(trees, assets, time)
-    this.addFarTrees([...trees, ...distant], assets)
+    this.addFarTrees([...trees, ...distant], assets, time)
   }
 
   update (view: PoolView): void {
@@ -55,7 +57,7 @@ export class ForestView {
     const { bark, branch } = assets
     const wood = new MeshStandardMaterial({ map: bark.color, normalMap: bark.normal, roughness: 0.95, color: 0xb0a89c })
     const leaves = createFoliageMaterial({
-      map: branch.color, normalMap: branch.normal, wind: time, sway: 0.34, swayHeight: 18, alphaTest: 0.45,
+      map: branch.color, normalMap: branch.normal, wind: time, ...SWAY, alphaTest: 0.45,
       color: 0x8c9678, vertexColors: true, translucency: 0.45
     })
     addCrossfade(wood, true)
@@ -76,16 +78,22 @@ export class ForestView {
     }
   }
 
-  private addFarTrees (trees: readonly TreePlacement[], assets: GameAssets): void {
+  private addFarTrees (trees: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>): void {
     const random = createRandom(WORLD.seed + 77)
     const material = new MeshStandardMaterial({
       map: assets.farTree, alphaTest: 0.45, alphaToCoverage: true, roughness: 1, color: 0x6d7862, envMapIntensity: 0.7
     })
     material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = time
       shader.fragmentShader = withoutSpecular(shader.fragmentShader)
+      shader.vertexShader = patch(shader.vertexShader, '#include <common>', `#include <common>
+        uniform float uTime;
+        ${GUST_GLSL}`)
       shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
         vec2 size = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
         vec3 placed = root + vec3(toward.y, 0.0, -toward.x) * position.x * size.x + vec3(0.0, position.y * size.y, 0.0);
+        float bend = pow(clamp(position.y * size.y / ${SWAY.swayHeight.toFixed(1)}, 0.0, 1.0), 1.6) * ${SWAY.sway.toFixed(3)};
+        placed.xz += vec2(1.0, 0.4) * gustAt(root.xz, uTime) * bend;
         vec4 mvPosition = viewMatrix * vec4(placed, 1.0);
         gl_Position = projectionMatrix * mvPosition;`)
         .replace('#include <defaultnormal_vertex>', `
@@ -95,7 +103,7 @@ export class ForestView {
     }
     addCrossfade(material, false)
     FAR_TREES.forEach(({ height, half }, variant) => {
-      const geometry = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
+      const geometry = new PlaneGeometry(1, 1, 1, 4).translate(0, 0.5, 0)
       const uv = geometry.attributes.uv!
       for (let i = 0; i < uv.count; i++) uv.setX(i, (variant + uv.getX(i)) / FAR_TREES.length)
       const own = trees.filter((tree) => tree.variant === variant)

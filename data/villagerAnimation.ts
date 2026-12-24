@@ -1,5 +1,7 @@
 /** 村の住人の演技の選び方とつなぎ方 */
 export const VILLAGER_ANIMATION = {
+  /** 槌の一打とみなす、手が下がる距離 (m) */
+  hammer: { fall: 0.3 },
   stride: { min: 0.35, max: 1.3, damping: 14 },
   speedDamping: 10,
   /** これより遅ければ立ち止まっているとみなす (m/s) */

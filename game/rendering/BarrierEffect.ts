@@ -15,7 +15,7 @@ const VERTEX = `
     gl_Position = projectionMatrix * view;
   }`
 
-/** 鐘の響きが表を伝わる、薄い膜 */
+/** 揺らぎが表を伝わる、薄い膜 */
 const FRAGMENT = `
   varying vec3 vNormalView;
   varying vec3 vView;

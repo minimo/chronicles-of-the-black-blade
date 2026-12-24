@@ -240,7 +240,7 @@ describe('細い物', () => {
 })
 
 describe('カメラ', () => {
-  const settings = { sensitivity: 1, invertY: false, volume: 0, quality: 'high' as const }
+  const settings = { sensitivity: 1, invertY: false, volume: 0, music: 0, effects: 0, vibration: false, quality: 'high' as const }
 
   it('主人公の向きを変えずに旋回し、上下角と距離は範囲内に収まる', () => {
     const player = spawn(0, 14)

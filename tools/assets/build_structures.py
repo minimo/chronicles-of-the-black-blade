@@ -417,60 +417,141 @@ def gate():
     return k
 
 
-def bell_mesh(k, center, size, turn=None, crack=0.0, material='bronze', missing=0.0, segments=40, rows=26):
-    """鐘。crack は割れ目の幅 (rad)、missing は欠け落ちた範囲の広さ (rad)"""
+def dish(k, material, center, radius, depth, turn=None, bite=0.0, segments=36, rows=9, thick=0.05, relief=0.35):
+    """天秤の皿。底が中心、縁が +Z 側。bite は縁が欠け落ちた割合、relief は縁と輪の浮き彫りの高さ (厚みに対する割合)。面の上の点を返す関数を返す"""
     turn = np.eye(3) if turn is None else np.asarray(turn)
     phase = k.rng.uniform(0, 40)
-    profile = np.linspace(0, 1, rows)
-    thick = 0.075
-    shells = []
-    for inner in (False, True):
-        grid = np.zeros((rows, segments + 1, 3))
-        for j, t in enumerate(profile):
-            # 割れた側では、口に近いほど広く欠けている
-            gap = max(crack * (1 - t * 0.8), missing * max(0, 1 - t * 1.25) ** 0.7)
-            jag = (s.value_noise(np.array(t * 14 + phase), np.array(2.0)) - 0.5) * (0.12 if gap else 0)
-            other = (s.value_noise(np.array(t * 14 + phase), np.array(9.0)) - 0.5) * (0.12 if gap else 0)
-            start, end = gap / 2 + jag, 2 * np.pi - gap / 2 + other
-            a = np.linspace(start, end, segments + 1)
-            r = s.bell_radius(t) * (1 if t < 0.999 else 0)
-            # 肩と胴を巡る帯
-            band = 0.012 * ((abs(t - 0.13) < 0.012) + (abs(t - 0.2) < 0.012) + (abs(t - 0.78) < 0.014) + (abs(t - 0.84) < 0.014))
-            r = max(0.0, r + (band if not inner else -thick * (1 - t * 0.4)))
-            grid[j] = np.stack([np.sin(a) * r, -np.cos(a) * r, np.full_like(a, t * (1 if not inner else 0.965))], 1)
-        shells.append(grid * size)
-    uv = np.stack(np.meshgrid(np.linspace(0, max(1, round(size * 1.7)), segments + 1), profile * size * 0.8), -1)
-    place = lambda g: g @ turn.T + np.asarray(center)
-    k.surface(material, place(shells[0]), uv)
-    k.surface(material, place(shells[1]), uv, True)
-    # 厚みの面にも胴と同じ細かさで画像を貼り、引き伸ばされた縞を防ぐ
-    edge = thick * size * 0.8
-    rim = np.stack([shells[0][0], shells[1][0]])
-    k.surface(material, place(rim), np.stack([uv[0], uv[0] + [0, edge]]), True)
-    if crack or missing:
-        for i, flip in ((0, False), (segments, True)):
-            k.surface(material, place(np.stack([shells[0][:, i], shells[1][:, i]])), np.stack([uv[:, 0], uv[:, 0] + [edge, 0]]), flip)
-    return lambda p: np.asarray(p) * size @ turn.T + np.asarray(center)
+    angle = np.linspace(0, 2 * np.pi, segments + 1)
+    around = angle % (2 * np.pi)
+    # 欠けた縁は、大きくえぐれた所と細かな割れ口を重ねる
+    gap = np.clip(noise3(np.stack([np.sin(around), np.cos(around), np.full_like(around, phase)], 1), 1.1, 4) * 0.9 + 0.35, 0, 1)
+    chip = noise3(np.stack([np.sin(around) * 5, np.cos(around) * 5, np.full_like(around, phase)], 1), 1.0, 9) * 0.12
+    reach = 1 - bite * np.clip(gap + chip * (gap > 0.05), 0, 1)
+
+    def point(t, a, limit=1.0, inside=False):
+        q = t * limit
+        lip = relief * thick * ((q > 0.955) + (abs(q - 0.72) < 0.014) + (abs(q - 0.4) < 0.014))
+        r = radius * q
+        z = depth * q ** 2.3 + (thick + lip if inside else 0)
+        return np.stack([np.sin(a) * r, -np.cos(a) * r, z + 0 * r], -1)
+
+    profile = np.unique(np.concatenate([np.linspace(0, 1, rows), [0.385, 0.4, 0.415, 0.705, 0.72, 0.735, 0.95, 0.96]]))
+    shells = [np.stack([point(t, angle, reach, inside) for t in profile]) for inside in (False, True)]
+    place = lambda grid: grid @ turn.T + np.asarray(center)
+    for shell, flip in zip(shells, (False, True)):
+        k.surface(material, place(shell), shell[..., :2] / 1.8 + phase, flip)
+    rim = np.stack([shells[0][-1], shells[1][-1]])
+    k.surface(material, place(rim), np.stack([np.stack([angle * radius, angle * 0 + e], 1) for e in (0, thick)]) / 1.8)
+    return lambda t, a, inside=False: place(point(t, np.asarray(a, float), np.interp(np.asarray(a) % (2 * np.pi), angle, reach), inside))
 
 
-def bellpost():
-    """村の広場の鐘。ひびが入り、もう澄んだ音では鳴らない"""
-    k = Kit('bellpost', 23)
-    for sign in (-1, 1):
-        k.box('timber', (sign * 1.15, 0, 1.75), (0.28, 0.3, 4.5))
-        k.box('masonry', (sign * 1.15, 0, 0.0), (0.72, 0.72, 0.62), bevel=0.06, wobble=0.03)
-        for y in (-1, 1):
-            k.beam((sign * 1.15, y * 0.95, 0.12), (sign * 1.15, y * 0.1, 1.75), 0.15, 0.17)
-        k.beam((sign * 1.15, 0, 3.0), (sign * 0.45, 0, 3.72), 0.14, 0.15)
-        k.solid_box((sign * 1.15, 0, 1.7), (0.4, 1.1, 4.4))
-    k.box('timber', (0, 0, 3.86), (3.1, 0.3, 0.3))
-    thatch(k, -1.75, 1.75, -0.8, 0.8, 0, 3.92, 4.5, thick=0.2, sag=0.03)
-    k.box('iron', (0, 0, 3.6), (0.12, 0.26, 0.34), bevel=0.02, wobble=0)
-    bell_mesh(k, (0, 0, 2.18), 1.28, crack=0.07, segments=32, rows=20)
-    k.log((0, 0, 3.0), (0.02, 0.03, 2.12), 0.035, 'iron', 8, rough=0)
-    k.lathe('iron', [(0.01, 2.02), (0.08, 2.06), (0.09, 2.12), (0.03, 2.22)], segments=10)
-    k.log((0.02, 0.03, 2.05), (0.05, -0.05, 1.05), 0.014, 'cloth', 5, rough=0)
+def chain(k, material, a, b, link, sag=0.0, thick=0.16):
+    """a から b へ渡した鎖。輪を交互に 90 度ひねる"""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    count = max(2, round(np.linalg.norm(b - a) / (link * 0.72)))
+    t = np.linspace(0, 1, count + 1)
+    path = a + (b - a) * t[:, None] - np.outer(np.sin(t * np.pi) * sag, [0, 0, 1])
+    for i in range(count):
+        along = s.unit(path[i + 1] - path[i])
+        side = s.unit(np.cross(along, (0.31, 0.95, 0.05)))
+        if i % 2:
+            side = np.cross(along, side)
+        q = np.linspace(0, 2 * np.pi, 9)
+        middle = (path[i] + path[i + 1]) / 2
+        loop = middle + np.outer(np.cos(q) * link * 0.5, along) + np.outer(np.sin(q) * link * 0.3, side)
+        k.tube(material, loop, np.full(9, link * thick * 0.5), 5, up=np.cross(along, side))
+
+
+def counterweight(k, material, center, size, turn=None):
+    """つまみの付いた分銅"""
+    profile = [(0.01, 0), (0.44, 0), (0.5, 0.05), (0.5, 0.5), (0.46, 0.58), (0.3, 0.66), (0.14, 0.7), (0.1, 0.8), (0.17, 0.88), (0.17, 0.96), (0.09, 1.02), (0.01, 1.03)]
+    k.lathe(material, [(r * size, z * size) for r, z in profile], center, 22, turn=turn)
+
+
+# 村の天秤の支点の高さ、支点から皿の鎖の付け根までの長さ、鎖の長さ。data/balance.ts の VILLAGE_BALANCE と合わせる
+PIVOT, ARM, HANG = 4.0, 1.7, 1.25
+
+
+def balance_post():
+    """村の広場の天秤の柱。上に載る腕と皿は、均衡に合わせて動かすため別に作る"""
+    k = Kit('balance_post', 23)
+    for r, z in ((1.45, 0.2), (1.02, 0.44)):
+        k.lathe('masonry', [(r, -SUNK), (r + 0.02, z - 0.06), (r - 0.05, z), (0.01, z)], segments=28, rough=0.012)
+        k.solid_cylinder((0, 0, -SUNK), r, z + SUNK)
+    k.box('timber', (0, 0, 2.0), (0.36, 0.36, 3.3))
+    for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        k.beam((x * 0.8, y * 0.8, 0.4), (x * 0.13, y * 0.13, 1.75), 0.15, 0.16)
+    for z in (0.75, 1.95, 3.4):
+        k.box('iron', (0, 0, z), (0.4, 0.4, 0.09), bevel=0.012, wobble=0)
+    # 腕を挟む鉄の股と、傾きを読む目盛り
+    for y in (-0.17, 0.17):
+        k.box('iron', (0, y, 3.86), (0.2, 0.045, 0.62), bevel=0.012, wobble=0)
+        k.lathe('iron', [(0.01, -0.03), (0.085, -0.03), (0.085, 0.03), (0.01, 0.03)], (0, y * 1.12, PIVOT), 14, turn=rotation('X', 90))
+    k.log((0, -0.2, PIVOT), (0, 0.2, PIVOT), 0.035, 'iron', 10, rough=0)
+    q = np.radians(np.linspace(-34, 34, 19))
+    k.tube('bronze', np.stack([np.sin(q) * 0.86, np.full(19, 0.17), PIVOT + np.cos(q) * 0.86], 1), np.full(19, 0.022), 8)
+    for a in (-34, 34):
+        k.beam((0, 0.17, PIVOT + 0.06), (math.sin(math.radians(a)) * 0.86, 0.17, PIVOT + math.cos(math.radians(a)) * 0.86), 0.035, 0.03, 'iron', roll=(0, 1, 0), wobble=0, bevel=0.005)
+    for i, a in enumerate(np.radians(np.linspace(-30, 30, 11))):
+        long = 0.09 if i % 5 == 0 else 0.055
+        k.beam((math.sin(a) * 0.84, 0.17, PIVOT + math.cos(a) * 0.84), (math.sin(a) * (0.88 + long), 0.17, PIVOT + math.cos(a) * (0.88 + long)), 0.018, 0.018, 'iron', roll=(0, 1, 0), wobble=0, bevel=0)
+    k.solid_box((0, 0, 2.2), (0.5, 0.5, 4.2))
     return k
+
+
+def balance_beam():
+    """広場の天秤の腕。支点を原点に置く"""
+    k = Kit('balance_beam', 24)
+    for sign in (-1, 1):
+        k.log((0, 0, 0), (sign * (ARM + 0.06), 0, 0), 0.125, 'timber', 12, taper=0.62, rough=0.03)
+        for x in (0.16, 0.85, 1.52):
+            k.lathe('iron', [(0.13 - x * 0.028, -0.045), (0.147 - x * 0.028, -0.04), (0.147 - x * 0.028, 0.04), (0.13 - x * 0.028, 0.045)], (sign * x, 0, 0), 16, turn=rotation('Y', 90))
+        k.log((sign * ARM, 0, 0.05), (sign * ARM, 0, -0.13), 0.022, 'iron', 8, rough=0)
+        k.lathe('iron', [(0.01, -0.1), (0.1, -0.08), (0.1, 0.02), (0.01, 0.05)], (sign * (ARM + 0.08), 0, 0), 14, turn=rotation('Y', sign * 90))
+    # 上へ伸びる針
+    k.log((0, 0, 0.05), (0, 0, 0.82), 0.03, 'iron', 8, taper=0.4, rough=0)
+    k.lathe('iron', [(0.01, -0.16), (0.14, -0.13), (0.17, 0), (0.14, 0.13), (0.01, 0.16)], (0, 0, 0), 18, turn=rotation('X', 90))
+    return k
+
+
+def balance_pan(name, seed, load):
+    """広場の天秤の皿。鎖の付け根を原点に置く"""
+    k = Kit(name, seed)
+    radius, depth = 0.56, 0.17
+    bottom = -HANG - depth
+    dish(k, 'bronze', (0, 0, bottom), radius, depth, thick=0.022, segments=32, rows=7)
+    k.lathe('iron', [(0.035, -0.04), (0.055, 0), (0.035, 0.04)], (0, 0, -0.02), 12, turn=rotation('X', 90))
+    for i in range(3):
+        a = i / 3 * 2 * np.pi + 0.5
+        chain(k, 'iron', (0, 0, -0.05), (math.sin(a) * radius * 0.97, -math.cos(a) * radius * 0.97, bottom + depth + 0.03), 0.11, thick=0.2)
+    load(k, bottom + 0.03)
+    return k
+
+
+def rest_on(k, start, z):
+    """石や結晶は根元が地面に埋まる形なので、皿の底で切りそろえる"""
+    for i in range(start, len(k.parts)):
+        material, vertices, faces, uvs = k.parts[i]
+        k.parts[i] = (material, np.stack([vertices[:, 0], vertices[:, 1], np.maximum(vertices[:, 2], z)], 1), faces, uvs)
+
+
+def law_load(k, z):
+    """白い石の分銅。継ぎ目のない六角の柱"""
+    prism(k, 'pale', (0, 0), 0.27, z, z + 0.12, 6, 0.2)
+    prism(k, 'pale', (0, 0), 0.21, z + 0.12, z + 0.44, 6, 0.2, 0.9)
+    start = len(k.parts)
+    for i in range(6):
+        a = i * 1.05 + 0.3
+        crystal(k, (math.sin(a) * 0.27, -math.cos(a) * 0.27, z), (math.sin(a) * 0.35, -math.cos(a) * 0.35, 1), 0.2 + 0.07 * (i % 3), 0.03)
+    rest_on(k, start, z)
+
+
+def chaos_load(k, z):
+    """黒い石。どれも形が違い、積み上がらない"""
+    for x, y, size, turn, lean in ((-0.09, 0.05, (0.34, 0.28, 0.46), 0.4, (0.3, -0.1)), (0.16, -0.07, (0.26, 0.24, 0.3), 2.1, (-0.35, 0.2)), (0.02, -0.22, (0.2, 0.18, 0.16), 3.6, (0.1, 0.3)), (0.05, 0.24, (0.18, 0.2, 0.2), 5.0, (0.2, -0.3))):
+        start = len(k.parts)
+        k.rock('black', (x, y, z), size, turn, lean, 0.16, 7, 0.35, 5)
+        rest_on(k, start, z)
 
 
 def haystack():
@@ -675,7 +756,7 @@ def law_altar():
     # 床に刻まれた輪
     for r in (3.7, 2.5):
         k.lathe('rune', [(r, floor + 0.006), (r - 0.05, floor + 0.006)], segments=64)
-    # 祭壇と、宙に吊られた歪みのない鐘
+    # 祭壇と、寸分の狂いもなく水平を保つ天秤
     k.box('pale', (0, 0, floor + 0.14), (2.3, 1.3, 0.28), bevel=0.02, wobble=0)
     k.box('pale', (0, 0, floor + 0.58), (1.8, 0.86, 0.62), bevel=0.02, wobble=0)
     k.box('pale', (0, 0, floor + 0.98), (2.15, 1.15, 0.2), bevel=0.03, wobble=0)
@@ -685,8 +766,14 @@ def law_altar():
         prism(k, 'pale', (sign * 1.7, 0.75), 0.26, floor, 3.7, 6, 0.0, 0.85)
         k.solid_cylinder((sign * 1.7, 0.75, 0.5), 0.27, 3.3)
     k.box('pale', (0, 0.75, 3.84), (4.1, 0.5, 0.34), bevel=0.03, wobble=0)
-    bell_mesh(k, (0, 0.75, 2.25), 1.25, segments=36, rows=22, material='gilt')
-    k.box('iron', (0, 0.75, 3.58), (0.1, 0.18, 0.3), bevel=0.02, wobble=0)
+    k.lathe('gilt', [(0.03, 3.7), (0.05, 3.5), (0.03, 3.42), (0.09, 3.32), (0.12, 3.24), (0.09, 3.16), (0.03, 3.08), (0.055, 2.96), (0.01, 2.72)], (0, 0.75, 0), 24)
+    k.tube('gilt', s.curve([(-1.12, 0.75, 3.2), (-0.6, 0.75, 3.28), (0, 0.75, 3.24), (0.6, 0.75, 3.28), (1.12, 0.75, 3.2)], 30), 0.03 + 0.022 * np.cos(np.linspace(-1, 1, 30) * 1.4), 12)
+    for sign in (-1, 1):
+        k.lathe('gilt', [(0.01, 3.13), (0.05, 3.16), (0.06, 3.2), (0.05, 3.24), (0.01, 3.27)], (sign * 1.12, 0.75, 0), 16)
+        for i in range(3):
+            a = i / 3 * 2 * np.pi + 0.5
+            k.log((sign * 1.12, 0.75, 3.16), (sign * 1.12 + math.sin(a) * 0.35, 0.75 - math.cos(a) * 0.35, 2.36), 0.008, 'gilt', 6, rough=0)
+        dish(k, 'gilt', (sign * 1.12, 0.75, 2.24), 0.36, 0.12, thick=0.016, segments=40, rows=8)
     for i in range(16):
         a = k.rng.uniform(0, 2 * np.pi)
         r = k.rng.uniform(1.5, 2.0)
@@ -696,7 +783,7 @@ def law_altar():
 
 
 def chaos_altar():
-    """渦音の祭壇。窪地の底で、黒い岩の爪が渦を巻いて傾ぐ"""
+    """渦動の祭壇。窪地の底で、黒い岩の爪が渦を巻いて傾ぐ"""
     k = Kit('chaos_altar', 59)
     # 渦を描いて高さと傾きを変えていく黒い爪
     for i in range(11):
@@ -712,7 +799,8 @@ def chaos_altar():
         path = s.curve([foot, knee, bend, tip], 22)
         size = 0.5 + 0.34 * t
         seed = i * 7
-        k.tube('black', path, size * (1 - np.linspace(0, 1, 22) ** 1.7 * 0.95), 12, up=(0.2, 0.1, 1),
+        # 爪はほぼ真上へ伸びる。基準の向きを上にすると途中で裏返って裂けるため、水平に取る
+        k.tube('black', path, size * (1 - np.linspace(0, 1, 22) ** 1.7 * 0.95), 12, up=np.cross([*inward, 0], [*along, 0]) * 0.05 + [*(along * 0.5 - inward), 0],
                bump=lambda f, q, seed=seed: 1 + 0.22 * noise3([math.cos(q) * 1.2, math.sin(q) * 1.2, f * 5], 1.2, seed) + 0.1 * math.cos(q * 3 + f * 9))
         middle = path[7]
         k.solid_hull([p + [dx, dy, 0] for p, w in ((path[0], size), (path[7], size * 0.9), (path[13], size * 0.62)) for dx in (-w * 0.7, w * 0.7) for dy in (-w * 0.7, w * 0.7)])
@@ -725,13 +813,15 @@ def chaos_altar():
         k.box('black', (k.rng.uniform(-0.12, 0.12), k.rng.uniform(-0.1, 0.1), z + h / 2), (w, d, h), rotation('Z', a) @ rotation('X', k.rng.uniform(-3, 3)), bevel=0.07, wobble=0.07, step=0.3, grain=2)
         z += h * 0.97
     k.solid_box((0, 0, 0.55), (2.1, 1.6, 1.6), math.radians(8))
-    # 突き刺さった鐘の破片
-    for a, r, size, lean in ((0.4, 2.3, 1.7, 0.3), (2.5, 2.9, 2.3, -0.35), (4.4, 2.6, 1.3, 0.5), (5.5, 4.1, 1.0, -0.4)):
-        vertices, faces, uvs = s.bell_shard(k.rng, 1.5, 0.75, size=size)
-        turn = rotation('Z', math.degrees(a) + 40) @ rotation('Y', math.degrees(lean) * 0.6) @ rotation('X', math.degrees(lean))
-        at = np.array([math.sin(a) * r, -math.cos(a) * r, -0.3])
-        k.add('bronze', vertices @ turn.T + at, faces, uvs)
-        k.solid_hull([turn @ np.array([x * size * 0.42, y, z_]) + at for x in (-1, 1) for y in (-0.16, 0.06) for z_ in (0, size * 0.9)])
+    # 突き刺さった秤皿の破片と、千切れた鎖
+    for a, r, size, lean in ((0.4, 2.4, 1.15, 68), (2.5, 3.0, 1.5, 104), (4.4, 2.7, 0.95, 60), (5.5, 4.1, 0.75, 112)):
+        turn = rotation('Z', math.degrees(a) + 40) @ rotation('X', lean)
+        at = np.array([math.sin(a) * r, -math.cos(a) * r, size * 0.35])
+        dish(k, 'bronze', at, size, size * 0.34, turn, bite=0.62, segments=48, rows=8, thick=0.045)
+        k.solid_hull([turn @ np.array([x * size * 0.62, y * size * 0.62, z_]) + at for x in (-1, 1) for y in (-1, 1) for z_ in (0, size * 0.24)])
+    for a, r, height in ((1.35, 4.7, 2.6), (3.4, 4.5, 3.3)):
+        top = np.array([math.sin(a) * r, -math.cos(a) * r, height])
+        chain(k, 'iron', top, top * [0.82, 0.82, 0] + [0.2, 0.1, 0.06], 0.26, sag=0.25, thick=0.2)
     for i in range(26):
         a, r = k.rng.uniform(0, 2 * np.pi), k.rng.uniform(1.4, 6.8)
         size = k.rng.uniform(0.15, 0.55)
@@ -741,24 +831,33 @@ def chaos_altar():
 
 # ---- 獣のねぐらと道端 ----
 
-def great_bell():
-    """獣に齧られた大きな鐘。横倒しで半ば埋まっている"""
-    k = Kit('great_bell', 61)
-    size = 6.4
-    # 欠けた側を上に向けて寝かせ、口を正面へ向ける
-    turn = rotation('Z', 9) @ rotation('X', -84) @ rotation('Z', 24)
-    center = np.array([0, -2.8, 1.5])
-    bell_mesh(k, center, size, turn, missing=2.6, segments=64, rows=40)
-    # 殻に沿った当たり判定。中には入れる
-    for j in range(5):
-        t0, t1 = j / 5, (j + 1) / 5
-        gap = 2.6 * max(0, 1 - t0 * 1.25) ** 0.7
-        for i in range(9):
-            a0, a1 = (gap / 2 + (2 * np.pi - gap) * q / 9 for q in (i, i + 1))
-            points = [turn @ (np.array([math.sin(a) * r, -math.cos(a) * r, t]) * size) + center for t in (t0, t1) for a in (a0, a1) for r in (s.bell_radius(min(t, 0.97)) - 0.08, s.bell_radius(min(t, 0.97)))]
-            if max(p[2] for p in points) < 0.05:
-                continue
-            k.solid_hull(points)
+def great_pan():
+    """空から落ちた大きな秤皿。獣に齧られ、傾いて半ば埋まっている"""
+    k = Kit('great_pan', 61)
+    radius, depth = 5.4, 1.5
+    turn = rotation('Z', 7) @ rotation('X', 57) @ rotation('Z', 205)
+    center = np.array([0, 0.4, 1.3])
+    at = dish(k, 'bronze', center, radius, depth, turn, bite=0.34, segments=96, rows=22, thick=0.17, relief=0.75)
+    # 面に沿った当たり判定。地面の下だけの所は省く
+    rings = (0.0, 0.42, 0.74, 1.0)
+    for t0, t1 in zip(rings, rings[1:]):
+        for i in range(14):
+            a0, a1 = i / 14 * 2 * np.pi, (i + 1) / 14 * 2 * np.pi
+            points = [at(t, a, inside) for t in (t0, t1) for a in (a0, a1) for inside in (False, True)]
+            if max(p[2] for p in points) > 0.05:
+                k.solid_hull(points)
+    # 千切れた吊り鎖と、転がった分銅
+    path = s.curve([(-3.6, 0.6, 2.7), (-4.1, -0.5, 1.3), (-4.3, -1.5, 0.16), (-3.4, -2.7, 0.12), (-1.9, -3.1, 0.12), (-0.9, -2.5, 0.12)], 15)
+    for a, b, i in zip(path, path[1:], range(14)):
+        along = s.unit(b - a)
+        side = s.unit(np.cross(along, (0, 0, 1.0) if abs(along[2]) < 0.8 else (0, 1.0, 0)))
+        if i % 2:
+            side = np.cross(along, side) * 0.8 + side * 0.6
+        q = np.linspace(0, 2 * np.pi, 17)
+        loop = (a + b) / 2 + np.outer(np.cos(q) * 0.4, along) + np.outer(np.sin(q) * 0.21, side)
+        k.tube('iron', loop, np.full(17, 0.062), 8, up=np.cross(along, side))
+    counterweight(k, 'bronze', (4.9, -1.5, 0.52), 1.25, rotation('Z', 28) @ rotation('X', 78))
+    k.solid_box((4.65, -1.95, 0.5), (1.3, 1.5, 1.2), math.radians(28))
     return k
 
 
@@ -784,14 +883,14 @@ def bones():
 
 
 def debris():
-    """小さな骨と鐘の欠片の散らばり"""
+    """小さな骨と、天秤の破片の散らばり"""
     k = Kit('debris', 71)
     for i in range(16):
         a, r = k.rng.uniform(0, 2 * np.pi), 1.7 * math.sqrt(k.rng.uniform(0, 1))
         x, y, b = math.sin(a) * r, math.cos(a) * r, k.rng.uniform(0, 2 * np.pi)
         length = k.rng.uniform(0.2, 0.62)
         if i % 4 == 3:
-            vertices, faces, uvs = s.bell_shard(k.rng, 1.2, 0.7, size=k.rng.uniform(0.25, 0.6))
+            vertices, faces, uvs = s.bronze_shard(k.rng, 1.2, 0.7, size=k.rng.uniform(0.25, 0.6))
             k.add('bronze', vertices @ (rotation('Z', math.degrees(b)) @ rotation('X', k.rng.uniform(60, 85))).T + [x, y, 0.05], faces, uvs)
             continue
         e = np.array([math.sin(b) * length / 2, math.cos(b) * length / 2, 0])
@@ -808,15 +907,20 @@ def menhir(name, seed, size, lean):
 
 
 def shrine():
-    """道端の小さな祠。石を組み、欠けた小さな鐘を祀る"""
+    """道端の小さな祠。石を組み、小さな天秤を祀る"""
     k = Kit('shrine', 79)
     for sign in (-1, 1):
         k.rock('rock', (sign * 0.62, 0, 0), (0.42, 0.62, 1.5), sign * 0.4, (-sign * 0.05, 0), 0.08, 8, 0.8, 6)
     k.box('rock', (0, 0, 1.56), (2.0, 0.98, 0.26), rotation('Y', 2.5), bevel=0.07, wobble=0.05, step=0.3)
     k.box('rock', (0, 0.32, 0.6), (1.1, 0.22, 1.7), bevel=0.05, wobble=0.04, step=0.3)
     k.box('rock', (0, -0.1, 0.22), (1.3, 0.8, 0.3), bevel=0.05, wobble=0.04, step=0.3)
-    bell_mesh(k, (0, -0.06, 0.62), 0.5, crack=0.12, segments=20, rows=12)
-    k.log((0, -0.06, 1.1), (0, -0.06, 1.5), 0.012, 'cloth', 5, rough=0)
+    k.lathe('gilt', [(0.12, 0.36), (0.12, 0.39), (0.04, 0.42), (0.024, 0.6), (0.034, 0.8), (0.022, 1.0), (0.022, 1.2), (0.042, 1.24), (0.01, 1.32)], (0, 0.02, 0), 16)
+    k.tube('gilt', s.curve([(-0.27, 0.02, 1.14), (-0.13, 0.02, 1.2), (0, 0.02, 1.18), (0.13, 0.02, 1.2), (0.27, 0.02, 1.14)], 16), np.full(16, 0.017), 8)
+    for sign in (-1, 1):
+        for i in range(3):
+            a = i / 3 * 2 * np.pi + 0.5
+            k.log((sign * 0.27, 0.02, 1.14), (sign * 0.27 + math.sin(a) * 0.125, 0.02 - math.cos(a) * 0.125, 0.85), 0.005, 'gilt', 5, rough=0)
+        dish(k, 'gilt', (sign * 0.27, 0.02, 0.8), 0.13, 0.05, thick=0.009, segments=24, rows=6)
     k.solid_box((0, 0, 0.7), (1.8, 0.95, 2.0))
     return k
 
@@ -827,9 +931,10 @@ BUILDERS = {
     'house_c': lambda: house('house_c', 5.4, 4.4, 2.3, 2.4, 6, lit=(True,)),
     'barn': lambda: house('barn', 10.4, 6.8, 3.0, 3.3, 7, siding='planks', big_door=True, chimney=False, loft=True),
     'smithy': smithy, 'well': well, 'stall': stall, 'cart': cart, 'cart_broken': lambda: cart('cart_broken', True),
-    'fence': fence, 'palisade': palisade, 'palisade_broken': lambda: palisade('palisade_broken', True), 'gate_wood': gate, 'bellpost': bellpost,
+    'fence': fence, 'palisade': palisade, 'palisade_broken': lambda: palisade('palisade_broken', True), 'gate_wood': gate, 'balance_post': balance_post,
+    'balance_beam': balance_beam, 'balance_pan_law': lambda: balance_pan('balance_pan_law', 25, law_load), 'balance_pan_chaos': lambda: balance_pan('balance_pan_chaos', 26, chaos_load),
     'haystack': haystack, 'woodpile': woodpile, 'signpost': signpost, 'tent': tent, 'lookout': lookout, 'stakes': stakes, 'standard': standard,
-    'law_altar': law_altar, 'chaos_altar': chaos_altar, 'great_bell': great_bell, 'bones': bones, 'debris': debris, 'shrine': shrine,
+    'law_altar': law_altar, 'chaos_altar': chaos_altar, 'great_pan': great_pan, 'bones': bones, 'debris': debris, 'shrine': shrine,
     'menhir_a': lambda: menhir('menhir_a', 73, (1.0, 0.62, 2.7), (0.05, 0.03)), 'menhir_b': lambda: menhir('menhir_b', 74, (0.78, 0.66, 1.9), (-0.12, 0.05)),
     'menhir_c': lambda: menhir('menhir_c', 75, (1.3, 0.7, 3.5), (0.03, -0.06))
 }

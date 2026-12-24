@@ -17,9 +17,9 @@ export interface BeastPart {
   multiplier: number
 }
 
-/** 鐘喰い。鐘の破片を食べ続けて異形になった獣 */
+/** 天秤喰い。天秤の破片を食べ続けて異形になった獣 */
 export const BEAST = {
-  maxHealth: 860,
+  maxHealth: 1080,
   body: { radius: 1.05, height: 2.7 },
   /** 部位ごとの当たり判定とダメージの倍率。位置は動きから書き出した beastParts.json に従う */
   parts: [
@@ -47,7 +47,7 @@ export const BEAST = {
   territory: 46,
   /** 気付いたときの咆哮の長さ (秒) */
   alert: 2.9,
-  walk: { speed: 2.4, turnRate: 1.25, stopDistance: 3.6 },
+  walk: { speed: 2.4, turnRate: 1.25, stopDistance: 2.7 },
   /** 攻撃と攻撃の間の、間合いを計る時間 (秒)。体力が減るほど短くなる */
   rest: { min: 0.7, max: 1.7, wounded: 0.55 },
 
@@ -55,13 +55,15 @@ export const BEAST = {
     // 前脚を振りかぶり、内側へ薙ぎ払う
     swipeL: { trackUntil: 0.7, turnRate: 1.7, activeFrom: 0.85, activeTo: 1.1, duration: 1.95, damage: 26, force: 1.7 },
     swipeR: { trackUntil: 0.7, turnRate: 1.7, activeFrom: 0.85, activeTo: 1.1, duration: 1.95, damage: 26, force: 1.7 },
-    // 後ろに回った相手を、鐘の舌のような尾で打つ
+    // 後ろに回った相手を、分銅のように固まった尾で打つ
     tailSweep: { trackUntil: 0.3, turnRate: 0.6, activeFrom: 0.84, activeTo: 1.2, duration: 2.1, damage: 22, force: 1.8 },
     // 吼えて相手をひるませる
     roar: { trackUntil: 0.7, turnRate: 1.2, activeFrom: 0.9, activeTo: 1.5, duration: 2.9, damage: 6, force: 1.5 }
   } satisfies Record<BeastMove, object> as Record<BeastMove, {
     trackUntil: number, turnRate: number, activeFrom: number, activeTo: number, duration: number, damage: number, force: number
   }>,
+  /** 薙ぎ払いながら踏み込む時間 (秒) と、相手との間に残す距離、踏み込みの上限 (m) */
+  surge: { from: 0.35, to: 0.85, gap: 2.4, max: 0.7 },
   strikes: {
     swipeL: [{ from: 'frontElbowL', to: 'frontPawL', radius: 0.46 }],
     swipeR: [{ from: 'frontElbowR', to: 'frontPawR', radius: 0.46 }],
@@ -70,7 +72,8 @@ export const BEAST = {
   } satisfies Record<BeastMove, { from: Point, to: Point, radius: number }[]> as Record<BeastMove, { from: Point, to: Point, radius: number }[]>,
   /** 攻撃の選び方。角度は正面からの開き (rad)、距離は体の中心から (m) */
   choose: {
-    swipe: { distance: 5, angle: 0.95 },
+    /** 爪が届くのは中心から 2.6m ほど。踏み込みで届く範囲だけで振る */
+    swipe: { distance: 3.3, angle: 0.95 },
     tail: { distance: 7, angle: 1.9 },
     charge: { minDistance: 7.5, maxDistance: 26, angle: 0.4 },
     /** 体力がこの割合を下回るたびに、一度だけ吼える */

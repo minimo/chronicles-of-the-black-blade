@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { GAMEPAD, GAMEPAD_BINDINGS, GAMEPAD_LABELS, GAMEPAD_SHEATHED_BINDINGS } from '../../data/input'
+import { RUMBLE } from '../../data/rumble'
 import { CombinedInput } from '../../game/input/CombinedInput'
 import { detectGamepadKind, GamepadInput } from '../../game/input/GamepadInput'
 import type { InputSource } from '../../game/input/InputSource'
+import { rumbleFor } from '../../game/systems/rumble'
 import type { GameAction, MenuCommand } from '../../game/types'
 
 const DT = 1 / 60
@@ -345,5 +347,25 @@ describe('CombinedInput', () => {
     expect(combined.consumeZoom()).toBe(1)
     expect(combined.isHeld('guard')).toBe(true)
     expect(combined.isHeld('sprint')).toBe(false)
+  })
+})
+
+describe('振動', () => {
+  it('強い震えの途中では弱い震えで上書きせず、仕組みのない機器では何もしない', () => {
+    expect(() => input.vibrate(RUMBLE.hurt, 0)).not.toThrow()
+    const playEffect = vi.fn(() => Promise.resolve('complete'))
+    Object.assign(pad, { vibrationActuator: { playEffect } })
+    input.vibrate(RUMBLE.hurt, 0)
+    input.vibrate(RUMBLE.hit, 50)
+    expect(playEffect).toHaveBeenCalledTimes(1)
+    input.vibrate(RUMBLE.hit, RUMBLE.hurt.seconds * 1000 + 1)
+    expect(playEffect).toHaveBeenCalledTimes(2)
+  })
+
+  it('地響きは離れるほど弱く、遠ければ震えない', () => {
+    const here = { x: 0, y: 0, z: 0 }
+    const stomp = (x: number) => rumbleFor({ type: 'stomp', position: { x, y: 0, z: 0 }, heavy: true }, here)
+    expect(stomp(4)!.strong).toBeGreaterThan(stomp(18)!.strong)
+    expect(stomp(RUMBLE.range)).toBeNull()
   })
 })

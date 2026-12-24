@@ -21,7 +21,7 @@ export interface BeastPose extends EnemyPose {
   slope: number
 }
 
-/** 鐘喰い。巨体で間合いを詰め、位置に応じて薙ぎ払い、突進、尾、咆哮を使い分ける。脚を攻め続けると倒れる */
+/** 天秤喰い。巨体で間合いを詰め、位置に応じて薙ぎ払い、突進、尾、咆哮を使い分ける。脚を攻め続けると倒れる */
 export class Beast extends EnemyBase {
   readonly kind = 'beast'
   private poise: number = BEAST.poise.limit
@@ -31,6 +31,8 @@ export class Beast extends EnemyBase {
   /** 突進で走る残りの距離 */
   private runway = 0
   private sinceStride = 0
+  /** 薙ぎ払いで踏み込む距離 */
+  private surge = 0
   private slope = 0
   /** 頭の先が壁や岩に触れているか */
   private blocked = false
@@ -101,7 +103,7 @@ export class Beast extends EnemyBase {
         this.stalk(dt, quarry)
         break
       case 'attack':
-        this.perform(dt, direction)
+        this.perform(dt, quarry)
         break
       case 'chargeReady':
         this.drive(dt, 0, 0, this.stateTime < BEAST.charge.trackUntil ? direction : this.body.yaw, BEAST.charge.trackRate)
@@ -150,13 +152,22 @@ export class Beast extends EnemyBase {
     else if (this.stateTime > this.stateLimit + choose.patience) this.enter('attack', 'roar')
   }
 
-  private perform (dt: number, direction: number): void {
+  private perform (dt: number, { direction, distance }: Quarry): void {
     const move = this.move as BeastMove
     const { trackUntil, turnRate, activeFrom, duration } = BEAST.moves[move]
     this.drive(dt, 0, 0, this.stateTime < trackUntil ? direction : this.body.yaw, turnRate)
+    if (move === 'swipeL' || move === 'swipeR') this.stepIn(dt, distance)
     if (move === 'roar') this.roarOnCue()
     else if (this.passed(activeFrom)) this.emit({ type: 'swing', position: this.body.position, heavy: true })
     if (this.stateTime >= duration) this.enter('chase')
+  }
+
+  /** 前脚を振りながら体重を乗せ、爪の届く所まで踏み込む */
+  private stepIn (dt: number, distance: number): void {
+    const { from, to, gap, max } = BEAST.surge
+    if (this.passed(from)) this.surge = this.blocked ? 0 : clamp(distance - gap, 0, max)
+    if (this.stateTime < from || this.previousStateTime > to || this.surge === 0) return
+    this.step(dt, (smoothstep(from, to, this.stateTime) - smoothstep(from, to, this.previousStateTime)) * this.surge)
   }
 
   private roarOnCue (): void {

@@ -7,11 +7,12 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 
 | 場所 | 責務 |
 | --- | --- |
-| `game/core` | 進行 (`Simulation`)、エンジン本体、画面へ渡す内容 (`snapshots`)、ブラウザへの保存 (`SaveStore`)、固定ステップ、イベント、数学関数 |
+| `game/core` | 進行 (`Simulation`)、エンジン本体、画面へ渡す内容 (`snapshots`)、ブラウザへの保存 (旅は `SaveStore`、設定は `SettingsStore`)、固定ステップ、イベント、数学関数 |
 | `game/input` | 入力機器をアクションへ変換。機器ごとに `InputSource` を実装し (`KeyboardMouseInput`, `GamepadInput`)、`CombinedInput` で1つにまとめる |
-| `game/systems` | 物理ワールド、追従カメラ、攻撃の軌道、命中判定、魔力の弾 (敵は `Projectiles`、主人公は `Bolts`)、効果音。旅の進み (`Adventure`) と、その部品の所持品 (`Inventory`)、依頼 (`QuestLog`)、均衡 (`CosmicBalance`)、会話と商店 (`conversation`)、触れられる物 (`interactions`)、保存の形式 (`saveData`) |
+| `game/systems` | 物理ワールド、追従カメラ、攻撃の軌道、命中判定、魔力の弾 (敵は `Projectiles`、主人公は `Bolts`)、音の入口 (`SoundSystem`)、コントローラーの震え (`rumble`)。旅の進み (`Adventure`) と、その部品の所持品 (`Inventory`)、依頼 (`QuestLog`)、均衡 (`CosmicBalance`)、会話と商店 (`conversation`)、触れられる物 (`interactions`)、保存の形式 (`saveData`) |
 | `game/ai` | 敵の知覚と障害物回避 |
-| `game/animation` | 動きのファイルの再生 (`MotionSet`)、姿勢の混合 (`Pose`)、歩行 (`Locomotion`)、向きを保った歩行 (`DirectionalWalk`)、足の踏み替え (`StanceStep`、向き直るときは `StanceTurn`)、切り替え (`Inertia`)、骨の計算と IK (`Skeleton`)、モデルへの書き込み (`SkinnedModel`)。主人公とすべての敵で共用する |
+| `game/audio` | 音の出口と残響 (`SoundStage`)、録音の再生 (`SoundBank`)、合成音 (`Synth`)、風と焚き火 (`Ambience`)、曲 (`Music`) |
+| `game/animation` | 動きのファイルの再生 (`MotionSet`)、姿勢の混合 (`Pose`)、歩行 (`Locomotion`)、向きを保った歩行 (`DirectionalWalk`)、足の踏み替え (`StanceStep`、向き直るときは `StanceTurn`)、切り替え (`Inertia`)、骨の計算と IK (`Skeleton`)、接地の検出 (`FootSensor`)、坂への足の合わせ (`GroundFit`)、モデルへの書き込み (`SkinnedModel`)。主人公とすべての敵で共用する |
 | `game/entities` | 主人公 (`Player`)、敵に共通の状態機械 (`EnemyBase`) と種類ごとの戦い方 (`Hound`, `Marauder`, `Wraith`, `Beast`)、共通の体 (`CharacterBody`)、見た目 (`AdventurerView`, `HeroMotion`, `ClothCape`、敵は `EnemyViews` がまとめる)、村人 (`Villager`、`VillagerViews`) |
 | `game/world` | 地形、道、配置の決定 (`worldLayout`)、コライダー、世界の描画 (`WorldView`。構造物、遺跡、宝箱と石板、均衡で育つ結晶と草、森、下草、炎、遠景、材質)、手帳の地図 (`mapImage`) |
 | `game/rendering` | 素材の読み込み、レンダラー、空、霧、太陽光と影、画面効果、解像度の自動調整、リソース解放 |
@@ -69,6 +70,12 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 - **注視は `Simulation` が持つ**: 誰を注視するかは進行の規則なので画面なしでテストできるようにし、`Player` には方角だけを渡す。カメラを敵に向ける操作とは独立させる
 - **カメラの自動の旋回は速さもつなぐ**: 残りの角度に比例して回すと、動き出しで急に最高速になる。臨界減衰のばねで角速度を連続させ、途中でやめたときも勢いを抜いて止める。追う相手が変わっても跳ねない
 - **向き直るときは足を地面に残す**: 立ったまま体だけを回すと、両足が地面を滑る。体との開きが大きくなった足から、片足ずつ踏み替える
+- **足音は姿勢から決める**: 時間で鳴らすと足の動きとずれる。画面に出す姿勢の足の高さから接地を見つけ、下りる高さと上がる高さに差を付けて二重に鳴るのを防ぐ
+- **短い音は1本のファイルにまとめる**: 頭に無音が付かない FLAC に並べ、位置は `data/soundBank.json` に一緒に書き出す。曲だけは流しながら読み、2台で終わりと始まりを重ねる
+- **坂に合わせた姿勢は次のコマへ渡さない**: `GroundFit` の結果は画面に出す `Pose` にだけ書く。演技の側へ戻すと、足の踏み替えが地面の傾きに引きずられる
+- **装備だけを記録へ写す**: 装備を替えるたびに旅全体を記録すると、どこでも記録できてしまう。`withEquipment` は前の記録の装備だけを書き換え、その記録でまだ持っていない物は写さない
+- **動く構造物は柱と分ける**: 構造物は場所と材質ごとに1つの形へまとめるため、後から動かせない。広場の天秤は柱だけを `StructureView` が描き、腕と皿は `VillageBalance` が均衡に合わせて動かす。皿は頭より上にあるので、当たり判定は柱だけに付ける
+- **遠景の木も同じ風で揺らす**: 揺れの式 (`GUST_GLSL`) を立体の木と1枚絵で共用し、入れ替わる距離で動きが食い違わないようにする
 - **標準の材質の拡張**: 霧、地面、石、葉は three.js のシェーダーの一部を差し替える。差し替え先が見つからなければ例外にして、版の更新による崩れに気づけるようにする
 - **葉は拡散光だけで照らす**: 法線を上へ向けた葉は反射の式が破綻し、逆光で白く光る
 - **下草の間引き**: 区画ごとに描き、遠いほど数を減らす。並びが無作為なので、個数を減らすだけで均等にまばらになる

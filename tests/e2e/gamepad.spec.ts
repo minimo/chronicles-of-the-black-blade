@@ -161,10 +161,13 @@ test('Xbox のコントローラーだけで、ポーズ画面の設定変更、
   await expect(page.getByTestId('pause-menu')).toBeVisible()
   await expect(page.getByTestId('resume')).toBeFocused()
 
-  // 再開 → 反転 → 画質 → 音量 と上へ移る
+  // 再開 → 振動 → 反転 → 画質 → 効果音の音量 と上へ移る
   await tap(page, BUTTON.up)
   await tap(page, BUTTON.south)
-  await expect(page.getByRole('checkbox')).toBeChecked()
+  await expect(page.getByTestId('vibration')).not.toBeChecked()
+  await tap(page, BUTTON.up)
+  await tap(page, BUTTON.south)
+  await expect(page.getByRole('checkbox', { name: '上下の視点操作を反転する' })).toBeChecked()
   await tap(page, BUTTON.up)
   await tap(page, BUTTON.right)
   await expect(page.getByTestId('quality')).toHaveValue('low')
@@ -172,8 +175,8 @@ test('Xbox のコントローラーだけで、ポーズ画面の設定変更、
   await expect(page.getByTestId('quality')).toHaveValue('high')
   await tap(page, BUTTON.up)
   await tap(page, BUTTON.left)
-  await expect(page.getByRole('slider').nth(1)).toHaveValue('0.65')
-  await expect(page.getByTestId('pause-menu')).toContainText('65')
+  await expect(page.getByTestId('effects')).toHaveValue('0.95')
+  await expect(page.getByTestId('pause-menu')).toContainText('95')
 
   await tap(page, BUTTON.east)
   await expect(page.getByTestId('pause-menu')).toBeHidden()
@@ -209,7 +212,7 @@ test('コントローラーからマウスへ持ち替えると、案内とマ�
 test('コントローラーだけで、会話、買い物、装備の変更、魔術の切り替えができる', async ({ page }) => {
   await placeSave(page, {
     ...facing(PEOPLE.merchant.stops[0]!, 2.2), gold: 200,
-    items: { ironSword: 1, steelSword: 1, kiteShield: 1, leatherArmor: 1, mailArmor: 1, plateArmor: 1, potion: 2, handBell: 1, clapper: 1 }
+    items: { ironSword: 1, steelSword: 1, kiteShield: 1, leatherArmor: 1, mailArmor: 1, plateArmor: 1, potion: 2, herbScale: 1, counterweight: 1 }
   })
   await open(page, 'continue')
   await connect(page, PS4, BUTTON.south)
@@ -236,7 +239,7 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('defense')).toHaveText('14')
   // 押せない物へも移れて、画面に入りきらない一覧を最後まで送れる
-  const last = page.getByTestId('item-clapper')
+  const last = page.getByTestId('item-counterweight')
   for (let i = 0; i < 12 && !await last.evaluate((element) => element === document.activeElement); i++) await tap(page, BUTTON.down)
   await expect(last).toBeFocused()
   await expect(last).toBeInViewport()

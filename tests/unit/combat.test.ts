@@ -91,7 +91,7 @@ describe('攻撃データ', () => {
     for (let time = 0; time <= attack.activeTo + 0.001; time += DT) {
       view.update(DT, {
         position, yaw, speed: 0, yawRate: 0, verticalSpeed: 0, grounded: true,
-        action: 'attack', actionTime: time, attack: id, spell: 'bolt', gesture: 'touch', armed: true, wantsMove: false, moveAngle: 0
+        action: 'attack', actionTime: time, attack: id, spell: 'bolt', gesture: 'touch', armed: true, inCombat: false, wantsMove: false, moveAngle: 0
       })
       if (time < attack.activeFrom) continue
       view.object.updateMatrixWorld(true)

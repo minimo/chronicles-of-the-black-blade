@@ -92,6 +92,8 @@ export const PLAYER_COMBAT = {
   },
 
   armedRunSpeed: 4.3,
+  /** 敵がこの距離より近くにいれば、気付かれていなくても戦闘中とみなす (m) */
+  alertDistance: 20,
 
   draw: { duration: 0.52, attachAt: 0.2, cancelFrom: 0.32, speed: 3.4 },
   sheathe: { duration: 0.66, attachAt: 0.4, speed: 3.4 },

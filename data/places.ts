@@ -17,30 +17,30 @@ export interface ChestData {
 const near = (site: { x: number, z: number }, dx: number, dz: number) => ({ x: site.x + dx, z: site.z + dz })
 
 export const CHESTS: Record<ChestId, ChestData> = {
-  /** 遺跡の広間の奥。呪われた剣が眠る */
-  hall: { x: 0, z: -19.9, yaw: 0, items: { weepingRust: 1 } },
-  /** 狩人の小屋の軒下。リウの手鈴 */
-  hunter: { x: -107.4, z: 55.4, yaw: 1.1, gold: 15, items: { handBell: 1 } },
+  /** 遺跡の広間の奥。黒の剣の分身が眠る */
+  hall: { x: 0, z: -19.9, yaw: 0, items: { blackSword: 1 } },
+  /** 狩人の小屋の軒下。リウが兄に贈った小秤 */
+  hunter: { x: -107.4, z: 55.4, yaw: 1.1, gold: 15, items: { herbScale: 1 } },
   camp: { ...near(SITES.camp, -1.6, -10.4), yaw: 0.2, gold: 60, items: { potion: 1 } },
-  field: { ...near(SITES.field, 11.2, -4.2), yaw: -1.2, items: { bellShard: 1, potion: 1 } },
-  circle: { x: 84, z: -112, yaw: 2.4, items: { tuningFork: 1, potion: 1 } },
+  field: { ...near(SITES.field, 11.2, -4.2), yaw: -1.2, items: { balanceShard: 1, potion: 1 } },
+  circle: { x: 84, z: -112, yaw: 2.4, items: { plumbBob: 1, potion: 1 } },
   fort: { ...near(SITES.fort, 8.6, -5.2), yaw: -0.5, gold: 45, items: { starPlate: 1 } },
-  lair: { ...near(SITES.lair, -4.5, -21), yaw: 0.35, gold: 120, items: { clapper: 1 } }
+  lair: { ...near(SITES.lair, -4.5, -21), yaw: 0.35, gold: 120, items: { counterweight: 1 } }
 }
 
 /** 王国の石工が残した、刻文の石板。yaw は刻んだ面の向き */
 export const INSCRIPTIONS: Record<InscriptionId, { x: number, z: number, yaw: number, title: string, text: string }> = {
   statue: {
     x: -15.35, z: 1.3, yaw: 1.4, title: '石像の前の石板',
-    text: '「第一の鐘を吊る者、ここに立つ。響きは一つであれ、と王は言われた」\nその下に、別の手で浅く刻まれている。「一つにしてはならない」'
+    text: '「第一の腕を架ける者、ここに立つ。世界は水平のまま止まれ、と王は言われた」\nその下に、別の手で浅く刻まれている。「止めてはならない」'
   },
   platform: {
     x: 13.22, z: -0.6, yaw: -Math.PI / 2, title: '基壇の下の石板',
-    text: '「破片を継ぎ、三度吊り、三度とも落ちた。落ちるたびに、石工が十人ずつ歌い出した」\n石板の縁に、縄の擦れた溝が幾筋も残っている。'
+    text: '「破片を継ぎ、三度架け、三度とも落ちた。落ちるたびに、石工が十人ずつ、同じ向きに傾いだまま動かなくなった」\n石板の縁に、鎖の擦れた溝が幾筋も残っている。'
   },
   hall: {
     x: -4.2, z: -20.32, yaw: 0, title: '広間の石板',
-    text: '「余った破片は刃に打った。刃は人を斬るたび泣き、泣くたび冴えた。櫃に納め、鍵は湖へ捨てた」\n広間の奥に、錠の朽ちた櫃が見える。'
+    text: '「掘り当てたのは、天秤の破片だけではなかった。人の打った物ではない、黒の剣が一振り。手にした石工は、斬るたびに若返った。櫃に納め、鍵は湖へ捨てた」\n広間の奥に、錠の朽ちた櫃が見える。'
   }
 }
 
@@ -57,16 +57,16 @@ export const SHRINES: readonly { name: string, x: number, z: number, yaw: number
 
 export const ALTARS: Record<AltarId, { x: number, z: number, height: number, reach: number, name: string }> = {
   law: { ...SITES.law, height: 1.8, reach: 2.7, name: '静律の祭壇' },
-  chaos: { ...SITES.chaos, height: 1.3, reach: 2.7, name: '渦音の祭壇' }
+  chaos: { ...SITES.chaos, height: 1.3, reach: 2.7, name: '渦動の祭壇' }
 }
 
 /** 地図に載せる地名 */
 export const PLACE_NAMES: readonly { name: string, x: number, z: number, major?: boolean }[] = [
   { name: '灯守の村', ...SITES.village, major: true },
-  { name: '鐘楼跡', x: 0, z: -4, major: true },
+  { name: '天秤殿跡', x: 0, z: -4, major: true },
   { name: '静律の祭壇', ...SITES.law, major: true },
-  { name: '渦音の祭壇', ...SITES.chaos, major: true },
-  { name: '鐘喰いの窪', ...SITES.lair, major: true },
+  { name: '渦動の祭壇', ...SITES.chaos, major: true },
+  { name: '天秤喰いの窪', ...SITES.lair, major: true },
   { name: '略奪者の野営地', ...SITES.camp },
   { name: '見張り塔の跡', ...SITES.fort },
   { name: '旗立つ野', ...SITES.field },

@@ -10,7 +10,13 @@ import type { Vec3 } from '../types'
 import type { Equipment, ItemCounts } from './Inventory'
 import type { QuestRecord } from './QuestLog'
 
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 3
+
+/** 前の版の記録で使っていた、依頼と所持品の名前 */
+const RENAMED: Record<string, QuestId | ItemId> = {
+  bellEater: 'balanceEater', handBell: 'herbScale', bellShard: 'balanceShard', tuningFork: 'plumbBob', clapper: 'counterweight',
+  weepingRust: 'blackSword'
+}
 
 /** 保存する内容。ここに無いものは、読み込んだ時に初めの状態へ戻る */
 export interface SaveData {
@@ -38,6 +44,15 @@ export function toHeroName (value: string): string {
   return [...value.trim()].slice(0, NAME_LENGTH).join('') || DEFAULT_NAME
 }
 
+/** 記録のうち、身に着けている物だけを書き換える。記録した後に手に入れた物は、記録の中ではまだ持っていないため残さない */
+export function withEquipment (data: SaveData, worn: Equipment): SaveData {
+  const equipment = { ...data.equipment }
+  for (const slot of Object.keys(equipment) as EquipSlot[]) {
+    if (data.items[worn[slot]]) equipment[slot] = worn[slot]
+  }
+  return { ...data, equipment }
+}
+
 type Json = Record<string, unknown>
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -48,11 +63,24 @@ function listOf<K extends string> (value: unknown, known: Record<K, unknown>): K
   return Array.isArray(value) ? [...new Set(value.filter((id): id is K => typeof id === 'string' && keys.has(id)))] : []
 }
 
+const renamed = (value: unknown): unknown =>
+  isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [RENAMED[key] ?? key, item])) : value
+
+/** 前の版の記録は、変わった名前だけを直して読む */
+function upgrade (value: unknown): unknown {
+  if (!isObject(value) || (value.version !== 1 && value.version !== 2)) return value
+  const { equipment } = value
+  const worn = isObject(equipment)
+    ? Object.fromEntries(Object.entries(equipment).map(([slot, id]) => [slot, typeof id === 'string' ? RENAMED[id] ?? id : id])) : equipment
+  return { ...value, version: SAVE_VERSION, items: renamed(value.items), quests: renamed(value.quests), equipment: worn }
+}
+
 /**
  * 保存された内容を確かめて読み取る。古い形式や壊れた内容なら null を返す。
  * 途中の値だけが範囲を外れていれば、遊べる範囲へ収める
  */
-export function parseSave (value: unknown): SaveData | null {
+export function parseSave (stored: unknown): SaveData | null {
+  const value = upgrade(stored)
   if (!isObject(value) || value.version !== SAVE_VERSION) return null
   const { position, equipment, items, quests } = value
   if (!isObject(position) || !isNumber(position.x) || !isNumber(position.y) || !isNumber(position.z)) return null

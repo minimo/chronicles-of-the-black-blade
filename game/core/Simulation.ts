@@ -55,7 +55,7 @@ export class Simulation {
   reachableBlocked = false
   kills = 0
   private readonly spots: Spot[]
-  /** 直前の命中が剣によるものか。哭き錆の力は、剣で倒したときだけ働く */
+  /** 直前の命中が剣によるものか。黒の剣の力は、剣で倒したときだけ働く */
   private bladeStruck = false
   private hitStop = 0
   private focused: Enemy | null = null
@@ -169,13 +169,13 @@ export class Simulation {
     this.villagers.forEach((villager) => villager.setTalking(false))
   }
 
-  /** 倒した敵から報酬を得る。哭き錆で斬り伏せたなら、その響きを吸って体力に変える */
+  /** 倒した敵から報酬を得る。黒の剣で斬り伏せたなら、その魂を啜って体力に変え、相手に応じて天秤を傾ける */
   private reward (kind: Enemy['kind'], position: Vec3): void {
     this.kills++
     this.adventure.slay(kind)
-    if (!this.bladeStruck || this.adventure.inventory.equipment.sword !== 'weepingRust') return
+    if (!this.bladeStruck || this.adventure.inventory.equipment.sword !== 'blackSword') return
     this.player.heal(BALANCE.soulDrain.heal)
-    this.adventure.balance.shift(BALANCE.soulDrain.shift)
+    this.adventure.balance.shift(BALANCE.soulDrain.shift[kind])
     this.emit({ type: 'soul', position })
   }
 
@@ -210,6 +210,7 @@ export class Simulation {
     const focusYaw = this.focused && this.bearingTo(this.focused.body.position).yaw
     this.adventure.update(dt)
     this.player.modifiers = this.adventure.modifiers
+    this.player.inCombat = this.detectCombat()
     this.updateReachable()
     const { reachable } = this
     this.player.update(dt, {
@@ -232,6 +233,12 @@ export class Simulation {
     this.bolts.sweep()
 
     if (this.player.body.position.y < WORLD.killHeight) this.player.placeAt(this.onGround(WORLD.spawn.x, WORLD.spawn.z), WORLD.spawn.yaw)
+  }
+
+  /** 敵が近くにいるか、離れていても敵に気付かれていれば、戦闘中とみなす */
+  private detectCombat (): boolean {
+    return this.near(SIMULATION.activeDistance).some((enemy) =>
+      enemy.alive && (enemy.threatening || this.distanceTo(enemy) < PLAYER_COMBAT.alertDistance))
   }
 
   private updateReachable (): void {
@@ -308,7 +315,7 @@ export class Simulation {
     })
   }
 
-  /** 今の均衡で、その敵がこの土地に現れるか。鐘喰いは一度倒せば戻らない */
+  /** 今の均衡で、その敵がこの土地に現れるか。天秤喰いは一度倒せば戻らない */
   private belongs (enemy: Enemy, index: number): boolean {
     if (enemy.kind === 'beast') return !this.adventure.beastSlain
     return this.adventure.balance.allows(this.spawns[index]!.balance)
