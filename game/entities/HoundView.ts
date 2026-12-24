@@ -2,13 +2,22 @@ import type { Group } from 'three'
 import { HOUND } from '../../data/hound'
 import { HOUND_ANIMATION as ANIMATION } from '../../data/houndAnimation'
 import type { MotionSet } from '../animation/MotionSet'
-import { smoothstep } from '../core/math'
+import { lerp, smoothstep } from '../core/math'
 import type { EnemyPose } from './Enemy'
 import { hitTime, QuadrupedView, type Act } from './QuadrupedView'
 
 const RIG = {
   legs: ['frontL', 'frontR', 'hindL', 'hindR'].map((leg) => [`${leg}_upper`, `${leg}_lower`, `${leg}_cannon`] as const),
   chest: 'chest', pelvis: 'pelvis', neck: 'neck', head: 'head'
+}
+
+function reelTime (stateTime: number): number {
+  const keys = ANIMATION.reel
+  const next = keys.findIndex(([time]) => time > stateTime)
+  if (next <= 0) return keys.at(-1)![1]
+  const [from, a] = keys[next - 1]!
+  const [to, b] = keys[next]!
+  return lerp(a, b, smoothstep(from, to, stateTime))
 }
 
 /** 野犬の見た目 */
@@ -27,6 +36,7 @@ export class HoundView extends QuadrupedView {
   protected actOf ({ state, stateTime, stateLimit, hitFromLeft }: EnemyPose): Act | null {
     if (state === 'attack') return { clip: 'attack', time: stateTime, blend: 'attack' }
     if (state === 'dead') return { clip: 'dead', time: stateTime, blend: 'dead' }
+    if (state === 'reel') return { clip: 'dead', time: reelTime(stateTime), blend: 'stagger' }
     if (state !== 'stagger') return null
     const clip = hitFromLeft ? 'hitLeft' : 'hitRight'
     return { clip, time: hitTime(stateTime, stateLimit, ANIMATION.hit.peak, this.motions.clip(clip).duration), blend: 'stagger' }
@@ -38,6 +48,6 @@ export class HoundView extends QuadrupedView {
 
   protected isLoose ({ state, stateTime }: EnemyPose): boolean {
     // 飛びかかった後は、噛みつく演技をそのまま見せる
-    return state !== 'dead' && state !== 'stagger' && !(state === 'attack' && stateTime > HOUND.attack.windup)
+    return state !== 'dead' && state !== 'stagger' && state !== 'reel' && !(state === 'attack' && stateTime > HOUND.attack.windup)
   }
 }

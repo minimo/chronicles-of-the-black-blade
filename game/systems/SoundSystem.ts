@@ -62,6 +62,14 @@ export class SoundSystem {
         for (const partial of [820, 1370, 2210]) this.tone(level * 0.11, 0.3, partial * vary, partial * vary * 0.98, 'sine')
         this.hiss(level * 0.4, 0.07, 1800, 700, 0.8)
         break
+      case 'deflect':
+        // 刃が盾を滑り、澄んだ響きが長く残る
+        this.tone(level * 0.6, 0.1, 320 * vary, 130, 'triangle')
+        this.hiss(level * 0.5, 0.12, 3600, 6200, 1.2)
+        for (const [i, partial] of [1240, 1985, 3130, 4420].entries()) {
+          this.tone(level * (0.2 - i * 0.035), 0.95 - i * 0.15, partial * vary, partial * vary * 0.995, 'sine')
+        }
+        break
       case 'guardBreak':
         this.tone(level * 0.8, 0.34, 170, 45, 'triangle')
         this.hiss(level * 0.7, 0.3, 2200, 300, 0.7)

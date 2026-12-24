@@ -6,6 +6,7 @@ import { Inertia } from '../animation/Inertia'
 import { Locomotion } from '../animation/Locomotion'
 import type { MotionSet } from '../animation/MotionSet'
 import { Pose } from '../animation/Pose'
+import { ShieldSweep } from '../animation/ShieldSweep'
 import { Skeleton } from '../animation/Skeleton'
 import { StanceStep } from '../animation/StanceStep'
 import { smoothstep } from '../core/math'
@@ -25,6 +26,7 @@ export class MarauderView implements EnemyView {
   private readonly locomotion: Locomotion
   private readonly guardWalk: DirectionalWalk
   private readonly guardStep: StanceStep
+  private readonly sweep: ShieldSweep
   private readonly legs: Leg[]
   private readonly feet: Vector3[]
   private readonly stance: Vector3[]
@@ -44,6 +46,7 @@ export class MarauderView implements EnemyView {
     this.locomotion = new Locomotion(motions, skeleton, this.legs.map((leg) => ({ ...leg, pivot: 0 })), ANIMATION)
     this.guardWalk = new DirectionalWalk(motions, skeleton, this.legs, ANIMATION.guardWalk)
     this.guardStep = new StanceStep(skeleton, this.legs, ANIMATION.guardStep)
+    this.sweep = new ShieldSweep(motions, skeleton, ANIMATION.deflect)
     skeleton.update(motions.sample('guard', 0, this.pose))
     this.stance = this.legs.map(({ end }) => skeleton.positions[end]!.clone())
     this.feet = this.stance.map((position) => position.clone())
@@ -94,8 +97,10 @@ export class MarauderView implements EnemyView {
       case 'attack': return { key: move, blend: 'attack' }
       case 'stagger': return { key: 'hurt', blend: 'stagger' }
       case 'guard': return { key: 'guard', blend: 'guard' }
+      case 'reel': return { key: 'guardBreak', blend: 'guardBreak' }
       case 'guardHit':
       case 'guardBreak':
+      case 'deflect':
       case 'dead':
         return { key: state, blend: state }
       case 'alert': return { key: 'stand', blend: 'stance' }
@@ -115,6 +120,9 @@ export class MarauderView implements EnemyView {
       // 盾を持ち上げてから、構えの姿勢に落ち着く
       if (stateTime < motions.clip('guardRaise').duration) motions.sample('guardRaise', stateTime, pose)
       else motions.sample('guard', locomotion.idleTime, pose)
+    } else if (key === 'deflect') {
+      motions.sample('guard', locomotion.idleTime, pose)
+      this.sweep.apply(pose, stateTime)
     } else if (key === 'hurt') {
       motions.sample('hurt', hitTime(stateTime, stateLimit, ANIMATION.hitPeak, motions.clip('hurt').duration), pose)
     } else motions.sample(key, stateTime, pose)

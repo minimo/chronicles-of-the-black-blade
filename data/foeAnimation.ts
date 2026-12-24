@@ -16,12 +16,14 @@ export const MARAUDER_ANIMATION = {
     footGap: 0.22
   },
   guardStep: { duration: 0.24, delay: 0.17, lift: 0.07, liftDistance: 0.3 },
+  /** 主人公の攻撃を弾き返すときに、盾を外へ払う動き。項目は主人公と同じ */
+  deflect: { peak: 0.09, settle: 0.42, twist: 0.55, open: 0.4, lift: 0.3 },
   /** これより遅ければ立ち止まっているとみなす (m/s) */
   movingSpeed: 0.28,
   /** よろめきは、のけぞるまでをそのままの速さで見せ、残りの時間で立ち直る */
   hitPeak: 0.18,
   /** 動きを切り替えるときに姿勢の差を消す時間 (秒) */
-  blend: { move: 0.3, stance: 0.34, walk: 0.24, attack: 0.18, guard: 0.14, guardHit: 0.06, guardBreak: 0.09, stagger: 0.07, dead: 0.12 },
+  blend: { move: 0.3, stance: 0.34, walk: 0.24, attack: 0.18, guard: 0.14, guardHit: 0.06, guardBreak: 0.09, deflect: 0.07, stagger: 0.07, dead: 0.12 },
   maxCarrySpeed: 9,
   /** 被弾の発光の強さ */
   flash: 0.4

@@ -48,7 +48,7 @@ export interface Interaction {
 }
 
 export type PlayerAction =
-  | 'move' | 'draw' | 'sheathe' | 'attack' | 'guard' | 'guardHit' | 'guardBreak'
+  | 'move' | 'draw' | 'sheathe' | 'attack' | 'guard' | 'guardHit' | 'guardBreak' | 'deflect' | 'reel'
   | 'dodge' | 'drink' | 'cast' | 'interact' | 'hurt' | 'dead'
 
 export interface PlayerPose {
@@ -72,7 +72,7 @@ export interface PlayerPose {
   moveAngle: number
 }
 
-export type HitResult = 'ignored' | 'evaded' | 'guarded' | 'broken' | 'hurt' | 'dead'
+export type HitResult = 'ignored' | 'evaded' | 'deflected' | 'guarded' | 'broken' | 'hurt' | 'dead'
 
 const BUFFERED: readonly GameAction[] = ['attack', 'heavy', 'dodge', 'toggleWeapon', 'drawOrAttack', 'sheathe', 'sheatheOrPotion', 'potion', 'cast', 'interact']
 /** SPELL_ORDER と同じ並び */
@@ -107,6 +107,11 @@ export class Player {
   /** ガード中の移動の速度 (m/s)。体の向きとは独立している */
   private guardX = 0
   private guardZ = 0
+  private guardHeld = false
+  /** ガードを離してからの時間 (秒) */
+  private guardRest = Infinity
+  /** ジャストガードになる残り時間 (秒) */
+  private deflectWindow = 0
   private dodgeYaw = 0
   /** 跳躍攻撃の向きと、跳ぶ距離の割合 */
   private leapYaw = 0
@@ -200,10 +205,25 @@ export class Player {
     }
 
     this.wantsMove = Math.hypot(intent.x, intent.y) > 0.1
+    this.updateDeflect(dt, intent.guard)
     this.transition(intent)
     this.updateStamina(dt, intent)
     this.updateMagic(dt)
     this.act(dt, intent)
+  }
+
+  /** ジャストガードの受付時間は、構えが始まった時ではなく、ガードを押した瞬間から数える。押し続けていれば開き直さない */
+  private updateDeflect (dt: number, held: boolean): void {
+    const { window, rest } = COMBAT.deflect
+    if (!held) {
+      this.guardRest += dt
+      this.deflectWindow = 0
+    } else if (this.guardHeld) this.deflectWindow = Math.max(0, this.deflectWindow - dt)
+    else {
+      this.deflectWindow = this.guardRest >= rest ? window : 0
+      this.guardRest = 0
+    }
+    this.guardHeld = held
   }
 
   // ---- 状態遷移 ----
@@ -247,13 +267,19 @@ export class Player {
         if (!intent.guard) this.finish()
         break
       case 'guardHit':
-        if (time >= COMBAT.guard.hitCancelFrom && (this.tryDodge(intent) || this.tryAttack())) break
-        if (time >= COMBAT.guard.hitDuration) {
+      case 'deflect': {
+        const { guard, deflect } = COMBAT
+        const [cancelFrom, duration] = this.currentAction === 'deflect'
+          ? [deflect.cancelFrom, deflect.duration]
+          : [guard.hitCancelFrom, guard.hitDuration]
+        if (time >= cancelFrom && (this.tryDodge(intent) || this.tryAttack())) break
+        if (time >= duration) {
           this.begin(intent.guard ? 'guard' : 'move')
           // 続けて構えている間は、防御が途切れないようにする
           if (intent.guard) this.actionTime = COMBAT.guard.raiseTime
         }
         break
+      }
       case 'dodge':
         if (time >= COMBAT.dodge.cancelFrom && this.tryAct(intent)) break
         if (time >= COMBAT.dodge.duration) this.finish()
@@ -289,6 +315,16 @@ export class Player {
       }
       case 'guardBreak':
         if (time >= COMBAT.guard.breakDuration) this.finish()
+        break
+      case 'reel':
+        if (time >= COMBAT.reel.cancelFrom) {
+          if (this.tryDodge(intent)) break
+          if (intent.guard) {
+            this.begin('guard')
+            break
+          }
+        }
+        if (time >= COMBAT.reel.duration) this.finish()
         break
       case 'hurt':
         if (time >= COMBAT.hurt.duration) this.finish()
@@ -567,6 +603,7 @@ export class Player {
         return
 
       case 'guardHit':
+      case 'deflect':
         this.faceFocus(dt, intent)
         this.advance(dt, body.yaw, 0)
         return
@@ -719,9 +756,18 @@ export class Player {
     const length = Math.hypot(dx, dz) || 1
     const recoil = (strength: number) => this.body.addImpulse((-dx / length) * strength * force, (-dz / length) * strength * force)
 
-    const guarding = this.currentAction === 'guardHit' ||
-      (this.currentAction === 'guard' && this.actionTime >= COMBAT.guard.raiseTime)
+    const { currentAction } = this
     const facing = Math.abs(wrapAngle(Math.atan2(dx, dz) - this.body.yaw)) <= COMBAT.guard.halfAngle
+    // 押した直後ほど「当たる直前」なので、盾が上がり切るのを待たずに弾く
+    if (facing && this.deflectWindow > 0 && (currentAction === 'guard' || currentAction === 'deflect')) {
+      // 弾けたら、次の攻撃にもすぐ構え直せる
+      this.guardRest = Infinity
+      recoil(COMBAT.deflect.knockback)
+      this.begin('deflect')
+      return 'deflected'
+    }
+    const guarding = currentAction === 'guardHit' || currentAction === 'deflect' ||
+      (currentAction === 'guard' && this.actionTime >= COMBAT.guard.raiseTime)
     let taken = damage
     let broken = false
     if (guarding && facing) {
@@ -750,6 +796,14 @@ export class Player {
     this.begin(broken ? 'guardBreak' : 'hurt')
     this.invulnerable = (broken ? COMBAT.guard.breakDuration : COMBAT.hurt.duration) + COMBAT.hurt.invulnerableAfter
     return broken ? 'broken' : 'hurt'
+  }
+
+  /** 攻撃を弾き返され、よろける */
+  reel (direction: Vec3): void {
+    const { knockback } = COMBAT.reel
+    this.buffer = null
+    this.body.addImpulse(direction.x * knockback, direction.z * knockback)
+    this.begin('reel')
   }
 
   /** 前回と今回の更新結果を補間した、描画用の姿勢 */
@@ -794,6 +848,8 @@ export class Player {
     this.invulnerable = 0
     this.barrier = 0
     this.touch = null
+    this.guardRest = Infinity
+    this.deflectWindow = 0
     for (const spell of SPELL_ORDER) this.cooldowns[spell] = 0
     this.struck.clear()
     this.finish()

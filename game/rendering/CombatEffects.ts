@@ -100,14 +100,18 @@ export class CombatEffects {
   }
 
   handle (event: CombatEvent): void {
-    const { perHit, perGuard } = EFFECTS.sparks
-    const { spark, guardSpark } = EFFECTS.colors
+    const { perHit, perGuard, perDeflect } = EFFECTS.sparks
+    const { spark, guardSpark, deflectSpark } = EFFECTS.colors
     if (event.type === 'hit') {
       this.burst(event.position, event.direction, event.heavy ? perHit * 2 : perHit, spark)
       this.flash(event.position, event.heavy ? 1.7 : 1)
     } else if (event.type === 'guard' || event.type === 'guardBreak') {
       this.burst(event.position, { x: -event.direction.x, y: 0, z: -event.direction.z }, perGuard, guardSpark)
       this.flash(event.position, 1)
+    } else if (event.type === 'deflect') {
+      // ふつうのガードと見分けられるように、大きく四方へ散らす
+      this.burst(event.position, { x: 0, y: 0, z: 0 }, perDeflect, deflectSpark)
+      this.flash(event.position, 2.6)
     } else if (event.type === 'hurt') {
       this.flash(event.position, 1.2)
     } else if (event.type === 'stomp') {

@@ -1,5 +1,5 @@
 import { PLAYER_COMBAT } from '../../data/combat'
-import { closestSegmentPoints, lerp } from '../core/math'
+import { clamp, closestSegmentPoints, lerp } from '../core/math'
 import type { Enemy, StrikeSource } from '../entities/Enemy'
 import type { Player } from '../entities/Player'
 import type { Vec3 } from '../types'
@@ -15,6 +15,14 @@ function horizontalDirection (from: Vec3, to: Vec3): Vec3 {
   const dz = to.z - from.z
   const length = Math.hypot(dx, dz) || 1
   return { x: dx / length, y: 0, z: dz / length }
+}
+
+/** 弾いた側が構えている盾の位置。攻撃の線と体が接した点では、輪になって広がる衝撃や頭上から来る刃で盾から外れる */
+function shieldPoint (holder: Vec3, toward: Vec3, height: number): Vec3 {
+  const { reach, low, high } = PLAYER_COMBAT.deflect.shield
+  return {
+    x: holder.x + toward.x * reach, y: clamp(height, holder.y + low, holder.y + high), z: holder.z + toward.z * reach
+  }
 }
 
 /** 刃の軌跡と敵の部位が接した点を探す。触れた部位のうち倍率の最も高いものを返す */
@@ -66,6 +74,14 @@ export function resolveCombat (
       const outcome = enemy.receiveHit({
         part: contact.part, damage: attack.damage * player.power * contact.multiplier, stagger: attack.stagger, heavy, direction, knockback: attack.knockback
       })
+      // 弾き返されたら攻撃はそこで途切れ、ほかの敵にも届かない
+      if (outcome === 'deflected') {
+        const back = { x: -direction.x, y: 0, z: -direction.z }
+        emit({ type: 'deflect', position: shieldPoint(enemy.body.position, back, contact.point.y), direction })
+        player.reel(back)
+        hitStop = Math.max(hitStop, PLAYER_COMBAT.deflect.hitStop)
+        break
+      }
       // 盾で受けられたら、火花は斬った側へ散る
       if (outcome === 'guarded') emit({ type: 'guard', position: contact.point, direction })
       else emit({ type: 'hit', position: contact.point, direction, heavy })
@@ -87,9 +103,16 @@ export function resolveCombat (
     if (result === 'evaded' || result === 'ignored') continue
     source.consumeStrike()
     const direction = horizontalDirection(source.origin, player.body.position)
+    const back = { x: -direction.x, y: 0, z: -direction.z }
+    if (result === 'deflected') {
+      emit({ type: 'deflect', position: shieldPoint(player.body.position, back, point.y), direction })
+      source.reel(back)
+      hitStop = Math.max(hitStop, PLAYER_COMBAT.deflect.hitStop)
+      continue
+    }
     if (result === 'guarded') {
       emit({ type: 'guard', position: point, direction })
-      source.recoil({ x: -direction.x, y: 0, z: -direction.z })
+      source.recoil(back)
       hitStop = Math.max(hitStop, PLAYER_COMBAT.guard.hitStop)
       continue
     }

@@ -41,6 +41,7 @@ describe('手に持った盾', () => {
     ['走り', { speed: 4.3, wantsMove: true }, 2],
     ['ガード', { action: 'guard' }, 1],
     ['ガードで受ける', { action: 'guardHit' }, PLAYER_COMBAT.guard.hitDuration],
+    ['弾く', { action: 'deflect' }, PLAYER_COMBAT.deflect.duration],
     ...(Object.keys(ATTACKS) as AttackId[]).map((attack): [string, Partial<PlayerPose>, number] =>
       [attack, { action: 'attack', attack }, ATTACKS[attack].duration])
   ]

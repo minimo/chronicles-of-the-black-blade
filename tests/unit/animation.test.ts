@@ -93,13 +93,15 @@ describe('動きのファイル', () => {
   })
 
   it('演技の長さが、行動の長さより短くない', () => {
-    const { draw, sheathe, dodge, potion, guard, hurt } = PLAYER_COMBAT
+    const { draw, sheathe, dodge, potion, guard, hurt, reel } = PLAYER_COMBAT
     const pairs: [string, number][] = [
       ['draw', draw.duration], ['sheathe', sheathe.duration], ['dodge', dodge.duration], ['drink', potion.duration],
-      ['guardHit', guard.hitDuration], ['guardBreak', guard.breakDuration], ['hurtArmed', hurt.duration]
+      ['guardHit', guard.hitDuration], ['guardBreak', guard.breakDuration], ['hurtArmed', hurt.duration],
+      ['guardBreak', reel.duration]
     ]
     for (const [clip, duration] of pairs) expect(hero.clip(clip).duration, clip).toBeGreaterThan(duration - 0.02)
     expect(wolf.clip('attack').duration).toBeCloseTo(HOUND.attack.duration, 2)
+    expect(HOUND_ANIMATION.reel.at(-1)![0]).toBeCloseTo(HOUND.reel.duration, 2)
   })
 
   it.each([['主人公', hero], ['狼', wolf]] as const)('%s の繰り返す動きは、終わりと始まりがつながる', (_, motions) => {
@@ -317,6 +319,31 @@ describe('盾を構えたままの移動', () => {
     expect(slips.length).toBeGreaterThan(200)
     expect(slips[Math.floor(slips.length * 0.9)]).toBeLessThan(0.1)
     expect(steps).toBeGreaterThan(3)
+  })
+
+  it('ジャストガードでは、足を動かさずに盾を外へ大きく払い、構えに戻る', () => {
+    const { duration } = PLAYER_COMBAT.deflect
+    const hand = hero.indexOf('LeftHand')
+    const last = 60 + Math.round(duration / DT)
+    const start = new Vector3()
+    const stance = feet.map(() => new Vector3())
+    let widest = 0
+    play(last + 30, (i) => {
+      if (i < 60) return {}
+      return i < last ? { action: 'deflect', actionTime: (i - 60) * DT } : { actionTime: PLAYER_COMBAT.guard.raiseTime + (i - last) * DT }
+    }, (skeleton, i) => {
+      const position = skeleton.positions[hand]!
+      if (i === 59) {
+        start.copy(position)
+        feet.forEach((foot, k) => stance[k]!.copy(skeleton.positions[foot]!))
+      }
+      if (i < 60) return
+      // 左が正
+      widest = Math.max(widest, position.x - start.x)
+      feet.forEach((foot, k) => expect(skeleton.positions[foot]!.distanceTo(stance[k]!)).toBeLessThan(0.03))
+      if (i === last + 29) expect(position.distanceTo(start)).toBeLessThan(0.05)
+    })
+    expect(widest).toBeGreaterThan(0.2)
   })
 
   it('立ったまま構えるとき、体が前後へ飛ばない', () => {

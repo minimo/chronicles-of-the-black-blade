@@ -73,7 +73,7 @@ export class Bolts {
         const outcome = enemy.receiveHit({
           part: box.part, damage: BOLT.damage * scale * box.multiplier, stagger: BOLT.stagger, heavy: false, direction, knockback: BOLT.knockback
         })
-        if (outcome === 'guarded') this.emit({ type: 'guard', position: bolt.position, direction })
+        if (outcome !== 'hurt') this.emit({ type: outcome === 'deflected' ? 'deflect' : 'guard', position: bolt.position, direction })
         bolt.spent = true
         break
       }

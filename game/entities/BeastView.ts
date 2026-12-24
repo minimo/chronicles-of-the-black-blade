@@ -19,6 +19,7 @@ const ACTS: Partial<Record<EnemyPose['state'], { clip: string, blend: Act['blend
   chargeReady: { clip: 'chargeReady', blend: 'attack' },
   chargeStop: { clip: 'chargeStop', blend: 'stagger' },
   stagger: { clip: 'flinch', blend: 'stagger' },
+  reel: { clip: 'flinch', blend: 'stagger' },
   topple: { clip: 'topple', blend: 'stagger' },
   dead: { clip: 'dead', blend: 'dead' }
 }

@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { BEAST } from '../../data/beast'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { HOUND } from '../../data/hound'
 import { MARAUDER } from '../../data/marauder'
 import { SIMULATION } from '../../data/simulation'
 import { ORB, WRAITH } from '../../data/wraith'
 import type { EnemyKind } from '../../data/world'
+import { wrapAngle } from '../../game/core/math'
 import { Simulation } from '../../game/core/Simulation'
 import type { Enemy, EnemyHit } from '../../game/entities/Enemy'
 import type { PlayerIntent } from '../../game/entities/Player'
@@ -54,6 +56,137 @@ function until (enemy: Enemy, state: string, seconds = 20): void {
 }
 const distanceTo = (enemy: Enemy) =>
   Math.hypot(enemy.body.position.x - sim.player.body.position.x, enemy.body.position.z - sim.player.body.position.z)
+
+describe('ジャストガード', () => {
+  const { deflect } = PLAYER_COMBAT
+  const LAIR = { x: 20, z: -200 }
+
+  /** 敵の判定が触れる直前にガードを押し、弾くまで進める。y は、相手へ歩み寄る入力 */
+  function deflectNext (foe: Enemy, y = 0, accept: () => boolean = () => true): void {
+    sim.player.press('toggleWeapon')
+    run(0.6)
+    for (let i = 0; i < 60 * 60 && count('deflect') === 0; i++) {
+      const { player } = sim
+      player.health = PLAYER_COMBAT.maxHealth
+      const { x, z } = player.body.position
+      const cameraYaw = Math.atan2(foe.body.position.x - x, foe.body.position.z - z)
+      player.body.turnToward(cameraYaw, 1)
+      const { state, stateTime, move } = foe.getPose(1)
+      const from = {
+        marauder: MARAUDER.attacks[move as 'slash']?.activeFrom, wraith: WRAITH.burst.activeFrom,
+        hound: HOUND.attack.windup, beast: BEAST.moves[move as 'swipeL']?.activeFrom
+      }[foe.kind]
+      const guard = accept() && state === 'attack' && move !== 'cast' && from !== undefined && stateTime > from - 0.03
+      sim.step(DT, { ...IDLE, y, cameraYaw, guard })
+    }
+    expect(count('deflect')).toBe(1)
+  }
+
+  it.each([['hound', 5, HOUND], ['marauder', 5, MARAUDER], ['wraith', 2, WRAITH]] as const)('%s の攻撃を弾くと、よろけて動けなくなる', async (kind, distance, data) => {
+    const foe = await face(kind, distance)
+    deflectNext(foe)
+    const { health, stamina, body } = sim.player
+    expect(health).toBe(PLAYER_COMBAT.maxHealth)
+    // 火花は、敵の側へ構えた盾から散る
+    const spark = events.find(({ type }) => type === 'deflect')!.position
+    const toFoe = Math.atan2(foe.body.position.x - body.position.x, foe.body.position.z - body.position.z)
+    expect(Math.hypot(spark.x - body.position.x, spark.z - body.position.z)).toBeCloseTo(deflect.shield.reach, 1)
+    expect(Math.abs(wrapAngle(Math.atan2(spark.x - body.position.x, spark.z - body.position.z) - toFoe))).toBeLessThan(0.2)
+    expect(stateOf(foe)).toBe('reel')
+    let reeling = 0
+    run(3, {}, () => {
+      if (stateOf(foe) !== 'reel') return true
+      expect(foe.attacking).toBe(false)
+      reeling += DT
+    })
+    expect(reeling).toBeCloseTo(data.reel.duration + deflect.hitStop, 1)
+    expect(sim.player.stamina).toBeGreaterThanOrEqual(stamina)
+  })
+
+  it('鐘喰いの爪も弾けるが、咆哮は防ぐだけでよろけさせられない', async () => {
+    const foe = await face('beast', 4, LAIR)
+    deflectNext(foe, 1, () => foe.getPose(1).move.startsWith('swipe'))
+    expect(stateOf(foe)).toBe('reel')
+    run(BEAST.reel.duration + deflect.hitStop + 0.1)
+    expect(stateOf(foe)).not.toBe('reel')
+
+    Reflect.apply(Reflect.get(foe, 'enter') as (state: string, move: string) => void, foe, ['attack', 'roar'])
+    foe.reel({ x: 0, y: 0, z: 1 })
+    expect(stateOf(foe)).toBe('attack')
+  })
+
+  it('よろけている相手を斬っても、立ち直りは早まらない', async () => {
+    const foe = await face('hound', 3)
+    foe.reel({ x: 0, y: 0, z: 1 })
+    foe.receiveHit(blow({ damage: 1, stagger: 0.1 }))
+    expect(stateOf(foe)).toBe('stagger')
+    run(HOUND.reel.duration - 0.1)
+    expect(stateOf(foe)).toBe('stagger')
+    run(0.2)
+    expect(stateOf(foe)).not.toBe('stagger')
+  })
+
+  it('魔力の塊も弾ける。離れている亡霊はよろけない', async () => {
+    const foe = await face('wraith', 60)
+    sim.player.press('toggleWeapon')
+    run(1)
+    const { x, y, z } = sim.player.body.position
+    sim.projectiles.launch({ x, y: y + 1.3, z: z + 5 }, sim.player.body.position)
+    run(1.5, {}, () => sim.projectiles.active[0]!.position.z - z < 1)
+    run(0.5, { guard: true })
+    expect([count('deflect'), count('guard'), count('orbBurst')]).toEqual([1, 0, 1])
+    expect(sim.player.health).toBe(PLAYER_COMBAT.maxHealth)
+    expect(stateOf(foe)).not.toBe('reel')
+  })
+
+  /** 間合いを計っている略奪者へ斬りかかり、結果の出来事を返す */
+  function strike (foe: Enemy, attack: 'attack' | 'heavy'): CombatEvent['type'] | null {
+    sim.reset()
+    place(0, 12, 0)
+    sim.player.press('toggleWeapon')
+    run(0.6)
+    foe.body.teleport({ ...sim.player.body.position, z: 13.7 }, Math.PI)
+    until(foe, 'circle')
+    foe.body.teleport({ ...sim.player.body.position, z: sim.player.body.position.z + 1.7 }, Math.PI)
+    sim.player.body.turnToward(0, 9)
+    sim.physics.step()
+    events.length = 0
+    sim.player.press(attack)
+    run(0.75, {}, () => events.some(({ type }) => type === 'hit' || type === 'guard' || type === 'deflect'))
+    return events.find(({ type }) => type === 'hit' || type === 'guard' || type === 'deflect')?.type ?? null
+  }
+
+  it('略奪者は稀に軽い攻撃を弾き返し、よろけた主人公へ斬り返す', async () => {
+    const foe = await face('marauder', 1.7)
+    const results: Record<string, number> = {}
+    let countered = false
+    for (let i = 0; i < 120; i++) {
+      const result = strike(foe, 'attack') ?? 'none'
+      results[result] = (results[result] ?? 0) + 1
+      if (result !== 'deflect') continue
+      const { player } = sim
+      expect(player.action).toBe('reel')
+      expect([player.health, foe.health]).toEqual([PLAYER_COMBAT.maxHealth, MARAUDER.maxHealth])
+      expect(stateOf(foe)).toBe('deflect')
+      // よろけても、斬り返される前に構え直せる
+      run(deflect.hitStop + PLAYER_COMBAT.reel.cancelFrom + DT * 2, { guard: true })
+      expect(player.action).toBe('guard')
+      countered ||= stateOf(foe) === 'attack'
+      run(1, { guard: true })
+      expect(player.health).toBe(PLAYER_COMBAT.maxHealth)
+    }
+    // 稀だが、必ず起こりうる
+    expect(results.deflect).toBeGreaterThanOrEqual(3)
+    expect(results.deflect).toBeLessThan(120 * 0.25)
+    expect(results.deflect).toBeLessThan(results.guard!)
+    expect(countered).toBe(true)
+  })
+
+  it('強攻撃は弾き返されない', async () => {
+    const foe = await face('marauder', 1.7)
+    for (let i = 0; i < 40; i++) expect(strike(foe, 'heavy')).not.toBe('deflect')
+  })
+})
 
 describe('略奪者', () => {
   it('気付くと駆け寄り、間合いを計ってから、予備動作のある攻撃で斬る', async () => {

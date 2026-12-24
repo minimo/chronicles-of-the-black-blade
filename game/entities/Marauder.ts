@@ -4,7 +4,7 @@ import { clamp, lerp, wrapAngle } from '../core/math'
 import type { BladeSegment } from '../systems/attackMotion'
 import { mixNumber, mixTuple, sampleTrack } from '../systems/motionTracks'
 import type { Vec3, Vec3Tuple } from '../types'
-import type { EnemyHit, EnemyState, Hurtbox, Strike } from './Enemy'
+import type { EnemyHit, EnemyHitResult, EnemyState, Hurtbox, Strike } from './Enemy'
 import { EnemyBase, type EnemyEnvironment, type Quarry } from './EnemyBase'
 
 /** 判定を細かく調べるために、1回の更新で刃の通り道を分ける数 */
@@ -25,6 +25,8 @@ export class Marauder extends EnemyBase {
   private wasSwinging = false
   /** 反撃に出ていて、よろめかないか */
   private defiant = false
+  /** 今の構えで、受けた攻撃を弾き返そうとしているか */
+  private deflecting = false
   /** 次に出す攻撃。間合いを計り終えたら、その距離まで動いてから斬る */
   private plan: MarauderAttack = 'slash'
 
@@ -44,6 +46,7 @@ export class Marauder extends EnemyBase {
   protected override begin (state: EnemyState): void {
     const { spar, guard } = MARAUDER
     this.defiant = false
+    this.deflecting = false
     if (state === 'alert') this.emit({ type: 'growl', kind: 'marauder', position: this.body.position })
     if (state === 'circle') {
       this.stateLimit = lerp(spar.minTime, spar.maxTime, this.random())
@@ -54,6 +57,7 @@ export class Marauder extends EnemyBase {
     if (state === 'guard') this.stateLimit = lerp(guard.minTime, guard.maxTime, this.random())
     if (state === 'guardHit') this.stateLimit = guard.hitDuration
     if (state === 'guardBreak') this.stateLimit = guard.breakDuration
+    if (state === 'deflect') this.stateLimit = MARAUDER.deflect.duration
   }
 
   protected fight (dt: number, quarry: Quarry): void {
@@ -72,8 +76,10 @@ export class Marauder extends EnemyBase {
         else if (distance < MARAUDER.chase.stopDistance && this.sees(player, direction)) this.enter('circle')
         break
       case 'circle':
-        if (provoked && distance < MARAUDER.guard.distance && this.random() < MARAUDER.guard.chance) this.enter('guard')
-        else this.spar(dt, quarry)
+        if (provoked && distance < MARAUDER.guard.distance && this.random() < MARAUDER.guard.chance) {
+          this.enter('guard')
+          this.deflecting = this.random() < MARAUDER.deflect.chance
+        } else this.spar(dt, quarry)
         break
       case 'guard':
         this.drive(dt, 0, 0, direction)
@@ -85,6 +91,13 @@ export class Marauder extends EnemyBase {
         // 構えは解かず、続く攻撃にも備える
         this.enter('guard')
         this.stateTime = this.previousStateTime = MARAUDER.guard.raiseTime
+        break
+      case 'deflect':
+        this.drive(dt, 0, 0, direction)
+        if (this.stateTime < this.stateLimit) break
+        // よろけた相手に届くなら、そのまま斬り返す
+        if (quarry.mayAttack && distance <= MARAUDER.attacks.slash.to) this.startAttack('slash', distance)
+        else this.enter('circle')
         break
       case 'attack':
         this.attack(dt, quarry)
@@ -134,11 +147,15 @@ export class Marauder extends EnemyBase {
     if (this.stateTime >= duration) this.enter('circle')
   }
 
-  override receiveHit (hit: EnemyHit): 'hurt' | 'guarded' {
-    const { guard } = MARAUDER
-    const raised = this.state === 'guardHit' || (this.state === 'guard' && this.stateTime >= guard.raiseTime)
+  override receiveHit (hit: EnemyHit): EnemyHitResult {
+    const { guard, deflect } = MARAUDER
+    const raised = this.state === 'guardHit' || this.state === 'deflect' || (this.state === 'guard' && this.stateTime >= guard.raiseTime)
     const facing = Math.abs(wrapAngle(Math.atan2(-hit.direction.x, -hit.direction.z) - this.body.yaw)) <= guard.halfAngle
     if (!this.alive || !raised || !facing) return super.receiveHit(hit)
+    if (this.deflecting && !hit.heavy && this.stateTime <= deflect.window) {
+      this.enter('deflect')
+      return 'deflected'
+    }
     this.poise -= hit.heavy ? guard.heavyPoise : hit.damage
     this.body.addImpulse(hit.direction.x * guard.knockback, hit.direction.z * guard.knockback)
     const broken = this.poise <= 0

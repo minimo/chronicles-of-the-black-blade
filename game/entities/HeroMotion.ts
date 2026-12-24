@@ -5,6 +5,7 @@ import { Inertia } from '../animation/Inertia'
 import { Locomotion } from '../animation/Locomotion'
 import type { MotionSet } from '../animation/MotionSet'
 import { Pose, type BoneMask } from '../animation/Pose'
+import { ShieldSweep } from '../animation/ShieldSweep'
 import type { Skeleton } from '../animation/Skeleton'
 import { StanceStep } from '../animation/StanceStep'
 import { StanceTurn } from '../animation/StanceTurn'
@@ -31,6 +32,7 @@ export class HeroMotion {
   private readonly guardWalk: DirectionalWalk
   private readonly guardStep: StanceStep
   private readonly guardTurn: StanceTurn
+  private readonly sweep: ShieldSweep
   /** 直前のコマで見えていた両足の位置と、構えて止まったときの両足の位置 */
   private readonly feet: Vector3[]
   private readonly guardStance: Vector3[]
@@ -67,6 +69,7 @@ export class HeroMotion {
     this.guardWalk = new DirectionalWalk(motions, skeleton, this.legs, ANIMATION.guardWalk)
     this.guardStep = new StanceStep(skeleton, this.legs, ANIMATION.guardStep)
     this.guardTurn = new StanceTurn(skeleton, this.legs, ANIMATION.guardTurn)
+    this.sweep = new ShieldSweep(motions, skeleton, ANIMATION.deflect)
     skeleton.update(motions.sample('guard', 0, this.layer))
     this.guardStance = this.legs.map(({ end }) => skeleton.positions[end]!.clone())
     this.feet = this.guardStance.map((position) => position.clone())
@@ -80,7 +83,9 @@ export class HeroMotion {
     this.updateStop(dt, state)
     this.updateLanding(dt, state)
     const previousAction = this.lastAction
-    if (state.action === 'guard' && previousAction !== 'guard') this.guardRaised = previousAction === 'guardHit'
+    if (state.action === 'guard' && previousAction !== 'guard') {
+      this.guardRaised = previousAction === 'guardHit' || previousAction === 'deflect'
+    }
     this.lastAction = state.action
 
     this.updateGuardWalk(dt, state)
@@ -165,6 +170,13 @@ export class HeroMotion {
         else motions.sample('guard', this.locomotion.idleTime, pose)
         return
       }
+      case 'deflect':
+        motions.sample('guard', this.locomotion.idleTime, pose)
+        this.sweep.apply(pose, time)
+        return
+      case 'reel':
+        motions.sample('guardBreak', time, pose)
+        return
       case 'guardHit':
       case 'guardBreak':
       case 'dead':

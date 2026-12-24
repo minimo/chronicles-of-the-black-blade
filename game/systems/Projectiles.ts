@@ -25,6 +25,9 @@ class Orb extends Missile implements StrikeSource {
   }
 
   recoil (): void {}
+
+  /** 弾かれても、放った亡霊は離れているためよろけない */
+  reel (): void {}
 }
 
 /** 亡霊の放った魔力の塊を動かす。壁や地面に当たれば弾けて消える */

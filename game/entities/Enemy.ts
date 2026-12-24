@@ -5,7 +5,9 @@ import type { CharacterBody } from './CharacterBody'
 export type EnemyState =
   | 'idle' | 'patrol' | 'alert' | 'chase' | 'circle' | 'attack' | 'stagger' | 'dead'
   // 盾で受ける敵
-  | 'guard' | 'guardHit' | 'guardBreak'
+  | 'guard' | 'guardHit' | 'guardBreak' | 'deflect'
+  // 攻撃を弾かれてよろけている
+  | 'reel'
   // 大型の獣
   | 'chargeReady' | 'charge' | 'chargeStop' | 'topple'
 
@@ -45,6 +47,8 @@ export interface StrikeSource {
   consumeStrike (): void
   /** 盾で受け止められたときの反動 */
   recoil (direction: Vec3): void
+  /** ジャストガードで弾かれ、よろける */
+  reel (direction: Vec3): void
 }
 
 export interface EnemyHit {
@@ -56,6 +60,9 @@ export interface EnemyHit {
   direction: Vec3
   knockback: number
 }
+
+/** 盾で防いだら guarded、ジャストガードで弾き返したら deflected */
+export type EnemyHitResult = 'hurt' | 'guarded' | 'deflected'
 
 export interface EnemyPose {
   position: Vec3
@@ -101,8 +108,7 @@ export interface Enemy extends StrikeSource {
   /** 遠くで止めている間の時間の経過。倒れてからの時間だけを進める */
   rest (dt: number): void
   hurtboxes (): Hurtbox[]
-  /** 攻撃を受ける。盾で防いだら guarded を返す */
-  receiveHit (hit: EnemyHit): 'hurt' | 'guarded'
+  receiveHit (hit: EnemyHit): EnemyHitResult
   readonly readyToRespawn: boolean
   respawn (): void
   /** 倒さずに、この土地から去らせる。respawn で戻る */

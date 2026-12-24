@@ -5,7 +5,7 @@ import type { CombatEvent } from '../systems/combatEvents'
 import type { PhysicsWorld } from '../systems/PhysicsWorld'
 import type { Vec3, Vec3Tuple } from '../types'
 import { CharacterBody } from './CharacterBody'
-import type { Enemy, EnemyContext, EnemyHit, EnemyPose, EnemyState, Hurtbox, Strike } from './Enemy'
+import type { Enemy, EnemyContext, EnemyHit, EnemyHitResult, EnemyPose, EnemyState, Hurtbox, Strike } from './Enemy'
 
 /** どの敵にも共通する調整値 */
 export interface EnemySettings {
@@ -22,6 +22,8 @@ export interface EnemySettings {
   respawnTime: number
   /** 続けて hits 回よろめかされたら、踏みとどまって反撃する。recovery は数え直すまでの時間 (秒) */
   composure?: { hits: number, recovery: number }
+  /** 攻撃を弾かれたとき、よろける時間 (秒) と押される強さ */
+  reel: { duration: number, knockback: number }
   simultaneous: number
   markerHeight: number
 }
@@ -46,7 +48,7 @@ export interface Quarry {
 const RECOVERY = 0.05
 const CALM: readonly EnemyState[] = ['idle', 'patrol', 'dead']
 /** 自分の意思で動けない状態 */
-const HELPLESS: readonly EnemyState[] = ['stagger', 'guardBreak', 'topple', 'dead']
+const HELPLESS: readonly EnemyState[] = ['stagger', 'guardBreak', 'reel', 'topple', 'dead']
 
 /** 敵に共通する状態機械、移動、被弾の処理。待機と巡回はここで行い、戦い方は種類ごとに決める */
 export abstract class EnemyBase implements Enemy {
@@ -270,7 +272,17 @@ export abstract class EnemyBase implements Enemy {
     this.body.addImpulse(direction.x * 4, direction.z * 4)
   }
 
-  receiveHit (hit: EnemyHit): 'hurt' | 'guarded' {
+  reel (direction: Vec3): void {
+    if (!this.alive) return
+    const { duration, knockback } = this.settings.reel
+    this.velocityX = 0
+    this.velocityZ = 0
+    this.body.addImpulse(direction.x * knockback, direction.z * knockback)
+    this.enter('reel')
+    this.stateLimit = duration
+  }
+
+  receiveHit (hit: EnemyHit): EnemyHitResult {
     if (!this.alive) return 'hurt'
     const { direction, damage } = hit
     this.health -= damage
@@ -298,8 +310,10 @@ export abstract class EnemyBase implements Enemy {
       this.staggers = 0
       return this.retaliate()
     }
+    // 弾かれてよろけている間に斬られても、立ち直りは早まらない
+    const reeling = this.state === 'reel' ? this.stateLimit - this.stateTime : 0
     this.enter('stagger')
-    this.stateLimit = stagger
+    this.stateLimit = Math.max(stagger, reeling)
   }
 
   getPose (alpha: number): EnemyPose {

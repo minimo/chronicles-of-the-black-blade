@@ -30,6 +30,8 @@ export const HOUND = {
     /** 主人公を押す強さの倍率 */
     force: 1
   },
+  /** 攻撃を弾かれたとき、よろける時間 (秒) と押される強さ */
+  reel: { duration: 1.3, knockback: 6 },
   /** 群れで同時に飛びかかれる数 */
   simultaneous: 1,
 

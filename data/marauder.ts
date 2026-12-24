@@ -45,6 +45,13 @@ export const MARAUDER = {
     /** 受け止められる攻撃の合計。強攻撃と跳躍攻撃はまとめて削る */
     poise: 40, heavyPoise: 60, recovery: 9
   },
+  /**
+   * 稀に、構えた直後に受けた軽い攻撃を弾き返す。chance は構えたときに弾こうとする確率、
+   * window は構えてから弾ける時間、duration は盾を払う動作の長さ (秒)。払った後、届く距離なら斬り返す
+   */
+  deflect: { chance: 0.2, window: 0.34, duration: 0.3 },
+  /** 攻撃を弾かれたとき、よろける時間 (秒) と押される強さ */
+  reel: { duration: 1.35, knockback: 3.5 },
   attacks: {
     // 右上から斬り下ろす
     slash: { trackUntil: 0.46, activeFrom: 0.6, activeTo: 0.76, duration: 1.5, damage: 18, force: 1, from: 0, to: 2.1 },

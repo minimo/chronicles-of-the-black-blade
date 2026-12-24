@@ -388,9 +388,10 @@ export class GameEngine {
     this.effects.handle(event)
     this.sound.handle(event)
     noticesFor(event).forEach((notice) => this.events.emit('noticed', notice))
-    const { hit, heavyHit, guard, hurt, roar, stomp, range } = EFFECTS.shake
+    const { hit, heavyHit, guard, deflect, hurt, roar, stomp, range } = EFFECTS.shake
     if (event.type === 'hit') this.shake = Math.max(this.shake, event.heavy ? heavyHit : hit)
     if (event.type === 'guard') this.shake = Math.max(this.shake, guard)
+    if (event.type === 'deflect') this.shake = Math.max(this.shake, deflect)
     if (event.type === 'hurt' || event.type === 'guardBreak') this.shake = hurt
     if (event.type === 'roar' || event.type === 'stomp') {
       // 地響きは、離れるほど弱く伝わる
@@ -494,7 +495,7 @@ export class GameEngine {
       // 回避では転がる方へ体が向くため、その間は追わない
       if (pose.action !== 'dodge') this.camera.follow(dt, pose.yaw, true)
     } else if (targetPosition) this.camera.track(dt, pose.position, targetPosition)
-    else if (pose.action === 'guard' || pose.action === 'guardHit') this.camera.follow(dt, pose.yaw, false)
+    else if (pose.action === 'guard' || pose.action === 'guardHit' || pose.action === 'deflect') this.camera.follow(dt, pose.yaw, false)
     this.camera.update(dt, pose.position)
 
     this.playerView.wear(adventure.inventory.equipment)

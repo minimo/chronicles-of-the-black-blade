@@ -131,6 +131,24 @@ export const PLAYER_COMBAT = {
     breakDamageRatio: 0.5
   },
 
+  /** ジャストガード。攻撃が当たる直前にガードを押すと、スタミナを使わずに弾き、相手をよろけさせる */
+  deflect: {
+    /** ガードを押してから、弾ける時間 (秒) */
+    window: 0.2,
+    /** ガードを離してからこの時間が過ぎるまでは、押し直しても弾けない。連打で弾き続けるのを防ぐ (秒) */
+    rest: 0.4,
+    /** 盾を払う動作の長さと、攻撃や回避へ移れる時刻 (秒) */
+    duration: 0.42,
+    cancelFrom: 0.1,
+    knockback: 1.6,
+    hitStop: 0.12,
+    /** 火花を散らす盾の位置。体の中心から前への距離と、足元からの高さの範囲 (m) */
+    shield: { reach: 0.5, low: 0.75, high: 1.45 }
+  },
+
+  /** 攻撃を弾き返されてよろける。cancelFrom からは回避とガードへ移れる (秒) */
+  reel: { duration: 0.75, cancelFrom: 0.42, knockback: 4.5 },
+
   potion: { count: 3, heal: 45, duration: 1.4, healAt: 0.8, speed: 1.5 },
 
   hurt: { duration: 0.5, knockback: 5.5, hitStop: 0.075, invulnerableAfter: 0.35 },

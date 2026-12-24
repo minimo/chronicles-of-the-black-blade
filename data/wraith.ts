@@ -27,6 +27,8 @@ export const WRAITH = {
   },
   /** 続けてよろめかされると、溜めた魔力で周りを弾く。その間は止まらない */
   composure: { hits: 2, recovery: 2.6 },
+  /** 衝撃を弾き返されたとき、よろける時間 (秒) と押される強さ */
+  reel: { duration: 1.3, knockback: 4 },
   simultaneous: 2,
   acceleration: 5,
   turnRate: 2.6,

@@ -357,6 +357,7 @@ describe('納刀中の跳躍攻撃', () => {
       origin: { x: 0, y: 0, z: 30 },
       consumeStrike: () => {},
       recoil: () => {},
+      reel: () => {},
       strikes: () => {
         const { x, y, z } = sim.player.body.position
         const bite = { x, y: y + 0.75, z }
@@ -650,6 +651,74 @@ describe('防御と回避', () => {
     sim.player.stamina = 5
     expect(sim.player.receiveHit(16, inFront())).toBe('broken')
     expect(sim.player.action).toBe('guardBreak')
+  })
+
+  describe('ジャストガード', () => {
+    const { window, rest, cancelFrom, duration } = PLAYER_COMBAT.deflect
+    const press = (seconds: number) => run(seconds, { guard: true })
+
+    it('当たる直前に構えると、スタミナが足りなくても、体力もスタミナも減らさずに弾く', () => {
+      ready()
+      press(DT)
+      sim.player.stamina = 5
+      expect(sim.player.receiveHit(40, inFront())).toBe('deflected')
+      expect([sim.player.health, sim.player.stamina]).toEqual([PLAYER_COMBAT.maxHealth, 5])
+      expect(sim.player.action).toBe('deflect')
+      press(duration + DT)
+      expect(sim.player.action).toBe('guard')
+    })
+
+    it('受付時間の間だけ弾き、過ぎるとふつうのガードになる', () => {
+      for (const [held, result] of [[window - DT, 'deflected'], [window + DT * 2, 'guarded']] as const) {
+        ready()
+        run(rest)
+        press(held)
+        expect(sim.player.receiveHit(16, inFront()), `${held}`).toBe(result)
+        sim.reset()
+      }
+    })
+
+    it('背後からの攻撃は弾けない', () => {
+      ready()
+      press(DT)
+      expect(sim.player.receiveHit(16, behind())).toBe('hurt')
+    })
+
+    it('連打しても弾けず、間を空けるとまた弾ける。弾いた後は、すぐに構え直しても弾ける', () => {
+      ready()
+      for (let i = 0; i < 4; i++) {
+        press(0.1)
+        run(0.1)
+      }
+      press(0.1)
+      expect(sim.player.receiveHit(16, inFront())).toBe('guarded')
+      run(rest + 0.4)
+      for (let i = 0; i < 2; i++) {
+        press(DT * 2)
+        expect(sim.player.receiveHit(16, inFront())).toBe('deflected')
+        run(duration)
+      }
+    })
+
+    it('ガードを押し続けたまま攻撃を挟んでも、受付時間は開き直さない', () => {
+      ready()
+      press(0.4)
+      sim.player.press('attack')
+      run(2, { guard: true }, () => {
+        if (sim.player.action === 'guard') expect(Reflect.get(sim.player, 'deflectWindow')).toBe(0)
+      })
+      expect(sim.player.action).toBe('guard')
+      expect(sim.player.receiveHit(16, inFront())).toBe('guarded')
+    })
+
+    it('弾いた直後に斬り返せる', () => {
+      ready()
+      press(DT)
+      sim.player.receiveHit(16, inFront())
+      sim.player.press('attack')
+      press(cancelFrom + DT * 2)
+      expect(sim.player.action).toBe('attack')
+    })
   })
 
   it('回避の無敵は短く、終わり際は攻撃を受ける', () => {

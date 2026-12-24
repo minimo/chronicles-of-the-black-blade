@@ -144,7 +144,7 @@ export class WraithView implements EnemyView {
     let key = 'idle'
     let blend: keyof typeof ANIMATION.blend = 'move'
     if (state === 'attack') [key, blend] = [move, 'attack']
-    else if (state === 'stagger') [key, blend] = ['hurt', 'stagger']
+    else if (state === 'stagger' || state === 'reel') [key, blend] = ['hurt', 'stagger']
     else if (state === 'dead') key = blend = 'dead'
     const time = key === 'idle' ? this.time : key === 'hurt' ? hitTime(stateTime, stateLimit, 0.2, motions.clip('hurt').duration) : stateTime
     motions.sample(key, time, pose)

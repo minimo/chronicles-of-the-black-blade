@@ -3,7 +3,7 @@ import PARTS from '../../data/beastParts.json'
 import { clamp, lerp, smoothstep, wrapAngle } from '../core/math'
 import { mixTuple, sampleTrack } from '../systems/motionTracks'
 import type { Vec3, Vec3Tuple } from '../types'
-import type { EnemyHit, EnemyPose, EnemyState, Hurtbox, Strike } from './Enemy'
+import type { EnemyHit, EnemyHitResult, EnemyPose, EnemyState, Hurtbox, Strike } from './Enemy'
 import { EnemyBase, type EnemyEnvironment, type Quarry } from './EnemyBase'
 
 type Clip = keyof typeof PARTS
@@ -52,7 +52,9 @@ export class Beast extends EnemyBase {
     switch (this.state) {
       case 'attack': return this.move as BeastMove
       case 'alert': return 'roar'
-      case 'stagger': return 'flinch'
+      case 'stagger':
+      case 'reel':
+        return 'flinch'
       case 'chargeReady':
       case 'chargeStop':
       case 'topple':
@@ -251,7 +253,12 @@ export class Beast extends EnemyBase {
 
   override recoil (): void {}
 
-  override receiveHit (hit: EnemyHit): 'hurt' | 'guarded' {
+  /** 爪と尾と突進は弾けるが、声は押し返せない */
+  override reel (direction: Vec3): void {
+    if (this.move !== 'roar') super.reel(direction)
+  }
+
+  override receiveHit (hit: EnemyHit): EnemyHitResult {
     const { damageRatio } = BEAST.topple
     return super.receiveHit(this.state === 'topple' ? { ...hit, damage: hit.damage * damageRatio } : hit)
   }

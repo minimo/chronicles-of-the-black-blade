@@ -13,6 +13,8 @@ export type CombatEvent =
   | { type: 'swing', position: Vec3, heavy: boolean }
   | { type: 'hit', position: Vec3, direction: Vec3, heavy: boolean }
   | { type: 'guard' | 'guardBreak' | 'hurt', position: Vec3, direction: Vec3 }
+  /** ジャストガードで攻撃を弾いた。direction は弾かれた攻撃の向き */
+  | { type: 'deflect', position: Vec3, direction: Vec3 }
   /** 亡霊が魔力を溜める、放つ、放った塊が弾ける、輪にして弾く */
   | { type: 'gather', position: Vec3, seconds: number }
   | { type: 'orb' | 'orbBurst' | 'shock', position: Vec3 }

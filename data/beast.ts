@@ -92,6 +92,8 @@ export const BEAST = {
 
   /** ひるむまでに耐えられるダメージと、回復する速さ (1秒あたり) */
   poise: { limit: 95, recovery: 6, duration: 0.75 },
+  /** 攻撃を弾かれたとき、よろける時間 (秒)。ひるみの演技の長さに合わせる。巨体は押されない */
+  reel: { duration: 0.75, knockback: 0 },
   /** 脚に溜まったダメージが limit を超えると倒れる。倒れるたびに growth 倍だけ耐えるようになる */
   topple: { limit: 78, growth: 1.35, recovery: 2.5, duration: 5.2, impactAt: 0.85, damageRatio: 1.25 },
 
