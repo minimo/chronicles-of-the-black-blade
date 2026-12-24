@@ -217,6 +217,7 @@ test('コントローラーからマウスへ持ち替えると、案内とマ�
   await expect(page.getByTestId('prologue')).toBeHidden()
   await page.mouse.click(640, 360)
   await expect(page.getByTestId('potion-key')).toHaveText('R')
+  await expect(page.getByTestId('spell-switch')).toBeHidden()
   await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')
 })
 
@@ -246,6 +247,7 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   await tap(page, BUTTON.share)
   const item = page.getByTestId('item-wardenShield')
   await expect(item).toBeVisible()
+  await expect(page.getByTestId('equip-hint')).toHaveText('✕装備する')
   for (let i = 0; i < 12 && !await item.evaluate((element) => element === document.activeElement); i++) await tap(page, BUTTON.down)
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('defense')).toHaveText('14')
@@ -261,6 +263,7 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   await tap(page, BUTTON.east)
   await expect(page.getByTestId('journal')).toBeHidden()
 
+  await expect(page.getByTestId('spell-switch')).toHaveText('十字キー左右切り替え')
   await tap(page, BUTTON.right)
   await expect(page.getByTestId('spell-barrier')).toHaveAttribute('data-selected', 'true')
   await tap(page, BUTTON.l1)

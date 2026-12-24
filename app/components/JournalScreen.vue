@@ -16,6 +16,8 @@ const tabHint = computed(() => store.device === 'keyboardMouse'
   ? null
   : `${gamepadLabel(store.device, 'previousTab')} / ${gamepadLabel(store.device, 'nextTab')}`)
 
+const equipKey = computed(() => store.device === 'keyboardMouse' ? null : gamepadLabel(store.device, 'confirm'))
+
 const GROUPS: { label: string, kinds: ItemKind[] }[] = [
   { label: '武具', kinds: ['sword', 'shield', 'armor'] }, { label: '道具', kinds: ['potion', 'quest'] }, { label: '古代の遺物', kinds: ['relic'] }
 ]
@@ -76,7 +78,12 @@ watch(() => store.journal?.page, focusFirst)
           </div>
           <div class="grid content-start gap-5">
             <section v-for="{ label, items } in groups" :key="label" class="grid gap-1.5">
-              <h3 class="text-sm tracking-widest text-[#8a3f1c]">{{ label }}</h3>
+              <h3 class="flex items-baseline justify-between text-sm tracking-widest text-[#8a3f1c]">
+                {{ label }}
+                <span v-if="equipKey && label === '武具'" data-testid="equip-hint" class="text-xs tracking-normal">
+                  <span class="mr-2 font-bold">{{ equipKey }}</span>装備する
+                </span>
+              </h3>
               <component
                 :is="ITEMS[id].power ? 'button' : 'div'" v-for="{ id, count, equipped } in items" :key="id" :data-testid="`item-${id}`"
                 :type="ITEMS[id].power ? 'button' : undefined" :tabindex="ITEMS[id].power ? undefined : 0" :aria-pressed="ITEMS[id].power ? equipped : undefined"
