@@ -106,7 +106,8 @@ export class GameEngine {
     this.gamepad = new GamepadInput({
       onUsed: (kind) => this.setDevice(kind),
       onMenu: (command) => this.handleMenu(command),
-      onLost: () => this.pauseGamepadPlay()
+      onLost: () => this.pauseGamepadPlay(),
+      isReadied: () => this.simulation.player.readied
     })
     // コントローラーではマウスを固定しないため、別の画面へ移ったことを固定の解除では検知できない
     window.addEventListener('blur', () => this.pauseGamepadPlay(), { signal: this.abort.signal })
@@ -215,7 +216,11 @@ export class GameEngine {
   // ---- 敵の選択 ----
 
   private toggleTarget (): void {
-    this.target = this.target ? null : this.findTarget(CAMERA.target.maxDistance, CAMERA.target.halfAngle)
+    this.target = this.target ? null : this.findVisibleTarget()
+  }
+
+  private findVisibleTarget (): Hound | null {
+    return this.findTarget(CAMERA.target.maxDistance, CAMERA.target.halfAngle)
   }
 
   /** 画面中央に近く、主人公にも近い敵を優先して選ぶ */
@@ -341,6 +346,7 @@ export class GameEngine {
       armed: player.armed,
       action: player.action,
       targetLocked: this.target !== null,
+      targetAvailable: this.findVisibleTarget() !== null,
       kills,
       threatened: hounds.some((hound) => hound.threatening)
     })

@@ -99,6 +99,11 @@ export class Player {
     return this.currentAction
   }
 
+  /** 構えているか、構えようとしているか。納めている途中は、まだ手にあっても含めない */
+  get readied (): boolean {
+    return this.currentAction === 'draw' || (this.armed && this.currentAction !== 'sheathe')
+  }
+
   get alive (): boolean {
     return this.currentAction !== 'dead'
   }

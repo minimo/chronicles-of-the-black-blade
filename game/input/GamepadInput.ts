@@ -1,4 +1,4 @@
-import { GAMEPAD, GAMEPAD_BINDINGS, GAMEPAD_DIRECTIONS, GAMEPAD_MENU_BINDINGS } from '../../data/input'
+import { GAMEPAD, GAMEPAD_BINDINGS, GAMEPAD_DIRECTIONS, GAMEPAD_MENU_BINDINGS, GAMEPAD_SHEATHED_BINDINGS } from '../../data/input'
 import { clamp, lerp } from '../core/math'
 import type { GameAction, GamepadKind, MenuCommand } from '../types'
 import type { InputSource } from './InputSource'
@@ -10,6 +10,8 @@ export interface GamepadHandlers {
   onMenu: (command: MenuCommand) => void
   /** 使っていた機器が読み取れなくなった */
   onLost: () => void
+  /** 武器を構えているか。納刀中だけの割り当てを選ぶために使う */
+  isReadied: () => boolean
 }
 
 type ReadGamepads = () => readonly (Gamepad | null)[]
@@ -181,7 +183,8 @@ export class GamepadInput implements InputSource {
 
   private dispatch (index: number): void {
     if (this.enabled) {
-      const action = GAMEPAD_BINDINGS[index]
+      const sheathed = this.handlers.isReadied() ? undefined : GAMEPAD_SHEATHED_BINDINGS[index]
+      const action = sheathed ?? GAMEPAD_BINDINGS[index]
       if (!action) return
       this.updateSprint(action)
       this.pressedHandlers.forEach((handler) => handler(action))

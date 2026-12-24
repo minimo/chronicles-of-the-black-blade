@@ -36,7 +36,7 @@ const controls = computed(() => {
     [label('heavy'), '強攻撃'],
     [label('guard'), 'ガード'],
     [label('dodge'), '回避'],
-    [label('sheathe'), '納刀'],
+    [label('sheathe'), '納刀、全力疾走'],
     [label('sheatheOrPotion'), '納刀、ポーション'],
     [label('sprint'), '全力疾走の切替'],
     [label('target'), '敵にカメラを向ける'],

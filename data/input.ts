@@ -46,6 +46,11 @@ export const GAMEPAD_BINDINGS: Readonly<Record<number, GameAction>> = {
   11: 'target'
 }
 
+/** 納刀中だけの対応。GAMEPAD_BINDINGS より優先する */
+export const GAMEPAD_SHEATHED_BINDINGS: Readonly<Record<number, GameAction>> = {
+  5: 'sprint'
+}
+
 export const GAMEPAD_MENU_BINDINGS: Readonly<Record<number, MenuCommand>> = {
   0: 'confirm',
   1: 'back',

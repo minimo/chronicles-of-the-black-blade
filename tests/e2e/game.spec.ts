@@ -64,9 +64,15 @@ const waitForLock = (page: Page) =>
 test('抜刀、攻撃、ガード、回避、納刀が入力どおりに動く', async ({ page }) => {
   await waitForLock(page)
   await page.mouse.move(640, 360)
+  const help = page.getByTestId('action-help')
+  await expect(help).toContainText('X抜刀')
+  await expect(help).toContainText('Ctrl / C全力疾走')
   await page.keyboard.press('KeyX')
   await expect.poll(() => text(page, 'armed')).toBe('true')
   await expect.poll(() => text(page, 'action')).toBe('move')
+  await expect(help).toContainText('X納刀')
+  await expect(help).toContainText('左クリック攻撃')
+  await expect(help).not.toContainText('抜刀')
 
   await page.mouse.down()
   await page.mouse.up()
@@ -113,11 +119,16 @@ test('納刀中に移動しながら攻撃すると、押した方向へ跳び�
 
 test('野犬に倒されると結果画面が出て、やり直すと全快する', async ({ page }) => {
   await waitForLock(page)
+  // ポーションの案内は、傷ついて飲めるようになるまで出ない
+  const help = page.getByTestId('action-help')
+  await expect(help).toContainText('回避')
+  await expect(help).not.toContainText('ポーション')
   // 東の野犬の縄張りへ向かい、何もせずに襲われる
   await page.mouse.move(388, 400, { steps: 6 })
   await page.keyboard.down('KeyW')
   await page.waitForTimeout(6200)
   await page.keyboard.up('KeyW')
+  await expect(help).toContainText('Rポーション', { timeout: 40_000 })
   await expect(page.getByTestId('defeat-screen')).toBeVisible({ timeout: 50_000 })
   await page.getByTestId('retry').click()
   await expect(page.getByTestId('defeat-screen')).toBeHidden()

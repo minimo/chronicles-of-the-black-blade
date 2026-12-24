@@ -193,6 +193,19 @@ describe('抜刀と攻撃', () => {
     expect(record(1)).toEqual(['sheathe', 'move', 'drink'])
   })
 
+  it('抜き始めたら構えたとみなし、納め始めたら納刀とみなす', () => {
+    place(sim.player.body, 0, 12, 0)
+    expect(sim.player.readied).toBe(false)
+    sim.player.press('drawOrAttack')
+    run(0.1)
+    expect([sim.player.armed, sim.player.readied]).toEqual([false, true])
+    run(1)
+    expect(sim.player.readied).toBe(true)
+    sim.player.press('sheathe')
+    run(0.1)
+    expect([sim.player.armed, sim.player.readied]).toEqual([true, false])
+  })
+
   it('sheathe は納めるだけで、傷ついていてもポーションを飲まない', () => {
     ready()
     sim.player.health = 40

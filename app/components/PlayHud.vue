@@ -5,7 +5,11 @@ import { gamepadLabel } from '~/utils/gamepadLabel'
 
 const store = useGameStore()
 
-const potionKey = computed(() => store.device === 'keyboardMouse' ? 'R' : gamepadLabel(store.device, 'sheatheOrPotion'))
+/** コントローラーで構えている間は、同じボタンが納刀になるため出さない */
+const potionKey = computed(() => {
+  if (store.device === 'keyboardMouse') return 'R'
+  return store.snapshot?.armed ? null : gamepadLabel(store.device, 'sheatheOrPotion')
+})
 const emptyPotion = computed(() => store.snapshot?.potions === 0)
 
 const metrics = computed(() => {
@@ -38,12 +42,13 @@ const metrics = computed(() => {
         tone="stamina" :dimmed="store.snapshot.exhausted"
       />
     </div>
+    <ActionHelp class="absolute top-5 right-6" />
     <p
       v-if="store.snapshot"
       class="absolute right-6 bottom-6 flex items-baseline gap-3 border border-iron-500/50 bg-iron-950/70 px-4 py-2"
       :class="{ 'opacity-50': emptyPotion }"
     >
-      <span data-testid="potion-key" class="text-xs text-ember">{{ potionKey }}</span>
+      <span v-if="potionKey" data-testid="potion-key" class="text-xs text-ember">{{ potionKey }}</span>
       <span class="text-sm">ポーション</span>
       <span data-testid="potions" class="text-xl tabular-nums">{{ store.snapshot.potions }}</span>
     </p>

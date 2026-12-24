@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { GAMEPAD, GAMEPAD_BINDINGS, GAMEPAD_LABELS } from '../../data/input'
+import { GAMEPAD, GAMEPAD_BINDINGS, GAMEPAD_LABELS, GAMEPAD_SHEATHED_BINDINGS } from '../../data/input'
 import { CombinedInput } from '../../game/input/CombinedInput'
 import { detectGamepadKind, GamepadInput } from '../../game/input/GamepadInput'
 import type { InputSource } from '../../game/input/InputSource'
 import type { GameAction, MenuCommand } from '../../game/types'
 
 const DT = 1 / 60
-const BUTTON = { cross: 0, circle: 1, triangle: 3, r2: 7, l3: 10 }
+const BUTTON = { cross: 0, circle: 1, triangle: 3, r1: 5, r2: 7, l3: 10 }
 const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'
 const PS4 = 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)'
 
@@ -28,6 +28,7 @@ let pad: FakePad
 let input: GamepadInput
 let pressed: GameAction[]
 let commands: MenuCommand[]
+let readied: boolean
 const onUsed = vi.fn()
 const onLost = vi.fn()
 
@@ -48,8 +49,9 @@ beforeEach(() => {
   pads = [pad]
   pressed = []
   commands = []
+  readied = false
   input = new GamepadInput(
-    { onUsed, onLost, onMenu: (command) => commands.push(command) },
+    { onUsed, onLost, onMenu: (command) => commands.push(command), isReadied: () => readied },
     () => pads as unknown as Gamepad[]
   )
   input.onPressed((action) => pressed.push(action))
@@ -75,7 +77,7 @@ describe('機種の判別', () => {
   })
 
   it('割り当てたすべてのボタンに、両機種の表示名がある', () => {
-    for (const index of Object.keys(GAMEPAD_BINDINGS)) {
+    for (const index of [...Object.keys(GAMEPAD_BINDINGS), ...Object.keys(GAMEPAD_SHEATHED_BINDINGS)]) {
       expect(GAMEPAD_LABELS.xbox[Number(index)]).toBeTruthy()
       expect(GAMEPAD_LABELS.playstation[Number(index)]).toBeTruthy()
     }
@@ -161,6 +163,19 @@ describe('全力疾走の切り替え', () => {
     poll(2)
     expect(input.isHeld('sprint')).toBe(true)
     tap(BUTTON.l3)
+    expect(input.isHeld('sprint')).toBe(false)
+  })
+
+  it('R1 は、納刀中なら L3 と同じ切り替え、構えていれば納刀になる', () => {
+    tap(BUTTON.r1)
+    expect(input.isHeld('sprint')).toBe(false)
+    tap(BUTTON.r1)
+    expect(input.isHeld('sprint')).toBe(true)
+    tap(BUTTON.l3)
+    pressed = []
+    readied = true
+    tap(BUTTON.r1)
+    expect(pressed).toEqual(['sheathe'])
     expect(input.isHeld('sprint')).toBe(false)
   })
 

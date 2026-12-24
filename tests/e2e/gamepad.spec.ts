@@ -88,10 +88,14 @@ test('PS4 のコントローラーだけで、開始、移動、戦闘ができ�
   await tilt(page, 0, -1, 0, 0)
   await expect.poll(() => metric(page, 'speed')).toBeGreaterThan(4.5)
   await expect(page.getByTestId('potion-key')).toHaveText('□')
-  await tap(page, BUTTON.l3)
-  await expect.poll(() => metric(page, 'speed')).toBeGreaterThan(6.5)
-  await tap(page, BUTTON.l3)
-  await expect.poll(() => metric(page, 'speed')).toBeLessThan(5)
+  // 納刀中は L3 でも R1 でも走り出せる
+  await expect(page.getByTestId('action-help')).toContainText('R1 / L3全力疾走')
+  for (const dash of [BUTTON.l3, BUTTON.r1]) {
+    await tap(page, dash)
+    await expect.poll(() => metric(page, 'speed')).toBeGreaterThan(6.5)
+    await tap(page, dash)
+    await expect.poll(() => metric(page, 'speed')).toBeLessThan(5)
+  }
   await tilt(page, 0, 0, 0, 0)
   await expect.poll(() => metric(page, 'speed')).toBe(0)
 
@@ -100,13 +104,21 @@ test('PS4 のコントローラーだけで、開始、移動、戦闘ができ�
   await tilt(page, 0, 0, 1, 0)
   await page.waitForTimeout(530)
   await tilt(page, 0, -1, 0, 0)
-  await page.waitForTimeout(900)
+  await expect.poll(async () => await metric(page, 'x') - before).toBeGreaterThan(2)
   await tilt(page, 0, 0, 0, 0)
-  expect(await metric(page, 'x') - before).toBeGreaterThan(2)
+  await expect.poll(() => metric(page, 'speed')).toBe(0)
 
-  // △は抜刀、もう一度で攻撃。○は強攻撃
+  // △は抜刀、もう一度で攻撃。○は強攻撃。右上の案内も、構えているかどうかで切り替わる
+  const help = page.getByTestId('action-help')
+  await expect(help).toContainText('△抜刀')
+  await expect(help).toContainText('移動 + △跳躍攻撃')
+  await expect(help).not.toContainText('納刀')
   await tap(page, BUTTON.north)
   await expect.poll(() => text(page, 'armed')).toBe('true')
+  await expect(help).toContainText('△攻撃')
+  await expect(help).toContainText('R1 / □納刀')
+  await expect(help).not.toContainText('跳躍攻撃')
+  await expect(page.getByTestId('potion-key')).toBeHidden()
   await expect.poll(() => text(page, 'action')).toBe('move')
   for (const attack of [BUTTON.north, BUTTON.east]) {
     await tap(page, attack)

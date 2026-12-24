@@ -65,6 +65,8 @@ export interface GameSnapshot {
   armed: boolean
   action: string
   targetLocked: boolean
+  /** カメラを向けられる敵が視界にいるか */
+  targetAvailable: boolean
   kills: number
   /** 追跡中や攻撃中の敵がいるか */
   threatened: boolean
