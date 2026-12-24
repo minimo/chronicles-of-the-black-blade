@@ -1,0 +1,188 @@
+import {
+  BufferGeometry, DataArrayTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, Material, Mesh,
+  MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, type Group
+} from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { MotionSet } from '../animation/MotionSet'
+import { disposeObject } from './disposeObject'
+
+/** 画像から読み取った高さ。石積みの凹凸を頂点に与えるために使う */
+export class HeightMap {
+  constructor (private readonly size: number, private readonly data: Uint8ClampedArray) {}
+
+  /** v は上向き。0 から 1 の高さを返す */
+  sample (u: number, v: number): number {
+    const wrap = (value: number) => ((Math.floor(value) % this.size) + this.size) % this.size
+    const x = u * this.size - 0.5
+    const y = (1 - v) * this.size - 0.5
+    const fx = x - Math.floor(x)
+    const fy = y - Math.floor(y)
+    const at = (ix: number, iy: number) => this.data[(wrap(iy) * this.size + wrap(ix)) * 4 + 2]! / 255
+    return (at(x, y) * (1 - fx) + at(x + 1, y) * fx) * (1 - fy) + (at(x, y + 1) * (1 - fx) + at(x + 1, y + 1) * fx) * fy
+  }
+}
+
+/** 色と、法線 (赤、緑) および高さ (青) をまとめた画像の組 */
+export interface Surface {
+  color: Texture
+  detail: Texture
+}
+
+export interface ModelPart {
+  geometry: BufferGeometry
+  material: MeshStandardMaterial
+}
+
+export interface GameAssets {
+  hero: Group
+  wolf: Group
+  heroMotions: MotionSet
+  wolfMotions: MotionSet
+  rocks: Record<string, ModelPart>
+  plants: Record<string, ModelPart>
+  arms: Record<string, ModelPart>
+  ruins: Record<string, ModelPart[]>
+  trees: Record<string, BufferGeometry>
+  groundColor: DataArrayTexture
+  groundDetail: DataArrayTexture
+  wall: Surface & { height: HeightMap }
+  floor: Surface
+  cloth: Surface
+  bark: { color: Texture, normal: Texture }
+  branch: { color: Texture, normal: Texture }
+  farTree: Texture
+  grass: Texture
+  sky: Texture
+  skyLight: DataTexture
+}
+
+const HEIGHT_SAMPLE = 512
+const ANISOTROPY = 8
+
+function only (parts: Record<string, ModelPart[]>): Record<string, ModelPart> {
+  return Object.fromEntries(Object.entries(parts).map(([name, list]) => [name, list[0]!]))
+}
+
+/** glb の中の部品を名前で引けるようにする。1つの部品が複数の材質に分かれることがある */
+function collectParts (scene: Group): Record<string, ModelPart[]> {
+  const parts: Record<string, ModelPart[]> = {}
+  scene.updateMatrixWorld(true)
+  scene.traverse((object) => {
+    if (!(object instanceof Mesh)) return
+    const geometry = (object.geometry as BufferGeometry).applyMatrix4(object.matrixWorld)
+    // 材質ごとに分割された部品は、名前の付いた親のグループに入る
+    const name = object.parent && object.parent !== scene && object.parent.name ? object.parent.name : object.name
+    const list = parts[name] ??= []
+    list.push({ geometry, material: object.material as MeshStandardMaterial })
+  })
+  return parts
+}
+
+function readPixels (texture: Texture, width: number, height: number): Uint8ClampedArray {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('画像を読み取れませんでした')
+  context.drawImage(texture.image as CanvasImageSource, 0, 0, width, height)
+  return context.getImageData(0, 0, width, height).data
+}
+
+/** 縦に並べた画像を、地面の層として切り替えられる配列にする */
+function toLayers (texture: Texture, isColor: boolean): DataArrayTexture {
+  const { width, height } = texture.image as HTMLImageElement
+  const data = readPixels(texture, width, height)
+  const layers = new DataArrayTexture(new Uint8Array(data.buffer), width, width, height / width)
+  if (isColor) layers.colorSpace = SRGBColorSpace
+  layers.wrapS = layers.wrapT = RepeatWrapping
+  layers.minFilter = LinearMipmapLinearFilter
+  layers.magFilter = LinearFilter
+  layers.anisotropy = ANISOTROPY
+  layers.generateMipmaps = true
+  layers.needsUpdate = true
+  texture.dispose()
+  return layers
+}
+
+/** 使用するモデルと画像をすべて読み込む。onProgress には 0 から 1 を渡す */
+export async function loadAssets (baseUrl: string, onProgress: (ratio: number) => void): Promise<GameAssets> {
+  const root = `${baseUrl.replace(/\/$/, '')}/assets/`
+  const models = new GLTFLoader()
+  const images = new TextureLoader()
+  let finished = 0
+  let total = 0
+  const track = async <T>(task: Promise<T>): Promise<T> => {
+    total++
+    const result = await task
+    onProgress(++finished / total)
+    return result
+  }
+  const model = (name: string) => track(models.loadAsync(`${root}models/${name}.glb`).then((file) => file.scene))
+  const image = (name: string, isColor = false, repeat = true) =>
+    track(images.loadAsync(`${root}textures/${name}`).then((texture) => {
+      if (isColor) texture.colorSpace = SRGBColorSpace
+      if (repeat) texture.wrapS = texture.wrapT = RepeatWrapping
+      texture.anisotropy = ANISOTROPY
+      return texture
+    }))
+  const motions = (name: string) => track(fetch(`${root}motions/${name}.bin`).then(async (response) => {
+    if (!response.ok) throw new Error(`動きを読み込めませんでした: ${name}`)
+    return new MotionSet(await response.arrayBuffer())
+  }))
+  const surface = async (name: string): Promise<Surface> => {
+    const [color, detail] = await Promise.all([image(`${name}_color.webp`, true), image(`${name}_detail.jpg`)])
+    return { color, detail }
+  }
+  /** 木のモデルに貼る画像。glTF の uv は縦の向きが逆なので、読み込み時の反転を止める */
+  const pair = async (name: string) => {
+    const [color, normal] = await Promise.all([
+      image(`${name}_color.webp`, true, name === 'bark'), image(`${name}_normal.jpg`, false, name === 'bark')
+    ])
+    color.flipY = normal.flipY = false
+    return { color, normal }
+  }
+
+  const [
+    hero, wolf, heroMotions, wolfMotions, rocks, plants, arms, ruins, trees, groundColor, groundDetail, wall, floor, cloth,
+    bark, branch, farTree, grass, sky, skyLight
+  ] = await Promise.all([
+    model('hero'), model('wolf'), motions('hero'), motions('wolf'), model('rocks'), model('plants'), model('arms'), model('ruins'), model('trees'),
+    image('ground_color.webp', true), image('ground_detail.jpg'), surface('wall'), surface('floor'), surface('cloth'),
+    pair('bark'), pair('fir_branch'), image('fir_far_color.webp', true, false), image('grass.webp', true, false),
+    image('sky.webp', true, false),
+    track(new HDRLoader().loadAsync(`${root}textures/sky_light.hdr`))
+  ])
+  sky.wrapS = RepeatWrapping
+  skyLight.wrapS = RepeatWrapping
+  const treeParts = only(collectParts(trees))
+
+  return {
+    hero, wolf, heroMotions, wolfMotions,
+    rocks: only(collectParts(rocks)),
+    plants: only(collectParts(plants)),
+    arms: only(collectParts(arms)),
+    ruins: collectParts(ruins),
+    trees: Object.fromEntries(Object.entries(treeParts).map(([name, part]) => [name, part.geometry])),
+    groundColor: toLayers(groundColor, true),
+    groundDetail: toLayers(groundDetail, false),
+    wall: { ...wall, height: new HeightMap(HEIGHT_SAMPLE, readPixels(wall.detail, HEIGHT_SAMPLE, HEIGHT_SAMPLE)) },
+    floor, cloth, bark, branch, farTree, grass, sky, skyLight
+  }
+}
+
+/** 読み込んだ素材を、入れ子の構造をたどってすべて解放する */
+export function disposeAssets (assets: GameAssets): void {
+  disposeObject(assets.hero)
+  disposeObject(assets.wolf)
+  const visit = (value: unknown): void => {
+    if (value instanceof Texture || value instanceof BufferGeometry) value.dispose()
+    else if (value instanceof Material) {
+      Object.values(value).forEach((item) => { if (item instanceof Texture) item.dispose() })
+      value.dispose()
+    } else if (Array.isArray(value)) value.forEach(visit)
+    else if (value && Object.getPrototypeOf(value) === Object.prototype) Object.values(value).forEach(visit)
+  }
+  const { hero: _hero, wolf: _wolf, ...rest } = assets
+  visit(rest)
+}

@@ -1,0 +1,590 @@
+import { ATTACKS, PLAYER_COMBAT as COMBAT, type AttackId } from '../../data/combat'
+import { PLAYER } from '../../data/player'
+import { clamp, lerp, moveToward, wrapAngle } from '../core/math'
+import { bladeSegment, DODGE_TRAVEL, sampleAdvance, sampleLeapHeight, type BladeSegment } from '../systems/attackMotion'
+import type { CombatEvent } from '../systems/combatEvents'
+import type { PhysicsWorld } from '../systems/PhysicsWorld'
+import type { GameAction, Vec3 } from '../types'
+import { CharacterBody } from './CharacterBody'
+
+/** 敵のいる方向と距離 */
+export interface Bearing {
+  yaw: number
+  distance: number
+}
+
+export interface PlayerIntent {
+  /** 右が正、前が正。長さは 0 から 1 */
+  x: number
+  y: number
+  sprint: boolean
+  guard: boolean
+  /** 移動方向の基準となるカメラの水平角 */
+  cameraYaw: number
+  /** 方向入力がないときに攻撃を向ける角度。近くに敵がいなければ null */
+  assistYaw: number | null
+  /** yaw の方向から左右 angle 以内、range 以内で最も近い敵。渡さなければ、跳躍攻撃を敵に合わせない */
+  findEnemy?: (yaw: number, range: number, angle: number) => Bearing | null
+}
+
+export type PlayerAction =
+  | 'move' | 'draw' | 'sheathe' | 'attack' | 'guard' | 'guardHit' | 'guardBreak'
+  | 'dodge' | 'drink' | 'hurt' | 'dead'
+
+export interface PlayerPose {
+  position: Vec3
+  yaw: number
+  speed: number
+  yawRate: number
+  verticalSpeed: number
+  grounded: boolean
+  action: PlayerAction
+  actionTime: number
+  attack: AttackId
+  /** 剣と盾を手に持っているか */
+  armed: boolean
+  /** 移動の入力があるか。止まろうとしている間は false */
+  wantsMove: boolean
+  /** 体の向きから見た、進む向き (rad)。左が正。ガード中の移動以外では 0 */
+  moveAngle: number
+}
+
+export type HitResult = 'ignored' | 'evaded' | 'guarded' | 'broken' | 'hurt' | 'dead'
+
+const BUFFERED: readonly GameAction[] = ['attack', 'heavy', 'dodge', 'toggleWeapon', 'drawOrAttack', 'sheathe', 'sheatheOrPotion', 'potion']
+
+/**
+ * 主人公の行動と移動のロジック。描画には依存しない。
+ * 角度は +Z を 0 とし、前方ベクトルは (sin yaw, cos yaw)。
+ */
+export class Player {
+  readonly body: CharacterBody
+  health: number = COMBAT.maxHealth
+  stamina: number = COMBAT.maxStamina
+  potions: number = COMBAT.potion.count
+  armed = false
+  exhausted = false
+  /** 1回の攻撃で同じ敵に二度当てないための記録 */
+  readonly struck = new Set<object>()
+
+  private currentAction: PlayerAction = 'move'
+  private actionTime = 0
+  private previousActionTime = 0
+  private attackId: AttackId = 'light1'
+  private buffer: { action: GameAction, age: number } | null = null
+  private moveSpeed = 0
+  private yawRate = 0
+  private wantsMove = false
+  /** ガード中の移動の速度 (m/s)。体の向きとは独立している */
+  private guardX = 0
+  private guardZ = 0
+  private dodgeYaw = 0
+  /** 跳躍攻撃の向きと、跳ぶ距離の割合 */
+  private leapYaw = 0
+  private leapTravel = 1
+  private sinceStaminaUse = Infinity
+  private invulnerable = 0
+
+  constructor (
+    physics: PhysicsWorld,
+    private readonly spawn: Vec3,
+    private readonly spawnYaw: number,
+    private readonly emit: (event: CombatEvent) => void
+  ) {
+    const { radius, height } = PLAYER.capsule
+    this.body = new CharacterBody(physics, spawn, spawnYaw, radius, height, COMBAT.impulseDamping)
+  }
+
+  get action (): PlayerAction {
+    return this.currentAction
+  }
+
+  get alive (): boolean {
+    return this.currentAction !== 'dead'
+  }
+
+  /** 入力を先行入力として受け付ける。実行できる時点で消費する */
+  press (action: GameAction): void {
+    if (this.alive && BUFFERED.includes(action)) this.buffer = { action, age: 0 }
+  }
+
+  /** 時間を進めずに姿勢を保つ (ヒットストップ用) */
+  hold (): void {
+    this.body.beginStep()
+    this.previousActionTime = this.actionTime
+  }
+
+  /** 固定タイムステップごとに、物理演算の更新前に呼ぶ */
+  update (dt: number, intent: PlayerIntent): void {
+    this.body.beginStep()
+    this.previousActionTime = this.actionTime
+    this.actionTime += dt
+    this.invulnerable = Math.max(0, this.invulnerable - dt)
+    // 抜刀中に入力した攻撃と、納刀中に入力したポーションは、持ち替えが終わるまで保持する
+    const switching = this.currentAction === 'draw' ||
+      (this.currentAction === 'sheathe' && this.buffer?.action === 'sheatheOrPotion')
+    if (this.buffer && !switching) {
+      this.buffer.age += dt
+      if (this.buffer.age > COMBAT.inputBuffer) this.buffer = null
+    }
+
+    this.wantsMove = Math.hypot(intent.x, intent.y) > 0.1
+    this.transition(intent)
+    this.updateStamina(dt, intent)
+    this.act(dt, intent)
+  }
+
+  // ---- 状態遷移 ----
+
+  private begin (action: PlayerAction): void {
+    this.currentAction = action
+    this.actionTime = 0
+    this.previousActionTime = 0
+    this.yawRate = 0
+    if (action !== 'guard') return
+    // 走りながら構えたら、その勢いから滑らかに減速する
+    this.guardX = Math.sin(this.body.yaw) * this.moveSpeed
+    this.guardZ = Math.cos(this.body.yaw) * this.moveSpeed
+  }
+
+  private finish (): void {
+    this.begin('move')
+  }
+
+  private transition (intent: PlayerIntent): void {
+    const time = this.actionTime
+    switch (this.currentAction) {
+      case 'move':
+        this.tryAct(intent)
+        break
+      case 'draw':
+        if (time >= COMBAT.draw.attachAt) this.armed = true
+        if (time >= COMBAT.draw.cancelFrom && this.tryAct(intent)) break
+        if (time >= COMBAT.draw.duration) this.finish()
+        break
+      case 'sheathe':
+        if (time >= COMBAT.sheathe.attachAt) this.armed = false
+        if (this.tryDodge(intent)) break
+        if (time >= COMBAT.sheathe.duration) this.finish()
+        break
+      case 'attack':
+        this.transitionAttack(intent, time)
+        break
+      case 'guard':
+        if (this.tryDodge(intent) || this.tryAttack()) break
+        if (!intent.guard) this.finish()
+        break
+      case 'guardHit':
+        if (time >= COMBAT.guard.hitCancelFrom && (this.tryDodge(intent) || this.tryAttack())) break
+        if (time >= COMBAT.guard.hitDuration) {
+          this.begin(intent.guard ? 'guard' : 'move')
+          // 続けて構えている間は、防御が途切れないようにする
+          if (intent.guard) this.actionTime = COMBAT.guard.raiseTime
+        }
+        break
+      case 'dodge':
+        if (time >= COMBAT.dodge.cancelFrom && this.tryAct(intent)) break
+        if (time >= COMBAT.dodge.duration) this.finish()
+        break
+      case 'drink': {
+        const { healAt, heal, duration } = COMBAT.potion
+        if (this.previousActionTime < healAt && time >= healAt) {
+          this.potions--
+          this.health = Math.min(COMBAT.maxHealth, this.health + heal)
+          this.emit({ type: 'heal', position: this.body.position })
+        }
+        if (time < healAt && this.tryDodge(intent)) break
+        if (time >= duration) this.finish()
+        break
+      }
+      case 'guardBreak':
+        if (time >= COMBAT.guard.breakDuration) this.finish()
+        break
+      case 'hurt':
+        if (time >= COMBAT.hurt.duration) this.finish()
+        break
+      case 'dead':
+        break
+    }
+  }
+
+  private transitionAttack (intent: PlayerIntent, time: number): void {
+    const attack = ATTACKS[this.attackId]
+    if (attack.drawAt !== undefined && time >= attack.drawAt) this.armed = true
+    if (this.previousActionTime < attack.activeFrom && time >= attack.activeFrom) {
+      this.emit({ type: 'swing', position: this.body.position, heavy: this.attackId === 'heavy' || this.attackId === 'leap' })
+    }
+    if (time >= attack.comboFrom) {
+      if (this.wantsLightAttack && attack.next && this.startAttack(attack.next)) return
+      if (this.buffer?.action === 'heavy' && this.attackId !== 'heavy' && this.startAttack('heavy')) return
+    }
+    if (time >= attack.cancelFrom) {
+      if (this.tryDodge(intent)) return
+      if (intent.guard) return this.begin('guard')
+    }
+    if (time >= attack.moveFrom && Math.hypot(intent.x, intent.y) > 0.1) return this.finish()
+    if (time >= attack.duration) this.finish()
+  }
+
+  /** 自由に動ける状態から、先行入力と押しっぱなしの入力を行動へ移す */
+  private tryAct (intent: PlayerIntent): boolean {
+    if (this.tryDodge(intent)) return true
+    const requested = this.buffer?.action
+    const wantsPotion = requested === 'potion' || (requested === 'sheatheOrPotion' && !this.armed)
+    if (wantsPotion && this.potions > 0 && this.health < COMBAT.maxHealth) {
+      this.buffer = null
+      this.begin('drink')
+      return true
+    }
+    if (!this.armed) {
+      if (this.currentAction === 'draw') return false
+      if (this.tryLeap(intent)) return true
+      // 納める剣がないときの入力を残すと、直後に抜いた剣を納めてしまう
+      if (requested === 'sheathe' || requested === 'sheatheOrPotion') this.buffer = null
+      const toggle = requested === 'toggleWeapon' || requested === 'drawOrAttack'
+      if (!toggle && requested !== 'attack' && requested !== 'heavy' && !intent.guard) return false
+      if (toggle) this.buffer = null
+      this.begin('draw')
+      this.emit({ type: 'draw', position: this.body.position })
+      return true
+    }
+    if (this.tryAttack()) return true
+    if (intent.guard) {
+      this.begin('guard')
+      return true
+    }
+    const wantsSprint = intent.sprint && !this.exhausted && Math.hypot(intent.x, intent.y) > 0.1
+    // 武器を構えたままは全力疾走できない。走ろうとしたら自動で納める
+    const wantsSheathe = requested === 'toggleWeapon' || requested === 'sheathe' || requested === 'sheatheOrPotion'
+    if (wantsSheathe || (wantsSprint && this.currentAction === 'move')) {
+      if (wantsSheathe) this.buffer = null
+      this.begin('sheathe')
+      this.emit({ type: 'sheathe', position: this.body.position })
+      return true
+    }
+    return false
+  }
+
+  private get wantsLightAttack (): boolean {
+    return this.buffer?.action === 'attack' || this.buffer?.action === 'drawOrAttack'
+  }
+
+  private tryAttack (): boolean {
+    if (!this.armed) return false
+    if (this.buffer?.action === 'heavy') return this.startAttack('heavy')
+    return this.wantsLightAttack && this.startAttack('light1')
+  }
+
+  private startAttack (id: AttackId): boolean {
+    if (this.stamina < ATTACKS[id].stamina) return false
+    this.buffer = null
+    this.attackId = id
+    this.struck.clear()
+    this.spendStamina(ATTACKS[id].stamina)
+    this.begin('attack')
+    return true
+  }
+
+  /** 納刀中に方向を入れて攻撃すると、その方向へ跳びかかる */
+  private tryLeap (intent: PlayerIntent): boolean {
+    const heading = this.inputYaw(intent)
+    if (heading === null || !this.wantsLightAttack || !this.startAttack('leap')) return false
+    this.leapYaw = heading
+    this.aimLeap(intent)
+    this.emit({ type: 'draw', position: this.body.position })
+    return true
+  }
+
+  /** 跳ぶ方向の近くに敵がいれば、斬る瞬間に刃が届くように向きと距離を合わせる */
+  private aimLeap (intent: PlayerIntent): void {
+    const { takeoff, landing, assist, strikeDistance, minTravel } = COMBAT.leap
+    const enemy = intent.findEnemy?.(this.leapYaw, assist.distance, assist.angle)
+    this.leapTravel = 1
+    if (!enemy) return
+    this.leapYaw = enemy.yaw
+    const { activeFrom, activeTo } = ATTACKS.leap
+    const flight = sampleAdvance('leap', landing) - sampleAdvance('leap', takeoff)
+    const remaining = sampleAdvance('leap', (activeFrom + activeTo) / 2) - sampleAdvance('leap', Math.min(this.actionTime, takeoff))
+    this.leapTravel = clamp(1 - (remaining - (enemy.distance - strikeDistance)) / flight, minTravel, 1)
+  }
+
+  /** 跳躍攻撃の移動。向きは踏み切りで決まり、空中では変わらない */
+  private leap (dt: number, intent: PlayerIntent): void {
+    const { turnRate, takeoff, landing } = COMBAT.leap
+    const { actionTime, previousActionTime } = this
+    if (previousActionTime < takeoff && actionTime >= takeoff) this.aimLeap(intent)
+    this.body.turnToward(this.leapYaw, turnRate * dt)
+    const airborne = previousActionTime >= takeoff && actionTime <= landing
+    const step = sampleAdvance('leap', actionTime) - sampleAdvance('leap', previousActionTime)
+    this.advance(dt, this.leapYaw, step * (airborne ? this.leapTravel : 1))
+  }
+
+  private tryDodge (intent: PlayerIntent): boolean {
+    if (this.buffer?.action !== 'dodge' || this.stamina < COMBAT.dodge.stamina) return false
+    this.buffer = null
+    this.dodgeYaw = this.inputYaw(intent) ?? this.body.yaw
+    this.spendStamina(COMBAT.dodge.stamina)
+    this.begin('dodge')
+    this.emit({ type: 'dodge', position: this.body.position })
+    return true
+  }
+
+  // ---- スタミナ ----
+
+  private spendStamina (amount: number): void {
+    this.stamina = Math.max(0, this.stamina - amount)
+    this.sinceStaminaUse = 0
+    if (this.stamina === 0) this.exhausted = true
+  }
+
+  private updateStamina (dt: number, intent: PlayerIntent): void {
+    const config = COMBAT.stamina
+    this.sinceStaminaUse += dt
+    if (this.isSprinting(intent)) {
+      this.spendStamina(config.sprintCost * dt)
+      return
+    }
+    if (this.sinceStaminaUse > config.regenDelay && this.alive) {
+      const ratio = this.currentAction === 'guard' ? config.guardRegenRatio : 1
+      this.stamina = Math.min(COMBAT.maxStamina, this.stamina + config.regen * ratio * dt)
+    }
+    if (this.stamina >= config.sprintRecover) this.exhausted = false
+  }
+
+  private isSprinting (intent: PlayerIntent): boolean {
+    return this.currentAction === 'move' && !this.armed && !this.exhausted &&
+      intent.sprint && Math.hypot(intent.x, intent.y) > 0.1
+  }
+
+  // ---- 移動 ----
+
+  private act (dt: number, intent: PlayerIntent): void {
+    const { body } = this
+    const time = this.actionTime
+    switch (this.currentAction) {
+      case 'move':
+      case 'draw':
+      case 'sheathe':
+      case 'drink':
+        this.steer(dt, intent)
+        body.move(dt, Math.sin(body.yaw) * this.moveSpeed, Math.cos(body.yaw) * this.moveSpeed)
+        this.moveSpeed = Math.min(this.moveSpeed, body.speed + PLAYER.movement.blockedSpeedMargin)
+        return
+
+      case 'attack': {
+        if (this.attackId === 'leap') return this.leap(dt, intent)
+        const attack = ATTACKS[this.attackId]
+        // 向きを変えられるのは予備動作の間だけ。振り始めたら軌道を固定する。
+        // ガードを押したままなら、方向入力は横歩きのためのものなので、向きには使わない
+        const target = (intent.guard ? null : this.inputYaw(intent)) ?? intent.assistYaw
+        if (target !== null && time < attack.activeFrom) body.turnToward(target, COMBAT.attackTurnRate * dt)
+        const { attackId, previousActionTime } = this
+        this.advance(dt, body.yaw, sampleAdvance(attackId, time) - sampleAdvance(attackId, previousActionTime))
+        return
+      }
+
+      case 'dodge': {
+        body.turnToward(this.dodgeYaw, COMBAT.dodge.turnRate * dt)
+        const step = sampleAdvance('dodge', time) - sampleAdvance('dodge', this.previousActionTime)
+        this.advance(dt, this.dodgeYaw, (step / DODGE_TRAVEL) * COMBAT.dodge.distance)
+        // 起き上がりの勢いのまま走り出せるようにする
+        if (this.wantsMove) this.moveSpeed = Math.min(body.speed, PLAYER.movement.runSpeed)
+        return
+      }
+
+      case 'guard':
+        this.sidestep(dt, intent)
+        return
+
+      case 'dead':
+        // 後ずさってから倒れる
+        this.advance(dt, body.yaw, sampleAdvance('dead', time) - sampleAdvance('dead', this.previousActionTime))
+        return
+
+      default:
+        this.advance(dt, body.yaw, 0)
+    }
+  }
+
+  private advance (dt: number, yaw: number, distance: number): void {
+    this.body.move(dt, (Math.sin(yaw) * distance) / dt, (Math.cos(yaw) * distance) / dt)
+    this.moveSpeed = 0
+  }
+
+  /** 方向入力のワールド角度。画面右は (-cos, sin) */
+  private inputYaw (intent: PlayerIntent): number | null {
+    if (Math.hypot(intent.x, intent.y) < 0.1) return null
+    const sin = Math.sin(intent.cameraYaw)
+    const cos = Math.cos(intent.cameraYaw)
+    return Math.atan2(intent.y * sin - intent.x * cos, intent.y * cos + intent.x * sin)
+  }
+
+  private maxMoveSpeed (intent: PlayerIntent): number {
+    if (this.currentAction === 'draw') return COMBAT.draw.speed
+    if (this.currentAction === 'sheathe') return COMBAT.sheathe.speed
+    if (this.currentAction === 'drink') return COMBAT.potion.speed
+    if (this.armed) return COMBAT.armedRunSpeed
+    return this.isSprinting(intent) ? PLAYER.movement.sprintSpeed : PLAYER.movement.runSpeed
+  }
+
+  private steer (dt: number, intent: PlayerIntent): void {
+    const config = PLAYER.movement
+    const targetYaw = this.inputYaw(intent)
+    if (targetYaw === null) {
+      this.yawRate = 0
+      this.moveSpeed = moveToward(this.moveSpeed, 0, config.deceleration * dt)
+      return
+    }
+
+    const delta = wrapAngle(targetYaw - this.body.yaw)
+    const turnRate = lerp(
+      config.turnRateIdle, config.turnRateSprint, clamp(this.moveSpeed / config.sprintSpeed, 0, 1)
+    )
+    const turnSpeed = Math.min(turnRate, Math.abs(delta) * config.turnSharpness)
+    this.yawRate = this.body.turnToward(targetYaw, turnSpeed * dt) / dt
+
+    // 体の向きへ進み、向きがずれている間は減速する。横滑りせずに弧を描いて曲がる
+    const alignment = Math.max(config.minAlignment, Math.cos(wrapAngle(targetYaw - this.body.yaw)))
+    const target = this.maxMoveSpeed(intent) * Math.min(1, Math.hypot(intent.x, intent.y)) * alignment
+    const rate = this.moveSpeed > target
+      ? config.deceleration
+      : this.moveSpeed >= config.runSpeed ? config.sprintAcceleration : config.acceleration
+    this.moveSpeed = moveToward(this.moveSpeed, target, rate * dt)
+  }
+
+  /** ガード中の移動。構えたときの向きを保ち、入力の方向へ平行に動く */
+  private sidestep (dt: number, intent: PlayerIntent): void {
+    const { body } = this
+    const { forward, side, back, acceleration } = COMBAT.guard.walk
+    const heading = this.inputYaw(intent)
+    let targetX = 0
+    let targetZ = 0
+    if (heading !== null) {
+      const ahead = Math.cos(heading - body.yaw)
+      const across = Math.sin(heading - body.yaw)
+      const speed = Math.min(1, Math.hypot(intent.x, intent.y)) / Math.hypot(ahead / (ahead > 0 ? forward : back), across / side)
+      targetX = Math.sin(heading) * speed
+      targetZ = Math.cos(heading) * speed
+    }
+    const gapX = targetX - this.guardX
+    const gapZ = targetZ - this.guardZ
+    const ratio = Math.min(1, (acceleration * dt) / (Math.hypot(gapX, gapZ) || 1))
+    this.guardX += gapX * ratio
+    this.guardZ += gapZ * ratio
+    body.move(dt, this.guardX, this.guardZ)
+
+    // 壁に止められた分の勢いは残さない
+    const kept = Math.min(1, (body.speed + PLAYER.movement.blockedSpeedMargin) / (Math.hypot(this.guardX, this.guardZ) || 1))
+    this.guardX *= kept
+    this.guardZ *= kept
+    // 構えを解いたら、前へ進んでいた分だけ走りに引き継ぐ
+    this.moveSpeed = Math.max(0, this.guardX * Math.sin(body.yaw) + this.guardZ * Math.cos(body.yaw))
+  }
+
+  // ---- 戦闘の判定 ----
+
+  /** この更新で刃が通った軌跡。判定が出ていなければ空 */
+  bladeSweep (): BladeSegment[] {
+    if (this.currentAction !== 'attack') return []
+    const { activeFrom, activeTo } = ATTACKS[this.attackId]
+    const from = Math.max(this.previousActionTime, activeFrom)
+    const to = Math.min(this.actionTime, activeTo)
+    if (from >= to) return []
+    const steps = COMBAT.sword.sweepSteps
+    const span = this.actionTime - this.previousActionTime
+    return Array.from({ length: steps + 1 }, (_, i) => {
+      const time = lerp(from, to, i / steps)
+      const alpha = span > 0 ? (time - this.previousActionTime) / span : 1
+      return bladeSegment(this.attackId, time, this.body.positionAt(alpha), this.body.yawAt(alpha))
+    })
+  }
+
+  get currentAttack (): (typeof ATTACKS)[AttackId] {
+    return ATTACKS[this.attackId]
+  }
+
+  /** 跳躍攻撃で足が地面から離れている高さ (m)。体の当たり判定は地面に残るため、別に求める */
+  get leapHeight (): number {
+    return this.currentAction === 'attack' && this.attackId === 'leap' ? sampleLeapHeight(this.actionTime) : 0
+  }
+
+  get isInvulnerable (): boolean {
+    const { invulnerableFrom, invulnerableTo } = COMBAT.dodge
+    return this.currentAction === 'dodge' && this.actionTime >= invulnerableFrom && this.actionTime <= invulnerableTo
+  }
+
+  /** 敵の攻撃を受ける。source は攻撃してきた相手の位置 */
+  receiveHit (damage: number, source: Vec3): HitResult {
+    if (!this.alive || this.invulnerable > 0) return 'ignored'
+    if (this.isInvulnerable) return 'evaded'
+
+    const dx = source.x - this.body.position.x
+    const dz = source.z - this.body.position.z
+    const length = Math.hypot(dx, dz) || 1
+    const recoil = (strength: number) => this.body.addImpulse((-dx / length) * strength, (-dz / length) * strength)
+
+    const guarding = this.currentAction === 'guardHit' ||
+      (this.currentAction === 'guard' && this.actionTime >= COMBAT.guard.raiseTime)
+    const facing = Math.abs(wrapAngle(Math.atan2(dx, dz) - this.body.yaw)) <= COMBAT.guard.halfAngle
+    let taken = damage
+    let broken = false
+    if (guarding && facing) {
+      const cost = damage * COMBAT.guard.staminaPerDamage
+      broken = this.stamina < cost
+      this.spendStamina(cost)
+      if (!broken) {
+        recoil(COMBAT.guard.knockback)
+        this.begin('guardHit')
+        return 'guarded'
+      }
+      taken = damage * COMBAT.guard.breakDamageRatio
+    }
+
+    this.health = Math.max(0, this.health - taken)
+    this.buffer = null
+    recoil(COMBAT.hurt.knockback)
+    if (this.health <= 0) {
+      this.begin('dead')
+      return 'dead'
+    }
+    this.begin(broken ? 'guardBreak' : 'hurt')
+    this.invulnerable = (broken ? COMBAT.guard.breakDuration : COMBAT.hurt.duration) + COMBAT.hurt.invulnerableAfter
+    return broken ? 'broken' : 'hurt'
+  }
+
+  /** 前回と今回の更新結果を補間した、描画用の姿勢 */
+  getPose (alpha: number): PlayerPose {
+    return {
+      position: this.body.positionAt(alpha),
+      yaw: this.body.yawAt(alpha),
+      speed: this.body.speed,
+      moveAngle: this.currentAction === 'guard' ? wrapAngle(Math.atan2(this.guardX, this.guardZ) - this.body.yaw) : 0,
+      yawRate: this.yawRate,
+      verticalSpeed: this.body.verticalSpeed,
+      grounded: this.body.grounded,
+      action: this.currentAction,
+      actionTime: lerp(this.previousActionTime, this.actionTime, alpha),
+      attack: this.attackId,
+      armed: this.armed,
+      wantsMove: this.wantsMove
+    }
+  }
+
+  respawn (): void {
+    this.body.teleport(this.spawn, this.spawnYaw)
+    this.health = COMBAT.maxHealth
+    this.stamina = COMBAT.maxStamina
+    this.potions = COMBAT.potion.count
+    this.armed = false
+    this.exhausted = false
+    this.buffer = null
+    this.moveSpeed = 0
+    this.invulnerable = 0
+    this.struck.clear()
+    this.finish()
+  }
+
+  dispose (): void {
+    this.body.dispose()
+  }
+}

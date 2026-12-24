@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif;
+  --color-iron-950: #0d0f12;
+  --color-iron-900: #171a1e;
+  --color-iron-700: #363c44;
+  --color-iron-500: #68717c;
+  --color-parchment: #ddd0b3;
+  --color-parchment-dim: #a89c82;
+  --color-ember: #d98a3d;
+}
+
+html,
+body,
+#__nuxt {
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-iron-950);
+  color: var(--color-parchment);
+  font-family: var(--font-serif);
+  user-select: none;
+}
+
+/* スクリプトで移した選択には :focus-visible が付かないことがあるため、コントローラーでは常に枠を出す */
+[data-device]:not([data-device="keyboardMouse"]) :focus {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 3px;
+}

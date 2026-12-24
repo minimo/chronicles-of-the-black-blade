@@ -1,0 +1,61 @@
+export const RENDERING = {
+  exposure: 1.18,
+  /** 画質ごとの負荷。samples は等倍の画面での輪郭の補正で、高精細な画面では半分にする */
+  quality: {
+    high: { maxPixelRatio: 1.5, samples: 4, shadowMapSize: 4096, ambientOcclusion: true, lightShafts: true, plants: 1 },
+    low: { maxPixelRatio: 1, samples: 2, shadowMapSize: 2048, ambientOcclusion: false, lightShafts: false, plants: 0.45 }
+  },
+  /** 描画が遅いときに下げる解像度の割合と、判断に使う時間 (秒) */
+  adaptive: {
+    scales: [1, 0.87, 0.75, 0.62],
+    window: 1.5,
+    /** 60Hz の画面で、およそ1割のフレームが遅れた状態に当たる */
+    slowFrame: 1 / 54,
+    smoothFrame: 1 / 58,
+    recoverAfter: 14,
+    /** 下限まで下げても時間がこの割合より縮まなければ、原因は解像度ではないとみなす */
+    worthwhile: 0.9,
+    hiccup: 0.25
+  },
+  sky: {
+    /** 空の画像の中で太陽がある横位置 (0〜1) */
+    sunU: 0.645,
+    brightness: 0.8,
+    /** 環境光の強さと、地面からの照り返しの色 */
+    lightIntensity: 1.15,
+    /** 夕焼けの写真の色を環境光で弱める割合 */
+    lightDesaturation: 0.55,
+    ground: 0x3b352b
+  },
+  sun: {
+    color: 0xffc58f,
+    intensity: 12.5,
+    /** 主人公から見た太陽の方向。低い位置から長い影を落とす */
+    direction: { x: -0.82, y: 0.56, z: -0.45 },
+    distance: 90
+  },
+  shadow: { halfExtent: 30, depth: 220, bias: -0.0005, normalBias: 0.045, radius: 2 },
+  fog: {
+    color: 0x6a717d,
+    sunColor: 0xb09882,
+    /** 地表の濃さと、高さによる薄まり方 */
+    density: 0.006,
+    falloff: 0.055,
+    base: 0
+  },
+  ambientOcclusion: { radius: 0.55, strength: 1, bias: 0.03 },
+  bloom: { threshold: 1.1, strength: 0.16 },
+  lightShafts: { strength: 0.34, decay: 0.965 },
+  grade: { contrast: 1.05, saturation: 0.9, vignette: 0.34, grain: 0.018, shadowTint: 0xb2bccd, lightTint: 0xfff0dd },
+  torch: { color: 0xffab66, intensity: 24, distance: 13, decay: 2, flicker: 0.3 }
+} as const
+
+export const PALETTE = {
+  iron: 0x34332f,
+  leather: 0x2b1c12,
+  brass: 0x5e4a2a,
+  banner: 0x43150f,
+  cape: 0x431712,
+  potion: 0x9c3b2e,
+  moss: 0x3b4420
+} as const

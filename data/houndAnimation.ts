@@ -1,0 +1,27 @@
+/** 狼の演技の選び方とつなぎ方 */
+export const HOUND_ANIMATION = {
+  gaits: [
+    { clip: 'idle', speed: 0, cadence: 1.05 },
+    { clip: 'walk', speed: 1.2, cadence: 1.05 },
+    { clip: 'trot', speed: 2.5, cadence: 2 },
+    { clip: 'run', speed: 6, cadence: 2.65 }
+  ],
+  stride: { min: 0.35, max: 1.45, damping: 24 },
+  speedDamping: 10,
+  /** その場で向きを変えるときも足を踏み替えるよう、旋回を歩く速さに換算する (m) */
+  turnStep: 0.22,
+
+  /** 動きを切り替えるときに姿勢の差を消す時間 (秒) */
+  blend: { move: 0.3, attack: 0.22, stagger: 0.07, dead: 0.12 },
+  maxCarrySpeed: 10,
+
+  /** よろめきは、のけぞるまでをそのままの速さで見せ、残りの時間で立ち直る */
+  hit: { peak: 0.2 },
+
+  /** 主人公を目で追う角度の上限と、首と頭の分担 (rad) */
+  look: { maxYaw: 1.25, neck: 0.55, damping: 7 },
+  /** 威嚇して頭を下げる角度 (rad) */
+  stalk: { neck: 0.34, head: -0.2, damping: 5 },
+  /** 曲がる内側へ背骨をしならせ、体を傾ける */
+  bend: { spine: 0.055, maxSpine: 0.28, roll: 0.012, maxRoll: 0.16, damping: 9 }
+} as const

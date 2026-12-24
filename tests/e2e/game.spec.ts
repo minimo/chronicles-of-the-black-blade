@@ -1,0 +1,144 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const metric = async (page: Page, name: string) =>
+  Number(await page.locator(`[data-metric="${name}"]`).textContent())
+
+const position = async (page: Page) => ({ x: await metric(page, 'x'), z: await metric(page, 'z') })
+
+test.setTimeout(80_000)
+
+test.beforeEach(async ({ page }) => {
+  const problems: string[] = []
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type())) problems.push(message.text())
+  })
+  page.on('pageerror', (error) => problems.push(error.message))
+  Object.assign(page, { problems })
+  // パソコンにつながっている本物のコントローラーの操作が、テストに混ざらないようにする
+  await page.addInitScript(() => { navigator.getGamepads = () => [] })
+  await page.goto('/')
+  await page.getByTestId('start').click()
+  await expect(page.getByTestId('title-screen')).toBeHidden()
+  await page.keyboard.press('KeyL')
+  await expect(page.getByTestId('debug')).toBeVisible()
+})
+
+test.afterEach(async ({ page }) => {
+  expect((page as Page & { problems: string[] }).problems).toEqual([])
+})
+
+test('走行と全力疾走で移動し、キーを離すと止まる', async ({ page }) => {
+  const start = await position(page)
+  await page.keyboard.down('KeyW')
+  await expect.poll(() => metric(page, 'speed')).toBeGreaterThan(4.5)
+  await page.keyboard.down('ControlLeft')
+  await expect.poll(() => metric(page, 'speed')).toBeGreaterThan(6.5)
+  await page.keyboard.up('ControlLeft')
+  await page.keyboard.up('KeyW')
+  await expect.poll(() => metric(page, 'speed')).toBe(0)
+  const end = await position(page)
+  expect(end.z).toBeLessThan(start.z - 1)
+})
+
+test('マウスで旋回した方向へ進み、ホイールで距離が変わる', async ({ page }) => {
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')
+  const start = await position(page)
+  await page.mouse.move(640, 360)
+  // 右へ約90度
+  for (let i = 1; i <= 7; i++) await page.mouse.move(640 + i * 100, 360)
+  await page.keyboard.down('KeyW')
+  await page.waitForTimeout(900)
+  await page.keyboard.up('KeyW')
+  const end = await position(page)
+  expect(end.x - start.x).toBeGreaterThan(2)
+
+  const before = await metric(page, 'camera')
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 100)
+  await expect.poll(() => metric(page, 'camera')).toBeGreaterThan(before + 1)
+})
+
+const text = (page: Page, name: string) => page.locator(`[data-metric="${name}"]`).textContent()
+const waitForLock = (page: Page) =>
+  expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')
+
+test('抜刀、攻撃、ガード、回避、納刀が入力どおりに動く', async ({ page }) => {
+  await waitForLock(page)
+  await page.mouse.move(640, 360)
+  await page.keyboard.press('KeyX')
+  await expect.poll(() => text(page, 'armed')).toBe('true')
+  await expect.poll(() => text(page, 'action')).toBe('move')
+
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(() => text(page, 'action'), { intervals: [50] }).toBe('attack')
+  await expect.poll(() => text(page, 'action')).toBe('move')
+
+  await page.mouse.down({ button: 'right' })
+  await expect.poll(() => text(page, 'action')).toBe('guard')
+  const guarded = await position(page)
+  await page.keyboard.down('KeyA')
+  await expect.poll(async () => guarded.x - (await position(page)).x).toBeGreaterThan(0.5)
+  expect(await text(page, 'action')).toBe('guard')
+  await page.keyboard.up('KeyA')
+  await expect.poll(() => metric(page, 'speed')).toBe(0)
+  await page.mouse.up({ button: 'right' })
+  await expect.poll(() => text(page, 'action')).toBe('move')
+
+  const start = await position(page)
+  await page.keyboard.press('ShiftLeft')
+  await expect.poll(() => metric(page, 'stamina'), { intervals: [50] }).toBeLessThan(80)
+  await expect.poll(() => text(page, 'action')).toBe('move')
+  const end = await position(page)
+  expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeGreaterThan(3)
+
+  await page.keyboard.press('KeyX')
+  await expect.poll(() => text(page, 'armed')).toBe('false')
+})
+
+test('納刀中に移動しながら攻撃すると、押した方向へ跳びかかる', async ({ page }) => {
+  // マウスを動かすとカメラが回るため、開始ボタンを押した位置のまま操作する
+  await waitForLock(page)
+  const start = await position(page)
+  await page.keyboard.down('KeyD')
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(() => text(page, 'action'), { intervals: [50] }).toBe('attack')
+  await page.keyboard.up('KeyD')
+  await expect.poll(() => text(page, 'action')).toBe('move')
+  expect(await text(page, 'armed')).toBe('true')
+  const end = await position(page)
+  expect(end.x - start.x).toBeGreaterThan(3.5)
+  expect(Math.abs(end.z - start.z)).toBeLessThan(0.8)
+})
+
+test('野犬に倒されると結果画面が出て、やり直すと全快する', async ({ page }) => {
+  await waitForLock(page)
+  // 東の野犬の縄張りへ向かい、何もせずに襲われる
+  await page.mouse.move(388, 400, { steps: 6 })
+  await page.keyboard.down('KeyW')
+  await page.waitForTimeout(6200)
+  await page.keyboard.up('KeyW')
+  await expect(page.getByTestId('defeat-screen')).toBeVisible({ timeout: 50_000 })
+  await page.getByTestId('retry').click()
+  await expect(page.getByTestId('defeat-screen')).toBeHidden()
+  await expect.poll(() => metric(page, 'health')).toBe(100)
+})
+
+test('マウス固定の解除でポーズし、画質の変更、再開、タイトルへの復帰ができる', async ({ page }) => {
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')
+  await page.evaluate(() => document.exitPointerLock())
+  await expect(page.getByTestId('pause-menu')).toBeVisible()
+  const canvas = page.locator('canvas')
+  const width = () => canvas.evaluate((element: HTMLCanvasElement) => element.width / element.clientWidth)
+  for (const quality of ['low', 'high']) {
+    await page.getByTestId('quality').selectOption(quality)
+    await expect.poll(width).toBeGreaterThan(0)
+    await page.waitForTimeout(400)
+  }
+  await page.getByTestId('resume').click()
+  await expect(page.getByTestId('pause-menu')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('pause-menu')).toBeVisible()
+  await page.getByTestId('to-title').click()
+  await expect(page.getByTestId('title-screen')).toBeVisible()
+})

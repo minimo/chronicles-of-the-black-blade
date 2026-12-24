@@ -1,0 +1,213 @@
+import {
+  BackSide, Color, DirectionalLight, FogExp2, Matrix4, Mesh, NoToneMapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator,
+  Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Texture, type WebGLRenderTarget
+} from 'three'
+import { CAMERA } from '../../data/camera'
+import { RENDERING } from '../../data/rendering'
+import type { GraphicsQuality, Vec3 } from '../types'
+import type { GameAssets } from './AssetLibrary'
+import { AdaptiveResolution } from './AdaptiveResolution'
+import { ATMOSPHERE_GLSL, installAtmosphere, SUN_DIRECTION } from './atmosphere'
+import { PostProcess } from './PostProcess'
+
+const SKY_VERTEX = `
+  varying vec3 vDirection;
+  void main () {
+    vDirection = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`
+
+const SKY_FRAGMENT = `
+  varying vec3 vDirection;
+  uniform sampler2D uImage;
+  uniform float uTurn;
+  uniform float uBrightness;
+  uniform vec3 uGround;
+  uniform float uDesaturation;
+  ${ATMOSPHERE_GLSL}
+  void main () {
+    vec3 direction = normalize(vDirection);
+    float elevation = asin(clamp(direction.y, -1.0, 1.0)) / 3.14159265;
+    vec2 uv = vec2(atan(direction.z, direction.x) / 6.2831853 + uTurn, IMAGE_V);
+    // 一周の継ぎ目で縮小画像が選ばれて線が出るのを防ぐ
+    vec3 color = textureLod(uImage, uv, 0.0).rgb * uBrightness;
+    #ifdef LIGHTING
+      color = mix(color, vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), uDesaturation);
+      color = mix(uGround, color, smoothstep(-0.05, 0.02, direction.y));
+    #else
+      float sun = max(dot(direction, SUN_DIRECTION), 0.0);
+      color += SUN_COLOR * (pow(sun, 5000.0) * 14.0 + pow(sun, 260.0) * 0.8 + pow(sun, 24.0) * 0.16);
+      color = mix(color, atmosphereColor(direction), 1.0 - smoothstep(0.0, 0.5, direction.y));
+    #endif
+    gl_FragColor = vec4(color, 1.0);
+  }`
+
+/** 描画、空、環境光、太陽光と影を受け持つ */
+export class SceneRenderer {
+  readonly scene = new Scene()
+  readonly camera = new PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far)
+  private readonly renderer: WebGLRenderer
+  private readonly post: PostProcess
+  private readonly sun: DirectionalLight
+  private readonly lightRotation: Quaternion
+  private readonly sky: Mesh<SphereGeometry, ShaderMaterial>
+  private readonly environment: WebGLRenderTarget
+  private readonly resizeObserver: ResizeObserver
+  private readonly adaptive = new AdaptiveResolution()
+  private samples = 0
+
+  constructor (private readonly canvas: HTMLCanvasElement, assets: GameAssets, private quality: GraphicsQuality) {
+    installAtmosphere()
+    const settings = RENDERING.quality[quality]
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+    // 色の変換は最後の合成でまとめて行う
+    this.renderer.toneMapping = NoToneMapping
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = PCFShadowMap
+    this.post = new PostProcess(this.renderer, settings)
+    this.samples = settings.samples
+
+    const { fog, sun, shadow, sky } = RENDERING
+    this.scene.fog = new FogExp2(fog.color, fog.density)
+    this.environment = this.createEnvironment(assets.skyLight)
+    this.scene.environment = this.environment.texture
+    this.scene.environmentIntensity = sky.lightIntensity
+
+    this.sun = new DirectionalLight(sun.color, sun.intensity)
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.setScalar(settings.shadowMapSize)
+    this.sun.shadow.bias = shadow.bias
+    this.sun.shadow.normalBias = shadow.normalBias
+    this.sun.shadow.radius = shadow.radius
+    const frustum = this.sun.shadow.camera
+    frustum.left = -shadow.halfExtent
+    frustum.right = shadow.halfExtent
+    frustum.top = shadow.halfExtent
+    frustum.bottom = -shadow.halfExtent
+    frustum.near = 1
+    frustum.far = shadow.depth
+    this.lightRotation = new Quaternion().setFromRotationMatrix(
+      new Matrix4().lookAt(SUN_DIRECTION as Vector3, new Vector3(), new Vector3(0, 1, 0))
+    )
+    this.scene.add(this.sun, this.sun.target)
+
+    this.sky = this.createSky(assets.sky, false)
+    this.sky.frustumCulled = false
+    this.sky.renderOrder = -1
+    this.scene.add(this.sky)
+
+    this.camera.rotation.order = 'YXZ'
+    this.resizeObserver = new ResizeObserver(() => this.resize())
+    this.resizeObserver.observe(canvas)
+    this.resize()
+  }
+
+  setQuality (quality: GraphicsQuality): void {
+    if (quality === this.quality) return
+    this.quality = quality
+    this.adaptive.reset()
+    // 次の resize で画面効果の設定を作り直す
+    this.samples = 0
+    const settings = RENDERING.quality[quality]
+    this.sun.shadow.mapSize.setScalar(settings.shadowMapSize)
+    this.sun.shadow.map?.dispose()
+    this.sun.shadow.map = null
+    this.resize()
+  }
+
+  setCamera (position: Vec3, yaw: number, pitch: number): void {
+    this.camera.position.set(position.x, position.y, position.z)
+    // three.js のカメラは -Z を向くため、+Z 基準の水平角から半回転させる
+    this.camera.rotation.set(-pitch, yaw + Math.PI, 0)
+    this.camera.updateMatrixWorld()
+    this.sky.position.copy(this.camera.position)
+  }
+
+  /** 影の範囲を主人公に追従させる。影のちらつきを防ぐためテクセル単位で動かす */
+  focusSun (target: Vec3): void {
+    const texel = (RENDERING.shadow.halfExtent * 2) / RENDERING.quality[this.quality].shadowMapSize
+    const inverse = this.lightRotation.clone().invert()
+    const center = new Vector3(target.x, target.y, target.z).applyQuaternion(inverse)
+    center.x = Math.round(center.x / texel) * texel
+    center.y = Math.round(center.y / texel) * texel
+    center.applyQuaternion(this.lightRotation)
+    this.sun.target.position.copy(center)
+    this.sun.position.copy(center).addScaledVector(SUN_DIRECTION as Vector3, RENDERING.sun.distance)
+  }
+
+  /** elapsed は前の描画からの実時間 (秒) */
+  render (time: number, elapsed: number): void {
+    if (this.adaptive.update(elapsed)) this.resize()
+    this.post.render(this.scene, this.camera, time)
+  }
+
+  /** 最初の1枚で止まらないよう、使う描画プログラムを先に用意する */
+  async prepare (): Promise<void> {
+    await this.renderer.compileAsync(this.scene, this.camera)
+  }
+
+  dispose (): void {
+    this.resizeObserver.disconnect()
+    this.sky.geometry.dispose()
+    this.sky.material.dispose()
+    this.environment.dispose()
+    this.sun.dispose()
+    this.post.dispose()
+    this.renderer.dispose()
+  }
+
+  private resize (): void {
+    const { clientWidth, clientHeight } = this.canvas
+    if (clientWidth === 0 || clientHeight === 0) return
+    const ratio = Math.min(window.devicePixelRatio, RENDERING.quality[this.quality].maxPixelRatio) * this.adaptive.scale
+    this.renderer.setPixelRatio(ratio)
+    this.renderer.setSize(clientWidth, clientHeight, false)
+    // 高精細な画面では輪郭が細かいため、補正の回数を減らす
+    const settings = RENDERING.quality[this.quality]
+    const samples = window.devicePixelRatio > 1 ? settings.samples / 2 : settings.samples
+    if (samples !== this.samples) {
+      this.samples = samples
+      this.post.setQuality({ ...settings, samples })
+    }
+    this.post.setSize(Math.floor(clientWidth * ratio), Math.floor(clientHeight * ratio))
+    this.camera.aspect = clientWidth / clientHeight
+    this.camera.updateProjectionMatrix()
+  }
+
+  /** 空の写真から環境光を作る。下半分は地面の照り返しに置き換える */
+  private createEnvironment (image: Texture): WebGLRenderTarget {
+    const scene = new Scene()
+    const sky = this.createSky(image, true)
+    scene.add(sky)
+    const generator = new PMREMGenerator(this.renderer)
+    const target = generator.fromScene(scene, 0, 0.1, 500)
+    generator.dispose()
+    sky.geometry.dispose()
+    sky.material.dispose()
+    return target
+  }
+
+  private createSky (image: Texture, forLighting: boolean): Mesh<SphereGeometry, ShaderMaterial> {
+    const { sunU, brightness, ground, lightDesaturation } = RENDERING.sky
+    const material = new ShaderMaterial({
+      side: BackSide,
+      depthWrite: false,
+      toneMapped: false,
+      defines: {
+        ...(forLighting ? { LIGHTING: '' } : {}),
+        // 画面用の空は地平線より上だけの画像、環境光用は全周の画像
+        IMAGE_V: forLighting ? 'elevation + 0.5' : 'max(elevation * 2.0, 0.002)'
+      },
+      uniforms: {
+        uImage: { value: image },
+        uTurn: { value: sunU - Math.atan2(SUN_DIRECTION.z, SUN_DIRECTION.x) / (Math.PI * 2) },
+        uBrightness: { value: forLighting ? 1 : brightness },
+        uGround: { value: new Color(ground) },
+        uDesaturation: { value: lightDesaturation }
+      },
+      vertexShader: SKY_VERTEX,
+      fragmentShader: SKY_FRAGMENT
+    })
+    return new Mesh(new SphereGeometry(300, 32, 20), material)
+  }
+}

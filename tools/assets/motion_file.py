@@ -1,0 +1,43 @@
+"""変換した動きをゲーム用のファイルへ書き出す。形式は game/animation/MotionSet.ts と対になる"""
+import json
+import struct
+
+import numpy as np
+
+from gltf_motion import matrix_to_quat
+
+ROOT_RANGE = 4.0
+
+
+def write(path, names, parents, rest_position, rest_rotation, clips):
+    """rest_* は基準姿勢のモデル座標。clips の各要素は name, rotation (時刻, 骨, 3, 3), root (時刻, 3), duration など"""
+    header = {'rootRange': ROOT_RANGE, 'bones': [], 'clips': []}
+    for i, name in enumerate(names):
+        header['bones'].append({
+            'name': name, 'parent': parents[i],
+            'position': np.round(rest_position[i], 5).tolist(),
+            'rotation': np.round(matrix_to_quat(rest_rotation[i]), 6).tolist()
+        })
+    chunks = []
+    offset = 0
+    for clip in clips:
+        rotation = clip['rotation']
+        local = rotation.copy()
+        for i, parent in enumerate(parents):
+            if parent >= 0:
+                local[:, i] = np.swapaxes(rotation[:, parent], -1, -2) @ rotation[:, i]
+        q = matrix_to_quat(local)
+        # 隣り合うコマで符号をそろえ、補間が遠回りしないようにする
+        for f in range(1, len(q)):
+            q[f][(q[f] * q[f - 1]).sum(-1) < 0] *= -1
+        frames = np.concatenate([clip['root'] / ROOT_RANGE, q.reshape(len(q), -1)], 1)
+        chunks.append(np.round(np.clip(frames, -1, 1) * 32767).astype('<i2'))
+        meta = {key: value for key, value in clip.items() if key not in ('rotation', 'root')}
+        header['clips'].append({**meta, 'frames': len(q), 'offset': offset})
+        offset += chunks[-1].size
+    text = json.dumps(header, separators=(',', ':')).encode()
+    text += b' ' * (-len(text) % 4)
+    with open(path, 'wb') as file:
+        file.write(struct.pack('<I', len(text)) + text)
+        for chunk in chunks:
+            file.write(chunk.tobytes())
