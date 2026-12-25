@@ -29,13 +29,16 @@ def smoothstep(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def decimate(obj, triangles):
+def decimate(obj, triangles, group=None):
+    """group は、減らしやすさを頂点ごとの重みで表した頂点グループの名前"""
     ratio = triangles / len(obj.data.polygons)
     if ratio >= 1:
         return
     bpy.context.view_layer.objects.active = obj
     modifier = obj.modifiers.new('decimate', 'DECIMATE')
     modifier.ratio = ratio
+    if group:
+        modifier.vertex_group = group
     # 骨の変形より先に適用する
     while obj.modifiers.find(modifier.name) > 0:
         bpy.ops.object.modifier_move_up(modifier=modifier.name)

@@ -53,6 +53,7 @@ const metrics = computed(() => {
         tone="stamina" :dimmed="store.snapshot.exhausted"
       />
       <StatusGauge label="魔力" :value="store.snapshot.mana" :max="store.snapshot.maxMana" tone="mana" />
+      <DayClock :hour="store.snapshot.hour" :time="store.snapshot.time" class="mt-1" />
       <p v-if="store.snapshot.boon" data-testid="boon" class="relative mt-1 w-fit overflow-hidden bg-iron-950/70 px-3 py-1 text-xs">
         <span class="absolute inset-0 origin-left bg-[#8a6bc4]/30" :style="{ transform: `scaleX(${store.snapshot.boon.ratio})` }" />
         <span class="relative">{{ BOONS[store.snapshot.boon.id].name }}</span>
@@ -101,7 +102,7 @@ const metrics = computed(() => {
     <dl
       v-if="store.debug"
       data-testid="debug"
-      class="absolute top-32 left-5 grid grid-cols-[auto_auto] gap-x-4 bg-iron-950/75 px-4 py-3 font-mono text-xs"
+      class="absolute top-46 left-5 grid grid-cols-[auto_auto] gap-x-4 bg-iron-950/75 px-4 py-3 font-mono text-xs"
     >
       <template v-for="[key, value] in metrics" :key="key">
         <dt class="text-parchment-dim">{{ key }}</dt>

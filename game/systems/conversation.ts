@@ -1,9 +1,12 @@
+import { DIALOGUE } from '../../data/dialogue'
 import { EPILOGUE } from '../../data/epilogue'
 import { ITEMS, SHOPS, type ItemId } from '../../data/items'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { INSCRIPTIONS, type InscriptionId } from '../../data/places'
 import { QUESTS, type QuestId } from '../../data/quests'
+import { REST, type RestChoice } from '../../data/rest'
 import type { Adventure } from './Adventure'
+import { describeHour, isWithin } from './Clock'
 import type { Leaning } from './CosmicBalance'
 
 export interface ShopEntry {
@@ -16,6 +19,7 @@ export interface ShopEntry {
 
 /** 会話の画面に出す内容 */
 export interface DialogueView {
+  /** 話し手の名前と肩書き。話し手のいない文章なら、どちらも空 */
   speaker: string
   role: string
   text: string
@@ -172,6 +176,35 @@ export class Epilogue implements Dialogue {
     if (this.page === this.pages.length - 1) return false
     this.page++
     return true
+  }
+}
+
+/** 眠っている住人の様子を見る。相手は起きず、会話にはならない */
+export class Slumber implements Dialogue {
+  readonly view: DialogueView = { speaker: '', role: '', text: DIALOGUE.asleep, line: 0, options: ['離れる'], shop: null }
+
+  choose (): boolean {
+    return false
+  }
+}
+
+/** 焚き火のそばで、いつまで過ごすかを選ぶ */
+export class Campfire implements Dialogue {
+  /** 選んだ過ごし方。休まずに離れるなら null */
+  choice: RestChoice | null = null
+  readonly view: DialogueView
+
+  constructor (hour: number) {
+    const { name, text, choices } = REST
+    this.view = {
+      speaker: name, role: describeHour(hour), text, line: 0, shop: null,
+      options: [...choices.map((choice) => `${isWithin(hour, choice.hour, choice.ends) ? '次の' : ''}${choice.name}まで過ごす`), '離れる']
+    }
+  }
+
+  choose (index: number): boolean {
+    this.choice = REST.choices[index] ?? null
+    return false
   }
 }
 

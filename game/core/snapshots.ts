@@ -6,7 +6,7 @@ import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
 import { INTERACTION, PLACE_NAMES } from '../../data/places'
 import { PEOPLE } from '../../data/people'
 import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
-import { isWithin, periodOf } from '../systems/Clock'
+import { describeHour, isWithin } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Leaning } from '../systems/CosmicBalance'
 import type { SaveData, SaveSlot } from '../systems/saveData'
@@ -20,7 +20,7 @@ export function describePlay (simulation: Simulation): PlaySnapshot {
   const { boon, balance, inventory } = adventure
   const { position, speed, grounded } = player.body
   return {
-    hour: clock.hour, position, speed, grounded,
+    hour: clock.hour, time: describeHour(clock.hour), position, speed, grounded,
     health: player.health, maxHealth: PLAYER_COMBAT.maxHealth,
     stamina: player.stamina, maxStamina: PLAYER_COMBAT.maxStamina, exhausted: player.exhausted,
     mana: player.mana, maxMana: MAGIC.maxMana,
@@ -65,7 +65,7 @@ export function describeJournal (simulation: Simulation, name: string, page: Jou
   const { counts, equipment, attack, defense, gold } = inventory
   const quests = describeQuests(simulation)
   return {
-    page, name, period: periodOf(clock.hour), attack, defense, gold, balance: hasBlackSword ? balance.value : null,
+    page, name, time: describeHour(clock.hour), attack, defense, gold, balance: hasBlackSword ? balance.value : null,
     items: (Object.entries(counts) as [ItemId, number][]).map(([id, count]) => ({
       id, count, equipped: Object.values(equipment).includes(id)
     })),

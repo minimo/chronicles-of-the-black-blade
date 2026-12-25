@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { REST } from '~~/data/rest'
 import { useGameEngine } from '~/composables/useGameEngine'
 import { useMenuNavigation } from '~/composables/useMenuNavigation'
 import { useGameStore } from '~/stores/game'
@@ -28,5 +29,12 @@ const engine = useGameEngine(canvas, navigate)
     <NoticeList v-if="store.state === 'talking' || store.state === 'prologue'" class="absolute top-6 left-5" />
     <DefeatScreen v-if="store.state === 'defeated'" @retry="engine.continueSaved" @title="engine.returnToTitle" />
     <PauseMenu v-if="store.state === 'paused'" @resume="engine.play" @title="engine.returnToTitle" />
+    <!-- 焚き火のそばで過ごす間の暗転。操作に戻るのと同時に明るくなり始める -->
+    <Transition enter-from-class="opacity-0" leave-to-class="opacity-0">
+      <div
+        v-if="store.state === 'resting'" data-testid="rest-veil" class="pointer-events-none absolute inset-0 bg-black transition-opacity ease-in-out"
+        :style="{ transitionDuration: `${REST.fade}s` }"
+      />
+    </Transition>
   </main>
 </template>

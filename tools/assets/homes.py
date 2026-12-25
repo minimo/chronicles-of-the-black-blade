@@ -221,7 +221,7 @@ def bed(k, x, y, turn=0.0, width=0.95, length=1.95, base=FOOTING, cover='linen')
     k.box(cover, at(0, -0.24, 0.45), (width + 0.03, length * 0.72, 0.1), r, bevel=0.045, wobble=0.035, step=0.12)
     k.box('linen', at(0, length / 2 - 0.27, 0.5), (width * 0.68, 0.32, 0.13), r, bevel=0.05, wobble=0.025, step=0.1)
     k.solid_box((x, y, base + 0.28), (width + 0.08, length + 0.08, 0.56), math.radians(turn))
-    k.spot(k.beds, (x, y, base + 0.47), turn)
+    k.spot(k.beds, (x, y, base + 0.47), turn, width)
 
 
 def chest(k, x, y, turn=0.0, width=0.86, base=FOOTING):

@@ -4,8 +4,9 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { HEAD_IDS } from '../../data/faces'
 import type { LivestockKind } from '../../data/livestock'
-import type { PersonModel } from '../../data/people'
+import type { PersonId, PersonModel } from '../../data/people'
 import { MotionSet } from '../animation/MotionSet'
 import { SoundBank } from '../audio/SoundBank'
 import { toFloatAttributes } from '../world/instancing'
@@ -51,6 +52,8 @@ export interface GameAssets {
   beastMotions: MotionSet
   /** 集落の住人のモデルと動き。何人かで使い回す */
   people: Record<PersonModel, { model: Group, motions: MotionSet }>
+  /** 同じモデルを使う住人の、それぞれの頭 */
+  heads: Partial<Record<PersonId, Mesh>>
   livestock: Record<LivestockKind, { model: Group, motions: MotionSet }>
   rocks: Record<string, ModelPart>
   plants: Record<string, ModelPart>
@@ -178,7 +181,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
   const [
     sounds, hero, wolf, heroMotions, wolfMotions, rocks, plants, arms, ruins, trees, groundColor, groundDetail, wall, floor, cloth,
-    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, people, livestock
+    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, people, heads, livestock
   ] = await Promise.all([
     SoundBank.load(root, track), model('hero'), model('wolf'), motions('hero'), motions('wolf'), model('rocks'), model('plants'), model('arms'), model('ruins'), model('trees'),
     image('ground_color.webp', true), image('ground_detail.jpg'), surface('wall'), surface('floor'), surface('cloth'),
@@ -187,7 +190,8 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     track(new HDRLoader().loadAsync(`${root}textures/sky_light.hdr`)),
     model('structures'), model('furnishings'), model('marauder'), model('wraith'), model('beast'),
     motions('marauder'), motions('wraith'), motions('beast'), Promise.all(SURFACES.map(surface)),
-    model('relics'), figures(PEOPLE), figures(LIVESTOCK)
+    model('relics'), figures(PEOPLE),
+    Promise.all(HEAD_IDS.map(async (id) => [id, (await model(`heads/${id}`)).getObjectByProperty('isMesh', true) as Mesh] as const)), figures(LIVESTOCK)
   ])
   sky.wrapS = RepeatWrapping
   skyLight.wrapS = RepeatWrapping
@@ -199,7 +203,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     structures: collectParts(structures),
     furnishings: collectParts(furnishings),
     relics: collectParts(relics),
-    people, livestock,
+    people, heads: Object.fromEntries(heads), livestock,
     rocks: only(collectParts(rocks)),
     plants: only(collectParts(plants)),
     arms: only(collectParts(arms)),
@@ -214,8 +218,8 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
 /** 読み込んだ素材を、入れ子の構造をたどってすべて解放する */
 export function disposeAssets (assets: GameAssets): void {
-  const { hero, wolf, marauder, wraith, beast, people, livestock, ...rest } = assets
-  for (const model of [hero, wolf, marauder, wraith, beast, ...[...Object.values(people), ...Object.values(livestock)].map((figure) => figure.model)]) disposeObject(model)
+  const { hero, wolf, marauder, wraith, beast, people, heads, livestock, ...rest } = assets
+  for (const model of [hero, wolf, marauder, wraith, beast, ...[...Object.values(people), ...Object.values(livestock)].map((figure) => figure.model), ...Object.values(heads)]) disposeObject(model)
   const visit = (value: unknown): void => {
     if (value instanceof Texture || value instanceof BufferGeometry) value.dispose()
     else if (value instanceof Material) {

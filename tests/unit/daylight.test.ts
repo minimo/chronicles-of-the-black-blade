@@ -4,7 +4,7 @@ import { CLOCK, DAY_NOTICES, DAYLIGHT, SKY_PATH } from '../../data/daylight'
 import { RENDERING } from '../../data/rendering'
 import { dayNotices } from '../../game/core/snapshots'
 import { createDaylight, daylightAt, glowAt, lightAt, sunAt } from '../../game/rendering/daylight'
-import { Clock, isWithin, periodOf } from '../../game/systems/Clock'
+import { Clock, describeHour, isWithin, periodOf } from '../../game/systems/Clock'
 
 const HOURS = Array.from({ length: 24 * 20 }, (_, i) => i / 20)
 
@@ -21,6 +21,29 @@ describe('時計', () => {
 
   it('時刻に呼び名が付く', () => {
     expect([0, 5, 6, 12, CLOCK.start, 18, 20, 23.9].map(periodOf)).toEqual(['夜更け', '夜明け前', '朝', '昼', '昼下がり', '夕暮れ', '宵', '夜更け'])
+  })
+
+  it('画面に出す時刻は、呼び名に何時台かを添える', () => {
+    expect([0.4, 7, 15.99].map(describeHour)).toEqual(['夜更け 0時', '朝 7時', '昼下がり 15時'])
+  })
+
+  it('一度に進めても、過ぎた時間は、少しずつ進めたときと同じになる', () => {
+    const { dayHour, nightHour } = CLOCK
+    const clock = new Clock()
+    const skip = (from: number, to: number) => {
+      clock.reset(from)
+      const seconds = clock.skipTo(to)
+      expect(clock.hour).toBe(to)
+      return seconds
+    }
+    expect(skip(12, 14)).toBeCloseTo(2 * dayHour, 6)
+    expect(skip(23, 1)).toBeCloseTo(2 * nightHour, 6)
+    // 夕方から翌朝まで。暗い間の10時間だけが速い
+    expect(skip(17.5, 7)).toBeCloseTo((1.5 + 2) * dayHour + 10 * nightHour, 6)
+    // ちょうどその時刻か、少し過ぎていれば、次の日まで進む
+    expect(skip(7, 7)).toBeCloseTo(14 * dayHour + 10 * nightHour, 6)
+    expect(skip(21, 20)).toBeCloseTo(14 * dayHour + 9 * nightHour, 6)
+    for (const from of HOURS) expect(skip(from, 20), `${from}時`).toBeGreaterThan(0)
   })
 
   it('日暮れと夜明けを、1日に1度ずつ知らせる', () => {

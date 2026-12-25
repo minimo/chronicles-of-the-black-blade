@@ -41,7 +41,7 @@ export const LANTERN = {
   lightAway: 0.65,
   /** 休む間に床へ置いたときの、明るさの割合 */
   resting: 0.45,
-  /** 話している間の明るさの割合と、変わる速さ。灯籠が胸の前へ上がり、寄って映す顔が白く飛ぶのを防ぐ */
+  /** 話している間の明るさの割合と、変わる速さ。灯籠が胸の前へ上がり、顔が白く飛ぶのを防ぐ */
   talking: { brightness: 0.35, easing: 3 }
 } as const
 
@@ -62,9 +62,7 @@ export const HAND_TOOLS = {
   /** 干し草を抱える所と、桶へ下ろす所。両手の間から、または足元から前と上へ測る。gone は下ろし終える時刻 (秒) */
   hay: { ahead: 0.12, above: 0.05, drop: { front: 1.02, up: 0.62 }, from: 0.5, gone: 2.6, easing: 4 },
   /** 荷を抱える腕の形を重ねる早さ (1/秒) と、骨ごとの割合 */
-  bearing: { easing: 5, shoulder: 0.7, arm: 1 },
-  /** 毛布を掛けるのにかかる時間 (秒) と、体の厚みに合わせた高さの倍率 */
-  blanket: { time: 1.4, height: { merchant: 1.1, smith: 1.35, keeper: 1.25, herbalist: 2.05 } }
+  bearing: { easing: 5, shoulder: 0.7, arm: 1 }
 } as const
 
 /** 井戸の釣瓶 */

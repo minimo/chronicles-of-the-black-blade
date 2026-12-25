@@ -17,7 +17,7 @@ const emit = defineEmits<{ buy: [id: ItemId], sell: [id: ItemId] }>()
         <button
           v-for="{ id, price, owned, available } in shop[side]" :key="id" type="button" :disabled="!available"
           :data-testid="`${side === 'goods' ? 'buy' : 'sell'}-${id}`"
-          class="group grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-3 border border-transparent bg-black/25 px-3 py-2 text-left transition-colors hover:border-ember focus-visible:border-ember focus-visible:outline-none disabled:cursor-default disabled:opacity-45 disabled:hover:border-transparent"
+          class="group grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-3 border border-transparent bg-black/25 px-3 py-2 text-left transition-colors outline-none! focus:border-ember disabled:cursor-default disabled:opacity-45"
           @click="side === 'goods' ? emit('buy', id) : emit('sell', id)"
         >
           <ItemIcon :kind="ITEMS[id].kind" class="size-7 text-parchment-dim" />

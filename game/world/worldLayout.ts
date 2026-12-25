@@ -68,6 +68,11 @@ export interface Perch {
   yaw: number
 }
 
+/** 寝台。幅は m */
+export interface Bed extends Perch {
+  width: number
+}
+
 /** 井戸。pulley は縄を掛ける軸木の下 */
 export interface Well {
   position: Vec3
@@ -85,7 +90,7 @@ export interface Room {
   furniture: PlacedObject
   /** 炉の火の位置。炉のない建物では null */
   hearth: Vec3 | null
-  beds: Perch[]
+  beds: Bed[]
   seats: Perch[]
   /** 建物の模型の名前 */
   house: string
@@ -117,6 +122,7 @@ export const TREE_VARIANTS = 3
 const OVERHEAD = 1.2
 const HULLS = rockHulls as unknown as Record<string, Vec3Tuple[]>
 const ROCK_MODELS = Object.keys(HULLS)
+type Spot = [x: number, y: number, z: number, turn: number]
 /** 戸、部屋、炉、煙突の位置。座標は物の足元が原点 */
 interface Parts {
   doors?: { model: string, x: number, y: number, z: number, yaw: number, swing: number, width: number, height: number }[]
@@ -124,9 +130,9 @@ interface Parts {
   hearth?: Vec3Tuple
   chimney?: Vec3Tuple
   pulley?: Vec3Tuple
-  /** 位置と、体の正面か足の向く角度 */
-  beds?: [number, number, number, number][]
-  seats?: [number, number, number, number][]
+  /** 位置と、体の正面か足の向く角度。寝台は幅も持つ */
+  beds?: [...Spot, number][]
+  seats?: Spot[]
 }
 const PARTS = structureParts as unknown as Record<string, Parts | undefined>
 /** 後から足した物や畑の周りで、木と岩を取り除く幅 (m) */
@@ -204,10 +210,10 @@ function createRoom ({ room }: Placement, { model, position, yaw, scale }: Place
   const { width, depth, floor, height } = parts.room
   const furniture = room ?? ROOM_MODELS[model]
   if (!furniture) throw new Error(`部屋の家具が決まっていません: ${model}`)
-  const perches = (places: Parts['beds'] = []) => places.map(([x, y, z, turn]): Perch =>
-    ({ position: localToWorld([x * scale, y * scale, z * scale], position, yaw), yaw: yaw + turn }))
+  const perch = ([x, y, z, turn]: Spot): Perch => ({ position: localToWorld([x * scale, y * scale, z * scale], position, yaw), yaw: yaw + turn })
+  const { beds = [], seats = [] } = PARTS[furniture] ?? {}
   return [{
-    beds: perches(PARTS[furniture]?.beds), seats: perches(PARTS[furniture]?.seats),
+    beds: beds.map(([x, y, z, turn, width]) => ({ ...perch([x, y, z, turn]), width: width * scale })), seats: seats.map(perch),
     house: model, yaw, width: width * scale, depth: depth * scale, height: height * scale,
     center: { ...position, y: position.y + floor * scale },
     furniture: { model: furniture, position, yaw, scale, solid: SOLIDS[furniture] ?? null, reach: 0 },

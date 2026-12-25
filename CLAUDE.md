@@ -10,6 +10,14 @@
 - `npm run test:e2e`: 静的ビルドを配信して Chromium で確認
 - `npm run build`: `.output/public` に静的ファイルを生成
 
+## テストの流し方
+
+- 作業中は、変更に関係するテストだけを流す。全件 (`npm test` と `npm run test:e2e`) は、コミット前などの区切りで1回流す
+- 単体テストはファイル名で選ぶ: `npx vitest run talkCamera adventure`。変更したファイルからもたどれる: `npx vitest related data/camera.ts --run`
+- E2E はテスト名の一部で選ぶ: `npx playwright test -g '台詞は|序文'`。時間の大半は E2E なので、ここを絞る
+- `related` が0件でも、確認が要らないとは限らない。`game/core/GameEngine.ts` や `app/` の画面は単体テストから参照されないので、関係する E2E で確かめる
+- 一部だけを流したときは、何を流し、何を流していないかを報告する
+
 ## 守ること
 
 - 世界観は独自のもの。既存作品の固有名詞、キャラクター、武器、地名、物語を使わない (`docs/LORE.md`)
@@ -20,6 +28,7 @@
 - 見た目と当たり判定は同じ配置データから作る
 - 攻撃の軌道は演技から書き出した JSON (主人公は `data/attackPaths.json`、略奪者は `data/marauderPaths.json`、獣は `data/beastParts.json`) だけを使う。手で直さず、`tools/assets/build_*_motions.py` を変えて `.bin` と一緒に作り直す。判定と見た目を別々に作らない
 - 構造物の当たり判定 `data/structureSolids.json` と、戸、部屋、炉、煙突の位置 `data/structureParts.json` は `tools/assets/build_structures.py` が `structures.glb` と一緒に書き出す。片方だけを直さない
+- 住人の頭 `public/assets/models/heads/*.glb` と、目の位置と肌の色 `data/villagerHeads.json` は、`tools/assets/build_heads.py` と `split_people.py` が一緒に書き出す。寸法は `tools/assets/people_heads.py` を変える。片方だけを直さない
 - 敵は `EnemyBase` を継承して作る。配置は `data/world.ts` に書き、開始地点から歩いて届くことを `tests/unit/world.test.ts` で確かめる
 - 住人の家と1日は `data/routines.ts` に書く。居場所を変えたら、立てることと道が通じることを `tests/unit/villagerDay.test.ts` で確かめる
 - 演出、音、画面の知らせは `CombatEvent` を受けて動かす。ロジックから直接呼ばない

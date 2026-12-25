@@ -9,7 +9,7 @@ import { WORLD } from '../../data/world'
 import { createRandom } from '../../game/core/math'
 import { Adventure } from '../../game/systems/Adventure'
 import type { CombatEvent } from '../../game/systems/combatEvents'
-import { Conversation, Epilogue, Reading } from '../../game/systems/conversation'
+import { Campfire, Conversation, Epilogue, Reading } from '../../game/systems/conversation'
 import { DEFAULT_NAME, NAME_LENGTH, parseSave, SAVE_VERSION, toHeroName, withEquipment, type SaveData } from '../../game/systems/saveData'
 
 let adventure: Adventure
@@ -303,6 +303,26 @@ describe('結び', () => {
     }
     expect(read('even').at(-1)).toContain('ミラ')
     expect(new Set((['law', 'even', 'chaos'] as const).map((leaning) => read(leaning)[1])).size).toBe(3)
+  })
+})
+
+describe('焚き火', () => {
+  it('朝まで過ごすか、夜まで過ごすか、離れるかを選べる', () => {
+    const chosen = (index: number) => {
+      const fire = new Campfire(15.5)
+      expect(fire.choose(index)).toBe(false)
+      return fire.choice?.hour ?? null
+    }
+    expect(new Campfire(15.5).view).toMatchObject({ role: '昼下がり 15時', options: ['朝まで過ごす', '夜まで過ごす', '離れる'] })
+    expect([0, 1, 2].map(chosen)).toEqual([7, 20, null])
+  })
+
+  it('もう朝か夜になっていれば、次の日まで過ごすことが分かる', () => {
+    const labels = (hour: number) => new Campfire(hour).view.options.slice(0, 2)
+    expect(labels(6)).toEqual(['朝まで過ごす', '夜まで過ごす'])
+    expect(labels(8)).toEqual(['次の朝まで過ごす', '夜まで過ごす'])
+    expect(labels(23)).toEqual(['朝まで過ごす', '次の夜まで過ごす'])
+    expect(labels(2)).toEqual(['朝まで過ごす', '次の夜まで過ごす'])
   })
 })
 

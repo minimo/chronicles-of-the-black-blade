@@ -89,13 +89,13 @@ export const RELICS: Record<'chests' | 'tablets' | 'shrines' | 'idols', readonly
 
 export const INTERACTION = {
   /** 物に手が届く距離に加える余裕 (m) と、体の向きから外れてよい角度 (rad) */
-  reach: { chest: 1.75, tablet: 1.8, shrine: 2.3, person: 2.7 },
-  /** 祠で休む、人と話すときに、敵に追われていてはならない距離 (m) */
+  reach: { chest: 1.75, tablet: 1.8, shrine: 2.3, campfire: 2.6, person: 2.7 },
+  /** 祠で祈る、焚き火で休む、人と話すときに、敵に追われていてはならない距離 (m) */
   calmDistance: 26,
   /** 画面に出す、できることの名前 */
-  labels: { chest: '開ける', tablet: '刻文を読む', shrine: '祈る', altar: '祈りを捧げる', person: '話す' },
+  labels: { chest: '開ける', tablet: '刻文を読む', shrine: '祈る', campfire: '休む', altar: '祈りを捧げる', person: '話す' },
   /** 敵に追われていてできないときの言い方 */
-  refusals: { chest: '開けられない', tablet: '刻文を読めない', shrine: '祈れない', altar: '祈りを捧げられない', person: '話せない' },
+  refusals: { chest: '開けられない', tablet: '刻文を読めない', shrine: '祈れない', campfire: '休めない', altar: '祈りを捧げられない', person: '話せない' },
   halfAngle: 1.35,
   /** 演技の長さと、手が触れる時刻 (秒)、触れる物へ向き直る速さ (rad/s) */
   gestures: { open: { duration: 1.3, touchAt: 0.55 }, touch: { duration: 1.25, touchAt: 0.42 } },

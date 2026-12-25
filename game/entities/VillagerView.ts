@@ -1,4 +1,4 @@
-import { Group, Mesh, Quaternion, Vector3, type Material, type Object3D } from 'three'
+import { Group, Mesh, Quaternion, Vector3, type Object3D } from 'three'
 import { FOOT_HEIGHTS, GROUND_FIT } from '../../data/heroAnimation'
 import { VILLAGER } from '../../data/routines'
 import { HAND_TOOLS, VILLAGER_ANIMATION as ANIMATION } from '../../data/villagerAnimation'
@@ -11,11 +11,11 @@ import { Skeleton, type Chain } from '../animation/Skeleton'
 import { SkinnedModel } from '../animation/SkinnedModel'
 import { StanceStep } from '../animation/StanceStep'
 import { StanceTurn } from '../animation/StanceTurn'
-import { clamp, damp, localToWorld, smoothstep, wrapAngle } from '../core/math'
+import { clamp, damp, smoothstep, wrapAngle } from '../core/math'
 import type { Vec3 } from '../types'
-import { BODY_MATERIAL } from './clothDye'
 import { Footsteps, type Footing } from './Footing'
 import type { VillagerPose } from './Villager'
+import { isFlesh } from './VillagerSkin'
 
 type Key = keyof typeof ANIMATION.blend
 /** 一打ごとに音や粒を出す仕事 */
@@ -39,8 +39,6 @@ export class VillagerView {
   private readonly feet: Vector3[]
   /** 立ち止まる演技ごとの、両足の位置 */
   private readonly stances = new Map<Key, Vector3[]>()
-  /** 演技ごとの、始まりの姿勢 */
-  private readonly openings = new Map<Key, Skeleton>()
   private readonly neck: number
   private readonly head: number
   private readonly rotation = new Quaternion()
@@ -109,7 +107,7 @@ export class VillagerView {
     this.model = new SkinnedModel(source, motions)
     this.object.add(this.model.object)
     this.object.scale.setScalar(size)
-    this.object.traverse((node) => { if (node instanceof Mesh && (node.material as Material).name !== BODY_MATERIAL) this.fixtures.push(node) })
+    this.object.traverse((node) => { if (node instanceof Mesh && !isFlesh(node)) this.fixtures.push(node) })
   }
 
   update (dt: number, villager: VillagerPose): void {
@@ -156,13 +154,6 @@ export class VillagerView {
     // 歩みが止まるまでは歩きを続け、足を滑らせない
     if (speed > ANIMATION.movingSpeed) return 'walk'
     return activity === 'walk' ? 'idle' : activity
-  }
-
-  /** 話している間の首の付け根の位置。身振りで揺れないよう、演技の始まりの姿勢から求める */
-  headAt ({ position, yaw, activity }: VillagerPose): Vec3 {
-    const { x, y, z } = this.skeletonOf(activity === 'chat' ? 'chat' : 'talk').positions[this.head]!
-    const { size } = this
-    return localToWorld([x * size, y * size, z * size], position, yaw)
   }
 
   /** 両手のワールド座標。update の後に呼ぶ */
@@ -221,20 +212,11 @@ export class VillagerView {
   private stanceOf (key: Key): Vector3[] {
     const known = this.stances.get(key)
     if (known) return known
-    const { positions } = this.skeletonOf(key)
-    const stance = this.legs.map(({ end }) => positions[end]!)
-    this.stances.set(key, stance)
-    return stance
-  }
-
-  /** 演技の始まりの姿勢をとった骨格 */
-  private skeletonOf (key: Key): Skeleton {
-    const known = this.openings.get(key)
-    if (known) return known
     const skeleton = new Skeleton(this.motions)
     skeleton.update(this.motions.sample(key, 0, new Pose(this.motions.bones.length)))
-    this.openings.set(key, skeleton)
-    return skeleton
+    const stance = this.legs.map(({ end }) => skeleton.positions[end]!.clone())
+    this.stances.set(key, stance)
+    return stance
   }
 
   /** 相手の顔へ、首と頭を分けて向ける。手元を見る仕事の間と、眠る間は向けない */

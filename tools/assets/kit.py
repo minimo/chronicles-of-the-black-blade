@@ -211,10 +211,10 @@ class Kit:
             'yaw': round(math.radians(turn), 4), 'swing': swing, 'width': width, 'height': height
         })
 
-    def spot(self, places, point, turn):
-        """人が使う場所を places (beds か seats) に加える。turn は、座れば体の正面、寝れば足の向く側 (度)。0 で正面の -Y"""
+    def spot(self, places, point, turn, *size):
+        """人が使う場所を places (beds か seats) に加える。turn は、座れば体の正面、寝れば足の向く側 (度)。0 で正面の -Y。size は寝台の幅"""
         x, y, z = point
-        places.append([*(round(float(v), 3) for v in (x, z, -y)), round(math.radians(turn), 4)])
+        places.append([*(round(float(v), 3) for v in (x, z, -y)), round(math.radians(turn), 4), *size])
 
     # ---- 書き出し ----
 

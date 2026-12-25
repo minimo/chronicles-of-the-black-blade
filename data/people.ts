@@ -14,7 +14,7 @@ export interface PersonData {
   name: string
   role: string
   model: PersonModel
-  /** 同じモデルの別人にするための、布と、革や髪の色。渡さなければ、モデルの色のまま */
+  /** 同じモデルの別人にするための、布と革の色。渡さなければ、モデルの色のまま。顔の違いは faces.ts */
   dye?: { cloth: number, leather: number }
   /** 背の高さの倍率 */
   size?: number

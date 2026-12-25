@@ -1,6 +1,6 @@
 import { CAMERA } from '../../data/camera'
 import { ROOM } from '../../data/dwellings'
-import { clamp, damp, smoothstep, wrapAngle } from '../core/math'
+import { clamp, damp, lerp, smoothstep, wrapAngle } from '../core/math'
 import type { GameSettings, Vec3 } from '../types'
 import type { PhysicsWorld } from './PhysicsWorld'
 
@@ -15,6 +15,8 @@ export class FollowCamera {
   private readonly focus: Vec3 = { x: 0, y: 0, z: 0 }
   /** 障害物によって縮められたカメラ距離の割合 */
   private reach = 1
+  /** 会話のために寄る動きの進み具合。1 で寄りきった所 */
+  private closeness = 0
   /** 正面の敵を左右どちらへずらして映すか */
   private targetSide = 1
   /** 自動で旋回している速さ (rad/s) と、この更新で自動の旋回をしたか */
@@ -99,19 +101,25 @@ export class FollowCamera {
     this.turnSpeed = 0
     this.glance = 0
     this.reach = 1
+    this.closeness = 0
     Object.assign(this.focus, playerPosition)
     this.focus.y += CAMERA.focusHeight
   }
 
-  /** indoors の間は、壁に押し込まれないよう距離を詰める */
-  update (dt: number, playerPosition: Vec3, indoors = false): void {
+  /**
+   * indoors の間は、壁に押し込まれないよう距離を詰める。talking の間は、向きを変えず、ズームで最も寄った距離まで詰める。
+   * 選んでいた距離は残し、話し終えたら戻す
+   */
+  update (dt: number, playerPosition: Vec3, indoors = false, talking = false): void {
     this.coast(dt)
     const { horizontal, vertical } = CAMERA.followDamping
     const head = { x: playerPosition.x, y: playerPosition.y + CAMERA.focusHeight, z: playerPosition.z }
     this.focus.x = damp(this.focus.x, head.x, horizontal, dt)
     this.focus.y = damp(this.focus.y, head.y, vertical, dt)
     this.focus.z = damp(this.focus.z, head.z, horizontal, dt)
-    this.distance = damp(this.distance, indoors ? Math.min(this.targetDistance, ROOM.cameraDistance) : this.targetDistance, CAMERA.distance.damping, dt)
+    this.closeness = clamp(this.closeness + (talking ? dt / CAMERA.talk.enter : -dt / CAMERA.talk.leave), 0, 1)
+    const wanted = lerp(this.targetDistance, CAMERA.distance.min, smoothstep(0, 1, this.closeness))
+    this.distance = damp(this.distance, indoors ? Math.min(wanted, ROOM.cameraDistance) : wanted, CAMERA.distance.damping, dt)
 
     const flat = Math.cos(this.pitch) * this.distance
     const desired = {

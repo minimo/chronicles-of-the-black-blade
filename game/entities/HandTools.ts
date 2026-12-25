@@ -20,7 +20,7 @@ export class ToolShapes {
   private readonly water = new MeshStandardMaterial({ color: 0x8a9ea8, roughness: 0.1, transparent: true, opacity: 0.45, depthWrite: false })
 
   constructor (structures: Record<string, ModelPart[]>, materials: Record<string, Material>) {
-    this.shapes = Object.fromEntries(['hoe', 'axe', 'pail', 'pail_water', 'basket', 'hay', 'blanket', 'well_pail'].map((name) => {
+    this.shapes = Object.fromEntries(['hoe', 'axe', 'pail', 'pail_water', 'basket', 'hay', 'well_pail'].map((name) => {
       const parts = structures[name]
       if (!parts) throw new Error(`素材がありません: ${name}`)
       const group = new Group()
@@ -52,14 +52,12 @@ export class HandTools {
   private readonly held = new Map<Tool, Group>()
   private readonly water: Group
   private readonly stream: Group
-  private readonly blanket: Group
   private current: Tool | null = null
   /** 手に取り終えた割合 */
   private taken = 0
   private using = 0
   private lowered = 0
   private tilt = 0
-  private covered = 0
   private readonly swing = new Pendulum(HAND_TOOLS.hanging.length, HAND_TOOLS.hanging.damping)
   private readonly bones: Record<(typeof SIDES)[number], number>
   /** 両手の握りの中心。ワールド座標 */
@@ -74,18 +72,15 @@ export class HandTools {
   private readonly spot = new Vector3()
   private readonly basis = new Matrix4()
 
-  /** bulk は、体の厚みに合わせた毛布の高さの倍率 */
   constructor (
-    shapes: ToolShapes, private readonly motions: MotionSet, tools: ReadonlySet<Tool>, private readonly bulk: number,
-    private readonly groundHeight: GroundHeight
+    shapes: ToolShapes, private readonly motions: MotionSet, tools: ReadonlySet<Tool>, private readonly groundHeight: GroundHeight
   ) {
     this.bones = { Left: motions.indexOf('LeftHand'), Right: motions.indexOf('RightHand') }
     for (const tool of tools) if (tool !== 'hammer') this.held.set(tool, shapes.copy(tool))
     this.water = shapes.copy('pail_water')
     this.stream = shapes.copy('stream')
-    this.blanket = shapes.copy('blanket')
     this.held.get('pail')?.add(this.water)
-    this.object.add(...this.held.values(), this.stream, this.blanket)
+    this.object.add(...this.held.values(), this.stream)
     for (const shape of this.object.children) shape.visible = false
   }
 
@@ -103,7 +98,6 @@ export class HandTools {
       if (this.taken === 0) this.pick(wanted)
     } else this.taken = moveToward(this.taken, 1, dt / takeUp)
     this.locate(view)
-    this.cover(dt, pose)
     this.stream.visible = false
     const { current } = this
     if (!current || current === 'hammer') return
@@ -217,16 +211,6 @@ export class HandTools {
     shape.position.lerp(this.spot, this.lowered)
     shape.quaternion.setFromAxisAngle(UP, yaw)
     if (there) shape.scale.multiplyScalar(clamp((gone - time) / 0.8, 0.001, 1))
-  }
-
-  /** 眠る間は毛布を掛ける */
-  private cover (dt: number, { activity, position, yaw }: VillagerPose): void {
-    this.covered = moveToward(this.covered, activity === 'sleep' ? 1 : 0, dt / HAND_TOOLS.blanket.time)
-    const raised = smoothstep(0.35, 1, this.covered)
-    this.blanket.visible = activity === 'sleep' && raised > 0
-    this.blanket.position.set(position.x, position.y, position.z)
-    this.blanket.rotation.y = yaw
-    this.blanket.scale.y = Math.max(0.05, raised) * this.bulk
   }
 
   /** 体から見て左へ side、前へ front の地面 */

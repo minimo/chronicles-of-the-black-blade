@@ -39,10 +39,26 @@
 | 鍛冶屋 | https://grab3d.com/models/characters/leather-armor-warrior/ (骨入り) |
 | 灯守 | https://grab3d.com/models/characters/hooded-rogue/ (骨入り) |
 | 薬草摘み | https://grab3d.com/models/characters/witch/ (骨入り) |
+| ヨルンの頭 | https://grab3d.com/models/characters/beekeeper/ |
+| ニルスの頭 | https://grab3d.com/models/characters/man-base-character/ |
+| ラーデの頭 | https://grab3d.com/models/characters/mechanic/ |
+| ティモの頭 | https://grab3d.com/models/characters/man/ |
+| ハンノの頭 | https://grab3d.com/models/characters/fisherman/ |
+| ボルクの頭 | https://grab3d.com/models/characters/hiker/ |
+| カスパルの頭 | https://grab3d.com/models/characters/farmer/ |
+| アネカの頭 | https://grab3d.com/models/characters/woman-base-character/ |
+| ケーラの頭 | https://grab3d.com/models/characters/female-mechanic/ |
+| ヴェラの頭 | https://grab3d.com/models/characters/nurse/ |
+| マーレの頭 | https://grab3d.com/models/characters/judge/ |
+| ロッテの頭 | https://grab3d.com/models/characters/farmer-woman/ |
+| ペトラの頭 | https://grab3d.com/models/characters/teen-girl/ |
+| イルゼの頭 | https://grab3d.com/models/characters/woman-in-sweater/ |
 | 牛 | https://grab3d.com/models/animals/cow/ |
 | 羊 | https://grab3d.com/models/animals/sheep/ |
 | 山羊 | https://grab3d.com/models/animals/goat/ |
 | 鶏 | https://grab3d.com/models/animals/chicken/ |
+
+住人の頭の14ページは、2026-12-25 に CC0 の表記を確認した。
 
 これらのモデルは「High Detail」に分類されたモデル。配布元は、AI (Meshy) で生成した下地を Blender で手直ししたものだと説明している。
 AI 生成物の申告を求める配信先で公開する場合は、申告の対象になりうる。
@@ -108,7 +124,9 @@ uv run --no-project --with numpy --with scipy --with soundfile python -I -B tool
 - 黒の剣、門番の丸盾、結晶、異形の草: 形も材質も計算で作った。刻文の石板と街道の祠は構造物と同じ手順で作った
 - 鎧の3種類は、同じモデルを描画のときに染め分けている
 - 村人の仕事のうち、鍬、薪割り、水汲み、餌まき、洗濯は、合う演技がないため計算で作った。手の通り道を決め、上体を倒し、腕と脚を曲げて届かせる。握りの位置と、刃や桶が届く時刻も同じファイルに書き出す
-- 住人18人は4つのモデルと動きを使い回し、背丈と、布と革と髪の色を描画のときに変えている
+- 住人18人は4つの体と動きを使い回し、背丈と、布と革の色を描画のときに変えている。頭は1人ずつ違う
+- 住人の頭: 商人、鍛冶屋、灯守、薬草摘みは体のモデルに付いている頭を使い、ほかの14人は別の人物のモデルから頭だけを切り出した。目の位置で体に合わせ、約7000面 (イルゼは1万面、うち顔に約1800面) に減らし、色と法線の画像を焼き直した。首、立ち襟の縁、肩掛けは計算で作り、素材の襟と重なって面の欠けたうなじは内側から塞いだ。ハンノの帽子の縁に写っていた元の服の色は、同じ帽子の編み目で塗り直した。肌の赤みと明るさを抑え、ペトラの髪は父のボルクに合わせて赤く染め、ケーラの頬に煤を付けた
+- 村人の体は、頭と体を別の部品に分けた (`Head_0` と `Material_0`)。頭を載せ替える人は、体に付いている頭を描かない
 - 牛、羊、山羊、鶏: 姿勢をまっすぐに直し、骨を入れ、毛の隙間から向こう側が透けないよう裏地を張った。牛は毛に茶の斑を付けた。立つ、草を食べる、歩く、走る動きは、元の素材になく、すべて計算で作った
 - 建物、祭壇、柵、女神像の台座、落ちた大盾、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) と、戸、部屋、炉、煙突の位置 (`data/structureParts.json`) も同じ寸法から書き出した。家と納屋は、床、壁、天井の梁、炉のある部屋まで作り、家具は別の部品にした。井戸、畑、作物、囲い、家畜小屋、炭窯、洗い場などの暮らしの道具も、同じ手順で作った。緑青の浮いた青銅の画像は計算で作った
 - 主人公と略奪者がジャストガードで盾を払う動きは、構えの演技に計算で重ねた。野犬が弾かれてのけぞる動きは、転倒の演技の出だしを使う
@@ -153,6 +171,9 @@ blender -b -P tools/assets/build_furnishings.py -- 素材 変換/furnishings.glb
 npx gltf-transform webp 変換/marauder.glb public/assets/models/marauder.glb --quality 86   # wraith、beast、relics も同じ。furnishings、村人、家畜は 84
 npx gltf-transform quantize 変換/merchant.webp.glb public/assets/models/merchant.glb   # 村人、家畜、relics は、webp の後に続けて行う
 npx gltf-transform quantize 変換/structures.glb public/assets/models/structures.glb
+blender -b -P tools/assets/build_heads.py -- farmer beekeeper.glb public/assets/models/smith.glb 変換/heads/farmer.glb   # 14人の体と素材の組は people_heads.py にある
+cp 変換/heads/*.glb public/assets/models/heads/
+python tools/assets/split_people.py public/assets/models 変換/heads data/villagerHeads.json   # 村人の体を作り直したときも、最後に行う
 ```
 
 引数の詳しい意味は各スクリプトの先頭に書いてある。手順を最初から最後まで通して実行したことはなく、個々のスクリプトを順に動かして作った。

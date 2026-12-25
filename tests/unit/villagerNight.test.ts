@@ -60,19 +60,6 @@ describe('住人の夜', () => {
     expect([...left]).toEqual([])
   })
 
-  it('眠っている住人は、話しかけられると起き上がり、話し終えると床に戻る', () => {
-    startAt(1)
-    const villager = place.villagers.find(({ id }) => id === 'merchant')!
-    const { x, y, z } = villager.body.position
-    villager.setTalking(true)
-    place.run(1, undefined, { x: x + 1, y, z })
-    expect(villager.getPose(1).activity).toBe('talk')
-    expect(villager.getPose(1).bedside).toBeNull()
-    villager.setTalking(false)
-    place.run(8, undefined, { x: x + 3, y, z })
-    expect(villager.getPose(1).activity).toBe('sleep')
-  })
-
   it('遠くにいて動かない間も、時刻が移れば居場所が変わる', () => {
     startAt(12)
     for (const hour of [18.9, 23.5, 7]) {

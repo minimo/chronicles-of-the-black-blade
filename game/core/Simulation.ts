@@ -7,6 +7,7 @@ import { MAGIC } from '../../data/magic'
 import { PEOPLE } from '../../data/people'
 import { ALTARS, CHESTS, INSCRIPTIONS, INTERACTION, SHRINES, type ChestId, type InscriptionId } from '../../data/places'
 import { PLAYER } from '../../data/player'
+import { REST, RESTING_FIRES } from '../../data/rest'
 import { VILLAGER, type Stop } from '../../data/routines'
 import { SIMULATION } from '../../data/simulation'
 import { WORLD, type EnemySpawn } from '../../data/world'
@@ -26,7 +27,7 @@ import { Bolts } from '../systems/Bolts'
 import { Clock } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import { resolveCombat } from '../systems/CombatSystem'
-import { Conversation, Reading, type Dialogue } from '../systems/conversation'
+import { Campfire, Conversation, Reading, Slumber, type Dialogue } from '../systems/conversation'
 import { altarReach, findSpot, reachOf, type Spot } from '../systems/interactions'
 import { PhysicsWorld } from '../systems/PhysicsWorld'
 import { Projectiles } from '../systems/Projectiles'
@@ -160,6 +161,13 @@ export class Simulation {
         }
       }
     })
+    const campfires = RESTING_FIRES.map(({ x, z }): Spot => {
+      const position = this.onGround(x, z)
+      return {
+        kind: 'campfire', name: REST.name, gesture: null, reach: reachOf('campfire'), needsCalm: true, position: () => position, available: always,
+        act: () => this.host?.converse(new Campfire(this.clock.hour))
+      }
+    })
     const altars = (Object.keys(ALTARS) as AltarId[]).map((id): Spot => {
       const { name, x, z } = ALTARS[id]
       const position = this.onGround(x, z)
@@ -172,11 +180,12 @@ export class Simulation {
       kind: 'person', name: PEOPLE[villager.id].name, gesture: null, reach: reachOf('person'), needsCalm: true,
       position: () => villager.body.position, available: always,
       act: () => {
+        if (villager.asleep) return this.host?.converse(new Slumber())
         villager.setTalking(true)
         this.host?.converse(new Conversation(villager.id, adventure, villager.phase !== 'day'))
       }
     }))
-    return [...chests, ...tablets, ...shrines, ...altars, ...people]
+    return [...chests, ...tablets, ...shrines, ...campfires, ...altars, ...people]
   }
 
   /** 会話の画面を閉じた。住人をふだんの暮らしへ戻す */
@@ -216,7 +225,7 @@ export class Simulation {
     return this.reachable && !this.pursued && free ? 'interact' : 'dodge'
   }
 
-  /** hidden の間、敵は主人公に気付かず、時刻も進まない (題名、序文、会話の画面用) */
+  /** hidden の間、敵は主人公に気付かず、時刻も進まない (題名、序文、会話、焚き火の暗転の画面用) */
   step (dt: number, intent: StepIntent, hidden = false): void {
     this.updateFocus(intent.guard)
     if (!hidden) this.clock.advance(dt)
@@ -438,6 +447,19 @@ export class Simulation {
     return result
   }
 
+  /** 焚き火のそばで、次に hour になるまで過ごす。人や敵を一度に動かすため、画面が暗い間に呼ぶ */
+  restUntil (hour: number): void {
+    const { player } = this
+    const seconds = this.clock.skipTo(hour)
+    this.adventure.update(seconds)
+    player.recover()
+    player.placeAt(player.body.position, player.body.yaw)
+    // 生きている敵は傷を癒やして元の場所へ戻り、倒した敵は、過ぎた時間の分だけ戻る時が近づく
+    this.enemies.forEach((enemy) => enemy.alive ? enemy.respawn() : enemy.rest(seconds))
+    this.rearrange()
+    this.emit({ type: 'rest', position: player.body.position })
+  }
+
   /** 旅を初めからやり直す */
   reset (): void {
     this.clock.reset()
@@ -465,14 +487,19 @@ export class Simulation {
 
   private settle (): void {
     this.kills = 0
+    this.enemies.forEach((enemy) => enemy.respawn())
+    this.banishStrangers()
+    this.rearrange()
+  }
+
+  /** 途中だった戦いを片付け、住人と家畜を、今の時刻の居場所へ移す */
+  private rearrange (): void {
     this.hitStop = 0
     this.focused = null
     this.focusChosen = false
     this.reachable = null
     this.projectiles.clear()
     this.bolts.clear()
-    this.enemies.forEach((enemy) => enemy.respawn())
-    this.banishStrangers()
     this.villagers.forEach((villager) => villager.reset(this.clock.hour))
     this.livestock.forEach((animal) => animal.reset())
     this.doors.forEach((door) => door.reset())

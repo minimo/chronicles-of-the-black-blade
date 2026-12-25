@@ -39,6 +39,7 @@ export interface Station extends Stop {
 export interface Residence {
   seat: Station
   bed: Station
+  bedWidth: number
 }
 
 export function phaseOf (id: PersonId, hour: number): Phase {
@@ -93,11 +94,10 @@ export class Villager {
     return this.perch?.pastime === 'sleep'
   }
 
-  /** 話している間は、その場で主人公のほうを向く。寝ていれば起き上がる */
+  /** 話している間は、その場で主人公のほうを向く。眠っている相手には使わない */
   setTalking (talking: boolean): void {
     if (this.talking === talking) return
     this.talking = talking
-    if (talking && this.asleep) this.stepDown()
     if (!talking) this.remaining = Math.max(this.remaining, VILLAGER.lingering)
   }
 
@@ -377,7 +377,7 @@ function findResidence (id: PersonId, rooms: readonly Room[], finder: PathFinder
     const spot = finder.spotOf(beside)
     return { x: spot.x, z: spot.z, yaw: perch.yaw, pastime, stay: [0, 0], perch }
   }
-  return { seat: stationOf(room.seats[seat], 'sit'), bed: stationOf(room.beds[bed], 'sleep') }
+  return { seat: stationOf(room.seats[seat], 'sit'), bed: stationOf(room.beds[bed], 'sleep'), bedWidth: room.beds[bed]!.width }
 }
 
 /** 住人をそろえる。物理の世界を一度進めた後に呼ぶ。立ち位置は reset で決める */

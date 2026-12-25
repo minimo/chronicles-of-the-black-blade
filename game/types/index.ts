@@ -56,8 +56,8 @@ export type GamepadKind = 'xbox' | 'playstation'
 /** コントローラーによるメニューの操作 */
 export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'start' | 'previousTab' | 'nextTab'
 
-/** prologue は新しい旅の序文、talking は会話や刻文、journal は手帳を開いている間 */
-export type GameState = 'title' | 'prologue' | 'playing' | 'talking' | 'journal' | 'paused' | 'defeated'
+/** prologue は新しい旅の序文、talking は会話や刻文、resting は焚き火で過ごす間の暗転、journal は手帳を開いている間 */
+export type GameState = 'title' | 'prologue' | 'playing' | 'talking' | 'resting' | 'journal' | 'paused' | 'defeated'
 
 /** 手帳の頁 */
 export type JournalPage = 'items' | 'quests' | 'map'
@@ -80,6 +80,8 @@ export interface GameSettings {
 export interface PlaySnapshot {
   /** 世界の時刻。0 以上 24 未満 */
   hour: number
+  /** 画面に出す時刻 */
+  time: string
   position: Vec3
   speed: number
   grounded: boolean
@@ -141,8 +143,8 @@ export interface MapMark {
 export interface JournalView {
   page: JournalPage
   name: string
-  /** 時刻の呼び名 */
-  period: string
+  /** 画面に出す時刻 */
+  time: string
   attack: number
   defense: number
   gold: number

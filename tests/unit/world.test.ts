@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { ALTARS, INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
+import { RESTING_FIRES } from '../../data/rest'
 import { SETTLEMENTS, WORLD } from '../../data/world'
 import { Simulation } from '../../game/core/Simulation'
 import { createRandom } from '../../game/core/math'
@@ -98,6 +99,11 @@ describe('世界のつながり', () => {
     for (const { position: { x, z }, yaw } of sim.layout.sites.shrines!) {
       expect(isTouchable(x + Math.sin(yaw) * 1.4, z + Math.cos(yaw) * 1.4, 1), `祠 (${x}, ${z})`).toBe(true)
     }
+  })
+
+  it('集落の焚き火のそばに、歩いて行って立てる', () => {
+    expect(RESTING_FIRES).toHaveLength(2)
+    for (const { x, z } of RESTING_FIRES) expect(isTouchable(x, z, INTERACTION.reach.campfire), `焚き火 (${x}, ${z})`).toBe(true)
   })
 
   it('集落の中には木も岩もなく、敵は住人のいる所から離れている', () => {

@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BALANCE } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { HOUND } from '../../data/hound'
 import { STARTING_GEAR } from '../../data/items'
 import { MAGIC, SPELLS } from '../../data/magic'
 import { CHESTS, INTERACTION, SHRINES } from '../../data/places'
+import { RESTING_FIRES } from '../../data/rest'
 import { SIMULATION } from '../../data/simulation'
 import { WORLD, type EnemySpawn } from '../../data/world'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
 import type { Enemy } from '../../game/entities/Enemy'
 import type { CombatEvent } from '../../game/systems/combatEvents'
-import type { Dialogue } from '../../game/systems/conversation'
+import { Campfire, Conversation, Slumber, type Dialogue } from '../../game/systems/conversation'
 import { parseSave } from '../../game/systems/saveData'
 import type { GameAction } from '../../game/types'
 import { loadMotions } from './loadMotions'
@@ -265,6 +267,51 @@ describe('触れられる物', () => {
     expect([sim.player.health, saves]).toEqual([PLAYER_COMBAT.maxHealth, 1])
   })
 
+  it('集落の焚き火のそばでは、朝か夜まで過ごせる。略奪者の野営地の焚き火では過ごせない', () => {
+    const beside = ({ x, z }: { x: number, z: number }) => {
+      place(x, z - 1.6, 0)
+      run(0.1)
+      return sim.reachable?.spot.kind
+    }
+    for (const fire of RESTING_FIRES) {
+      expect(beside(fire)).toBe('campfire')
+      sim.player.press('interact')
+      run(0.1)
+    }
+    expect(dialogues.map((dialogue) => dialogue instanceof Campfire)).toEqual([true, true])
+    for (const fire of WORLD.campfires.filter((fire) => !RESTING_FIRES.includes(fire))) expect(beside(fire)).toBeUndefined()
+  })
+
+  it('朝や夜まで過ごすと、傷が癒えて加護が切れ、住人はその時刻の居場所に、敵は元の場所にいる', async () => {
+    sim.dispose()
+    await start([{ kind: 'hound', x: 0, z: 22 }, { kind: 'hound', x: 6, z: 22 }])
+    const [{ x, z }] = RESTING_FIRES as [typeof RESTING_FIRES[number]]
+    const [wounded, slain] = sim.enemies as [Enemy, Enemy]
+    slain.receiveHit({ part: 'body', damage: 9999, stagger: 0, heavy: false, direction: { x: 0, y: 0, z: 1 }, knockback: 0 })
+    place(0, 40, 0, wounded)
+    Object.assign(wounded, { health: 5 })
+    place(x, z - 1.6, 0)
+    Object.assign(sim.player, { health: 20, mana: 5, stamina: 10 })
+    sim.adventure.pray('law')
+    const activities = () => new Set(sim.villagers.map((villager) => villager.getPose(1).activity))
+
+    sim.clock.reset(1)
+    sim.restUntil(7)
+    run(DT)
+    expect(sim.clock.hour).toBe(7)
+    expect([sim.player.health, sim.player.mana, sim.player.stamina]).toEqual([PLAYER_COMBAT.maxHealth, MAGIC.maxMana, PLAYER_COMBAT.maxStamina])
+    expect([sim.adventure.boon, count('boonEnd'), count('rest')]).toEqual([null, 1, 1])
+    expect(sim.villagers.every(({ phase }) => phase === 'day')).toBe(true)
+    expect([wounded.health, slain.alive]).toEqual([HOUND.maxHealth, true])
+    expect(Math.hypot(wounded.body.position.x, wounded.body.position.z - 22)).toBeLessThan(1)
+    // 主人公は、過ごす前と同じ所にいる
+    expect(Math.hypot(sim.player.body.position.x - x, sim.player.body.position.z - z + 1.6)).toBeLessThan(0.05)
+
+    sim.restUntil(20)
+    run(DT)
+    expect([...activities()].filter((activity) => activity !== 'sit' && activity !== 'chat')).toEqual([])
+  })
+
   it('村の住人に話しかけると会話が開き、話している間は動かずにこちらを向く', () => {
     const keeper = sim.villagers.find(({ id }) => id === 'keeper')!
     const { x, z } = keeper.body.position
@@ -281,6 +328,34 @@ describe('触れられる物', () => {
     sim.endDialogue()
     run(0.2)
     expect(keeper.getPose(1).activity).not.toBe('talk')
+  })
+
+  it('眠っている住人に話しかけると、寝ている様子だけが出て、起き上がらない。起きていれば夜でも話せる', () => {
+    const merchant = sim.villagers.find(({ id }) => id === 'merchant')!
+    const approach = (hour: number, { x, z }: { x: number, z: number }) => {
+      sim.clock.reset(hour)
+      sim.villagers.forEach((villager) => villager.reset(hour))
+      const { position } = merchant.body
+      const y = sim.physics.floorHeight(x, z, position.y + 1.2)! + 0.03
+      sim.player.body.teleport({ x, y, z }, Math.atan2(position.x - x, position.z - z))
+      sim.physics.step()
+      run(0.1)
+      expect(sim.reachable?.spot.name).toBe('オルベ')
+      sim.player.press('interact')
+      run(1.5)
+    }
+    approach(1, merchant.residence.bed)
+    expect(dialogues).toHaveLength(1)
+    expect(dialogues[0]).toBeInstanceOf(Slumber)
+    expect(dialogues[0]!.view).toMatchObject({ speaker: '', text: '寝ているようだ' })
+    expect(dialogues[0]!.choose(0)).toBe(false)
+    expect([merchant.getPose(1).activity, sim.player.action]).toEqual(['sleep', 'move'])
+    sim.endDialogue()
+
+    approach(20, merchant.residence.seat)
+    expect(dialogues[1]).toBeInstanceOf(Conversation)
+    expect(merchant.getPose(1).activity).toBe('chat')
+    sim.endDialogue()
   })
 
   it('コントローラーの回避ボタンは、住人の前では話しかけ、離れていれば回避になる', () => {

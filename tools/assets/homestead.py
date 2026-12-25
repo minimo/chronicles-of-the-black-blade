@@ -486,19 +486,6 @@ def hay():
     return k
 
 
-def blanket():
-    """横になった人に掛ける毛布。原点は寝台の面の中央で、頭は +Y の側"""
-    k = Kit('blanket', 311)
-    u, v = np.meshgrid(np.linspace(-1, 1, 19), np.linspace(0, 1, 21))
-    # 肩から腰、膝、つま先へと低くなる山
-    ridge = np.interp(v, [0, 0.12, 0.45, 0.8, 0.95, 1], [0.27, 0.32, 0.29, 0.22, 0.26, 0.06])
-    side = np.clip(1 - np.abs(u) ** 2.6, 0, 1) ** 0.7
-    grid = np.stack([u * (0.5 - 0.03 * v), 0.42 - v * 1.36, 0.01 + ridge * side], -1)
-    grid[..., 2] += noise3(grid, 3.2, 7) * 0.02 * side
-    k.surface('cloth', grid, np.stack([u * 0.5, v * 1.36], -1) / 1.6, True)
-    return k
-
-
 # ---- 畑 ----
 
 def furrow():
@@ -589,6 +576,6 @@ BUILDERS = {
     'clothesline': clothesline, 'washtub': washtub, 'trough': trough, 'manger': lambda: trough('manger', True), 'coop': coop, 'shed': shed,
     'oven': oven, 'kiln': kiln, 'outhouse': outhouse, 'skeps': skeps, 'dryrack': dryrack, 'dungheap': dungheap, 'sawbuck': sawbuck,
     'chopblock': chopblock, 'scarecrow': scarecrow, 'wheels': wheels, 'grindstone': grindstone, 'barrow': barrow, 'pen_gate': pen_gate, 'gate_leaf': gate_leaf, 'tools': tools,
-    'hoe': hoe, 'axe': axe, 'pail': pail, 'pail_water': pail_water, 'well_pail': lambda: pail('well_pail', 0.24), 'basket': basket, 'hay': hay, 'blanket': blanket,
+    'hoe': hoe, 'axe': axe, 'pail': pail, 'pail_water': pail_water, 'well_pail': lambda: pail('well_pail', 0.24), 'basket': basket, 'hay': hay,
     'furrow': furrow, 'crop_barley': barley, 'crop_cabbage': cabbage, 'crop_turnip': turnips, 'crop_herb': herbs
 }

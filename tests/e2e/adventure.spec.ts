@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { ROOM } from '../../data/dwellings'
 import { PEOPLE } from '../../data/people'
 import { CHESTS, SHRINES } from '../../data/places'
+import { RESTING_FIRES } from '../../data/rest'
 import { ROUTINES } from '../../data/routines'
 import structureParts from '../../data/structureParts.json' with { type: 'json' }
 import { WORLD } from '../../data/world'
@@ -173,6 +174,23 @@ test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後�
   await expect(text).toHaveText(topics[0]!.text)
   await page.mouse.click(300, 200)
   await expect(text).toHaveAttribute('data-finished', 'true')
+  // マウスで早送りしても、選んでいる項目が光る。マウスを乗せると選択が移り、光るのは常に1つだけ
+  const lit = () => options.evaluateAll((items) => {
+    const colors = items.map((item) => getComputedStyle(item).borderLeftColor)
+    return colors.flatMap((color, i) => colors.filter((other) => other === color).length === 1 ? [i] : [])
+  })
+  await expect(options.first()).toBeFocused()
+  await expect.poll(lit).toEqual([0])
+  await options.nth(3).hover()
+  await expect(options.nth(3)).toBeFocused()
+  await expect.poll(lit).toEqual([3])
+  // 選択肢の並ぶ所をクリックしても早送りになり、マウスの下の項目が選ばれる
+  await options.nth(3).click()
+  await next()
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(options.nth(3)).toBeFocused()
+  await expect.poll(lit).toEqual([3])
   // 同じ話を聞き直しても、また書き出す。話しかけるキーと Enter でも早送りできる
   await page.getByText(topics[0]!.label).click()
   await next()
@@ -212,14 +230,52 @@ test('戸口から家に入るとカメラが寄り、戻ると外へ出られ�
   await page.keyboard.up('KeyS')
 })
 
-test('夜明けが知らされ、手帳に時刻が載り、商人はまだ店に出ていない', async ({ page }) => {
+test('夜明けが知らされ、画面と手帳に時刻が載り、商人はまだ店に出ていない', async ({ page }) => {
   await placeSave(page, { ...facing(ROUTINES.merchant.stops[0]!, 2.2), hour: 5.45 })
   await page.goto('/')
   await resume(page)
   await expect(page.getByTestId('notices')).toContainText('夜が明けた', { timeout: 30_000 })
   await expect(page.getByTestId('hint')).toBeHidden()
+  await expect(page.getByTestId('clock')).toContainText('朝 5時')
   await page.keyboard.press('KeyI')
-  await expect(page.getByTestId('period')).toHaveText('朝')
+  await expect(page.getByTestId('time')).toHaveText('朝 5時')
+})
+
+test('集落の焚き火のそばで、夜まで、朝まで過ごすと、暗転の後に時刻が変わって記録される', async ({ page }) => {
+  const [{ x, z }] = RESTING_FIRES as [typeof RESTING_FIRES[number]]
+  await placeSave(page, { position: { x, y: 0, z: z - 1.7 }, yaw: 0, health: 40 })
+  await page.goto('/')
+  await resume(page)
+  await expect(page.getByTestId('clock')).toContainText('昼下がり 15時')
+  const spend = async (label: string) => {
+    await expect(page.getByTestId('hint')).toContainText('休む')
+    await page.keyboard.press('KeyE')
+    await page.getByText(label, { exact: false }).click()
+    await expect(page.getByTestId('rest-veil')).toBeVisible()
+    // 暗い間に閉じる操作をしても、過ごし終えるまで戻らない
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('rest-veil')).toBeHidden()
+  }
+  await spend('夜まで過ごす')
+  await expect(page.getByTestId('clock')).toContainText('宵 20時')
+  await expect(page.getByTestId('notices')).toContainText('夜になった')
+  await expect(page.getByTestId('notices')).toContainText('旅を記録した')
+  await expect.poll(() => gauge(page, '体力')).toBe(100)
+  expect((await saved(page)).hour).toBe(20)
+  await page.screenshot({ path: 'test-results/rest-night.png' })
+
+  await spend('朝まで過ごす')
+  await expect(page.getByTestId('clock')).toContainText('朝 7時')
+  // 過ごしている間の夜明けは、別には知らせない
+  await expect(page.getByTestId('notices')).toContainText('朝になった')
+  await expect(page.getByTestId('notices')).not.toContainText('夜が明けた')
+  await page.screenshot({ path: 'test-results/rest-morning.png' })
+
+  // 何もせずに離れれば、時刻は変わらない
+  await page.keyboard.press('KeyE')
+  await page.getByText('離れる').click()
+  await expect(page.getByTestId('dialogue')).toBeHidden()
+  await expect(page.getByTestId('clock')).toContainText('朝 7時')
 })
 
 test('商人と売り買いし、装備を替え、読み直しても続きから始められる', async ({ page }) => {
