@@ -11,7 +11,7 @@ import { Skeleton, type Chain } from '../animation/Skeleton'
 import { SkinnedModel } from '../animation/SkinnedModel'
 import { StanceStep } from '../animation/StanceStep'
 import { StanceTurn } from '../animation/StanceTurn'
-import { clamp, damp, smoothstep, wrapAngle } from '../core/math'
+import { clamp, damp, localToWorld, smoothstep, wrapAngle } from '../core/math'
 import type { Vec3 } from '../types'
 import { BODY_MATERIAL } from './clothDye'
 import { Footsteps, type Footing } from './Footing'
@@ -39,6 +39,8 @@ export class VillagerView {
   private readonly feet: Vector3[]
   /** 立ち止まる演技ごとの、両足の位置 */
   private readonly stances = new Map<Key, Vector3[]>()
+  /** 演技ごとの、始まりの姿勢 */
+  private readonly openings = new Map<Key, Skeleton>()
   private readonly neck: number
   private readonly head: number
   private readonly rotation = new Quaternion()
@@ -156,6 +158,13 @@ export class VillagerView {
     return activity === 'walk' ? 'idle' : activity
   }
 
+  /** 話している間の首の付け根の位置。身振りで揺れないよう、演技の始まりの姿勢から求める */
+  headAt ({ position, yaw, activity }: VillagerPose): Vec3 {
+    const { x, y, z } = this.skeletonOf(activity === 'chat' ? 'chat' : 'talk').positions[this.head]!
+    const { size } = this
+    return localToWorld([x * size, y * size, z * size], position, yaw)
+  }
+
   /** 両手のワールド座標。update の後に呼ぶ */
   hands (): [Vector3, Vector3] {
     this.object.updateMatrixWorld()
@@ -212,16 +221,25 @@ export class VillagerView {
   private stanceOf (key: Key): Vector3[] {
     const known = this.stances.get(key)
     if (known) return known
-    const skeleton = new Skeleton(this.motions)
-    skeleton.update(this.motions.sample(key, 0, new Pose(this.motions.bones.length)))
-    const stance = this.legs.map(({ end }) => skeleton.positions[end]!.clone())
+    const { positions } = this.skeletonOf(key)
+    const stance = this.legs.map(({ end }) => positions[end]!)
     this.stances.set(key, stance)
     return stance
   }
 
+  /** 演技の始まりの姿勢をとった骨格 */
+  private skeletonOf (key: Key): Skeleton {
+    const known = this.openings.get(key)
+    if (known) return known
+    const skeleton = new Skeleton(this.motions)
+    skeleton.update(this.motions.sample(key, 0, new Pose(this.motions.bones.length)))
+    this.openings.set(key, skeleton)
+    return skeleton
+  }
+
   /** 相手の顔へ、首と頭を分けて向ける。手元を見る仕事の間と、眠る間は向けない */
   private lookAt (dt: number, { position, yaw, look }: VillagerPose, key: Key): void {
-    const { maxYaw, giveUp, maxPitch, neck, damping } = ANIMATION.look
+    const { maxYaw, giveUp, maxPitch, neck, damping, seated } = ANIMATION.look
     let wantedYaw = 0
     let wantedPitch = 0
     if (look && !ANIMATION.absorbed.includes(key)) {
@@ -229,7 +247,7 @@ export class VillagerView {
       const dz = look.z - position.z
       const angle = wrapAngle(Math.atan2(dx, dz) - yaw)
       if (Math.abs(angle) < giveUp) {
-        wantedYaw = clamp(angle, -maxYaw, maxYaw)
+        wantedYaw = clamp(key === 'sit' || key === 'chat' ? angle - seated : angle, -maxYaw, maxYaw)
         wantedPitch = clamp(Math.atan2(this.eyeLevel(position) - this.eyeLevel(look), Math.hypot(dx, dz)), -maxPitch, maxPitch)
       }
     }

@@ -30,6 +30,7 @@ import { FollowCamera } from '../systems/FollowCamera'
 import { rumbleFor } from '../systems/rumble'
 import { DEFAULT_NAME, toHeroName, withEquipment, type SaveSlot } from '../systems/saveData'
 import { SoundSystem, type Footfall } from '../systems/SoundSystem'
+import { TalkCamera, type TalkSubject } from '../systems/TalkCamera'
 import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, JournalPage, MenuCommand, Vec3 } from '../types'
 import { paintMap } from '../world/mapImage'
 import { roomAt } from '../world/worldLayout'
@@ -73,6 +74,8 @@ export class GameEngine {
   private readonly effects = new CombatEffects()
   private readonly sound: SoundSystem
   private readonly camera: FollowCamera
+  /** 画面に映すカメラ。会話の間は相手へ寄り、ほかでは追従カメラと同じ */
+  private readonly shown: TalkCamera
   private readonly loop = new FixedStepLoop(SIMULATION.fixedStep, SIMULATION.maxFrameTime)
   private readonly store = new SaveStore()
 
@@ -142,6 +145,7 @@ export class GameEngine {
 
     this.camera = new FollowCamera(physics, (x, z) => terrain.heightAt(x, z))
     this.camera.snapTo(player.body.position, WORLD.spawn.yaw)
+    this.shown = new TalkCamera(physics)
 
     this.keyboard = new KeyboardMouseInput(canvas, (locked) => {
       // Esc によるマウス固定の解除は keydown が届かないため、ここで停止する
@@ -256,7 +260,6 @@ export class GameEngine {
     const talk = this.dialogue instanceof Conversation ? this.dialogue : null
     this.dialogue = null
     this.simulation.endDialogue()
-    this.camera.release()
     if (talk) this.save(false)
     if (talk?.concluded) return this.converse(new Epilogue(this.name, this.simulation.adventure.balance.leaning))
     this.showDialogue()
@@ -356,7 +359,7 @@ export class GameEngine {
     this.indoors = roomAt(this.simulation.layout.rooms, player.body.position) ? 1 : 0
     this.questCounts = questCounts(this.simulation)
     this.loop.reset()
-    this.camera.release()
+    this.shown.reset()
     this.camera.snapTo(player.body.position, yaw)
   }
 
@@ -466,7 +469,7 @@ export class GameEngine {
       Math.hypot(body.position.x - position.x, body.position.z - position.z) < AUDIO.music.threat)
     this.sound.update(dt, {
       listener: position,
-      yaw: this.camera.yaw,
+      yaw: this.shown.yaw,
       scene: this.state === 'title' ? 'title' : player.alive ? 'journey' : null,
       foes: hunters.length,
       boss: hunters.some(({ kind }) => kind === 'beast'),
@@ -568,9 +571,7 @@ export class GameEngine {
     const pose = player.getPose(this.alpha)
     this.updateTarget()
     const targetPosition = this.target?.body.positionAt(this.alpha) ?? null
-    const partner = this.dialogue instanceof Conversation ? this.partnerOf(this.dialogue) : null
-    if (partner) this.camera.frame(dt, pose.position, partner)
-    else if (this.simulation.focus) {
+    if (this.simulation.focus) {
       // 回避では転がる方へ体が向くため、その間は追わない
       if (pose.action !== 'dodge') this.camera.follow(dt, pose.yaw, true)
     } else if (targetPosition) this.camera.track(dt, pose.position, targetPosition)
@@ -580,10 +581,11 @@ export class GameEngine {
     this.indoors = Math.abs(target - this.indoors) < 0.01 ? target : damp(this.indoors, target, ROOM.easing, dt)
     this.renderer.setIndoors(this.indoors)
     this.camera.update(dt, pose.position, room !== null)
+    this.shown.update(dt, this.camera, this.talkSubject(pose.position), this.renderer.camera.aspect)
 
     this.playerView.wear(adventure.inventory.equipment)
     this.playerView.update(dt, pose)
-    this.playerView.object.visible = this.camera.distanceTo(pose.position) > CAMERA.hideCharacterDistance
+    this.playerView.object.visible = !this.shown.isBlockedBy(pose.position)
     this.enemyViews.update(dt, this.alpha, this.renderer.camera, pose.position)
     this.villagerViews.update(dt, this.alpha, this.renderer.camera, pose.position)
     this.livestockViews.update(dt, this.alpha, this.renderer.camera, pose.position)
@@ -592,9 +594,9 @@ export class GameEngine {
     const { frequency } = EFFECTS.shake
     this.renderer.focusSun(pose.position)
     this.renderer.setCamera(
-      this.camera.position,
-      this.camera.yaw + Math.sin(this.worldTime * frequency) * this.shake,
-      this.camera.pitch + Math.cos(this.worldTime * frequency * 1.3) * this.shake
+      this.shown.position,
+      this.shown.yaw + Math.sin(this.worldTime * frequency) * this.shake,
+      this.shown.pitch + Math.cos(this.worldTime * frequency * 1.3) * this.shake
     )
     const flying = {
       orbs: projectiles.active.map((orb) => orb.positionAt(this.alpha)), bolts: bolts.active.map((bolt) => bolt.positionAt(this.alpha))
@@ -619,8 +621,12 @@ export class GameEngine {
     this.world.update(this.worldTime, camera, pose.position, [...hearth, ...this.effects.lights(flying), ...this.villagerViews.lights()])
   }
 
-  private partnerOf ({ person }: Conversation): Vec3 {
-    return this.simulation.villagers.find(({ id }) => id === person)!.body.positionAt(this.alpha)
+  /** 話している相手。刻文や結びを読んでいる間は、寄る相手がいない */
+  private talkSubject (from: Vec3): TalkSubject | null {
+    if (!(this.dialogue instanceof Conversation)) return null
+    const { person } = this.dialogue
+    const others = this.simulation.villagers.filter(({ id }) => id !== person).map(({ body }) => body.position)
+    return { ...this.villagerViews.portrait(person, this.alpha), from, others }
   }
 
   /** 均衡が傾いても景色を急に変えず、ゆっくり染める */

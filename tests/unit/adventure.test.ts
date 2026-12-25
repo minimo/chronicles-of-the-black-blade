@@ -224,8 +224,10 @@ describe('会話', () => {
 
   it('依頼を聞いて引き受け、果たした後に報告すると報酬を得る', () => {
     const talk = open('keeper')
+    expect(talk.view.line).toBe(0)
     pick(talk, QUESTS.hounds.title)
     expect(talk.view.text).toBe(QUESTS.hounds.offer)
+    expect(talk.view.line).toBe(1)
     pick(talk, '今はやめておく')
     expect(adventure.quests.stageOf('hounds')).toBe('available')
     pick(talk, QUESTS.hounds.title)
@@ -242,10 +244,13 @@ describe('会話', () => {
   it('店を開いている間だけ買え、買えない品はそう示す', () => {
     const talk = open('merchant')
     expect(talk.buy('potion')).toBe(false)
+    const { line } = talk.view
     pick(talk, '品物を見せてもらう')
     expect(talk.view.shop!.goods.map(({ id, available }) => [id, available])).toEqual([['potion', true], ['wardenShield', false]])
     expect(talk.buy('potion')).toBe(true)
     expect(adventure.inventory.count('potion')).toBe(4)
+    // 売り買いの間は台詞が変わらず、画面で書き出し直さない
+    expect(talk.view.line).toBe(line)
     pick(talk, '品物を戻す')
     expect(talk.view.shop).toBeNull()
   })

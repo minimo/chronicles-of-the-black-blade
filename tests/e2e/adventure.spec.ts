@@ -149,6 +149,44 @@ test('街道沿いの集落で住人と話せ、地図に名前が載る', async
   await expect(page.getByTestId('map')).toContainText('斧置きの集落')
 })
 
+test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後に出る', async ({ page }) => {
+  await placeSave(page, facing(ROUTINES.keeper.stops[0]!, 2.2))
+  await page.goto('/')
+  await resume(page)
+  await expect(page.getByTestId('hint')).toContainText('話す')
+  await page.keyboard.press('KeyE')
+  const text = page.getByTestId('dialogue-text')
+  const options = page.getByTestId('option')
+  await expect(text).toHaveAttribute('data-finished', 'false')
+  await expect(options).toHaveCount(0)
+  // 早送りしなくても、最後まで出れば選べる
+  await expect(text).toHaveAttribute('data-finished', 'true', { timeout: 15_000 })
+  await expect(options.first()).toBeFocused()
+
+  const next = async () => {
+    await expect(text).toHaveAttribute('data-finished', 'false')
+    await expect(options).toHaveCount(0)
+  }
+  const { topics } = PEOPLE.keeper
+  await page.getByText(topics[0]!.label).click()
+  await next()
+  await expect(text).toHaveText(topics[0]!.text)
+  await page.mouse.click(300, 200)
+  await expect(text).toHaveAttribute('data-finished', 'true')
+  // 同じ話を聞き直しても、また書き出す。話しかけるキーと Enter でも早送りできる
+  await page.getByText(topics[0]!.label).click()
+  await next()
+  await page.keyboard.press('KeyE')
+  await expect(options.first()).toBeFocused()
+  await page.getByText(topics[1]!.label).click()
+  await next()
+  await page.keyboard.press('Enter')
+  await expect(options.first()).toBeFocused()
+  await expect(text).toHaveText(topics[1]!.text)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('dialogue')).toBeHidden()
+})
+
 test('戸口から家に入るとカメラが寄り、戻ると外へ出られる', async ({ page }) => {
   const { x, z, yaw = 0 } = WORLD.sites.village!.find(({ model }) => model === 'house_a')!
   const door = structureParts.house_a.doors[0]!

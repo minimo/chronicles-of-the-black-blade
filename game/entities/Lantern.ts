@@ -1,10 +1,11 @@
 import { Box3, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
 import { LANTERN } from '../../data/villagerAnimation'
 import type { MotionSet } from '../animation/MotionSet'
+import { damp } from '../core/math'
 import type { ModelPart } from '../rendering/AssetLibrary'
-import type { Vec3 } from '../types'
 import type { LightSource } from '../world/fire'
 import { Pendulum } from './Pendulum'
+import type { VillagerPose } from './Villager'
 import type { VillagerView } from './VillagerView'
 
 /** 手から提げた灯籠。揺れながら周りを照らす。休む間は、脇の床に置く */
@@ -22,6 +23,8 @@ export class Lantern {
   private readonly flame = new Vector3()
   private readonly bearer = new Vector3()
   private placed = false
+  /** 話している間に絞る、光の強さの割合 */
+  private brightness = 1
 
   constructor (parts: readonly ModelPart[], motions: MotionSet) {
     this.hand = motions.indexOf('LeftHand')
@@ -35,9 +38,10 @@ export class Lantern {
     this.height = -new Box3().setFromObject(this.object).min.y
   }
 
-  /** view の姿勢を決めた後に呼ぶ。bedside は、休む間に置く床の位置 */
-  update (dt: number, { skeleton, object }: VillagerView, bedside: Vec3 | null): void {
+  /** view の姿勢を決めた後に呼ぶ。休む間は、脇の床に置く */
+  update (dt: number, { skeleton, object }: VillagerView, { bedside, activity }: VillagerPose): void {
     const { bearer, flame, pivot, swing } = this
+    this.brightness = damp(this.brightness, activity === 'talk' ? LANTERN.talking.brightness : 1, LANTERN.talking.easing, dt)
     this.placed = bedside !== null
     if (bedside) {
       this.object.position.set(bedside.x, bedside.y + this.height, bedside.z)
@@ -65,7 +69,8 @@ export class Lantern {
     const dz = flame.z - bearer.z
     const away = Math.max(1, LANTERN.lightAway / (Math.hypot(dx, dz) || 1))
     return {
-      position: { x: bearer.x + dx * away, y: Math.min(flame.y, bearer.y + LANTERN.lightHeight), z: bearer.z + dz * away }, ...LANTERN.light
+      position: { x: bearer.x + dx * away, y: Math.min(flame.y, bearer.y + LANTERN.lightHeight), z: bearer.z + dz * away }, ...LANTERN.light,
+      intensity: LANTERN.light.intensity * this.brightness
     }
   }
 

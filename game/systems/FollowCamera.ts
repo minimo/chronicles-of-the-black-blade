@@ -22,8 +22,6 @@ export class FollowCamera {
   private turning = false
   /** 主人公の向きを追い始めてから、操作で見回した角度 */
   private glance = 0
-  /** 会話の相手へ寄っているか */
-  private close = false
 
   constructor (
     private readonly physics: PhysicsWorld,
@@ -94,22 +92,6 @@ export class FollowCamera {
     this.turning = false
   }
 
-  /** 会話の相手を、主人公の肩越しに映す */
-  frame (dt: number, playerPosition: Vec3, partner: Vec3): void {
-    const { pitch, offset, damping } = CAMERA.talk
-    const direction = Math.atan2(partner.x - playerPosition.x, partner.z - playerPosition.z)
-    const error = wrapAngle(direction - this.yaw)
-    // 今いる側から回り込ませ、相手の後ろを横切らない
-    this.yaw += (error - (error < 0 ? -1 : 1) * offset) * (1 - Math.exp(-damping * dt))
-    this.pitch = damp(this.pitch, pitch, damping, dt)
-    this.close = true
-  }
-
-  /** 会話を終え、元の距離へ戻す */
-  release (): void {
-    this.close = false
-  }
-
   /** 追従の遅れを残さず、指定した向きと位置へ切り替える */
   snapTo (playerPosition: Vec3, yaw: number): void {
     this.yaw = yaw
@@ -129,9 +111,7 @@ export class FollowCamera {
     this.focus.x = damp(this.focus.x, head.x, horizontal, dt)
     this.focus.y = damp(this.focus.y, head.y, vertical, dt)
     this.focus.z = damp(this.focus.z, head.z, horizontal, dt)
-    this.distance = this.close
-      ? damp(this.distance, Math.min(this.targetDistance, CAMERA.talk.distance), CAMERA.talk.damping, dt)
-      : damp(this.distance, indoors ? Math.min(this.targetDistance, ROOM.cameraDistance) : this.targetDistance, CAMERA.distance.damping, dt)
+    this.distance = damp(this.distance, indoors ? Math.min(this.targetDistance, ROOM.cameraDistance) : this.targetDistance, CAMERA.distance.damping, dt)
 
     const flat = Math.cos(this.pitch) * this.distance
     const desired = {

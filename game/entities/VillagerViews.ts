@@ -1,8 +1,10 @@
 import { Group, Vector3, type Material, type PerspectiveCamera } from 'three'
-import { PEOPLE } from '../../data/people'
+import { CAMERA } from '../../data/camera'
+import { PEOPLE, type PersonId } from '../../data/people'
 import { ROUTINES, type Tool } from '../../data/routines'
 import { HAND_TOOLS, VILLAGER_ANIMATION } from '../../data/villagerAnimation'
 import type { GameAssets } from '../rendering/AssetLibrary'
+import type { TalkSubject } from '../systems/TalkCamera'
 import type { Vec3 } from '../types'
 import type { LightSource } from '../world/fire'
 import type { Well } from '../world/worldLayout'
@@ -73,7 +75,7 @@ export class VillagerViews {
       view.bearing = tools.bearing
       view.update(dt, pose)
       tools.update(dt, view, pose)
-      if (i === this.bearer) this.lantern.update(dt, view, pose.bedside)
+      if (i === this.bearer) this.lantern.update(dt, view, pose)
       if (pose.activity === 'draw') drawers.push({ hands: view.hands(), time: pose.time })
       if (view.struck) this.strike(view.struck, tools, pose)
     })
@@ -87,6 +89,14 @@ export class VillagerViews {
     if (!kind) return
     const at = work === 'chop' ? new Vector3().copy(tip).setY(tip.y + 0.05) : tip
     this.crumbs.throw(kind, at, yaw, this.footing.groundHeight(tip.x, tip.z, position.y + 0.3) ?? position.y)
+  }
+
+  /** 話している住人の顔の位置と、腰掛けていて向き直らないときの体の向き */
+  portrait (id: PersonId, alpha: number): Pick<TalkSubject, 'face' | 'facing'> {
+    const i = this.villagers.findIndex((villager) => villager.id === id)
+    const pose = this.villagers[i]!.getPose(alpha)
+    const head = this.views[i]!.headAt(pose)
+    return { face: { ...head, y: head.y + CAMERA.talk.faceHeight }, facing: pose.bedside && pose.yaw }
   }
 
   /** 住人の持つ灯り */

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { HERO_NAME_MARK, PROLOGUE } from '~~/data/prologue'
 import { DEFAULT_NAME } from '~~/game/systems/saveData'
+import { useTypewriter } from '~/composables/useTypewriter'
 import { useGameStore } from '~/stores/game'
 import { parchmentImage } from '~/utils/parchmentImage'
 
@@ -29,22 +30,8 @@ const paragraphs = PROLOGUE.paragraphs.map((paragraph) =>
   paragraph.split(HERO_NAME_MARK).flatMap((part, index) => [...(index > 0 ? compose(name, true) : []), ...compose(part)]))
 const signature = compose(PROLOGUE.signature)
 
-/** 書き終えた文字の数 */
-const written = ref(0)
-const finished = computed(() => written.value >= letters.length)
-let timer = 0
-
-function pauseAfter ({ char }: Letter): number {
-  const { letter, comma, period } = PROLOGUE.pace
-  return char === '。' ? period : char === '、' ? comma : letter
-}
-
-function writeNext (): void {
-  const letter = letters[written.value]
-  if (!letter) return
-  written.value++
-  timer = window.setTimeout(writeNext, pauseAfter(letter))
-}
+const { written, finished, write, revealAll } = useTypewriter(PROLOGUE.pace)
+write(letters.map(({ char }) => char))
 
 /** 書いている途中なら残りをすべて出し、書き終えていれば旅に出る */
 function advance (): void {
@@ -52,16 +39,7 @@ function advance (): void {
   revealAll()
 }
 
-function revealAll (): void {
-  window.clearTimeout(timer)
-  written.value = letters.length
-}
-
-onMounted(() => {
-  timer = window.setTimeout(writeNext, PROLOGUE.pace.start)
-  root.value?.querySelector<HTMLElement>('[data-default]')?.focus()
-})
-onBeforeUnmount(() => window.clearTimeout(timer))
+onMounted(() => root.value?.querySelector<HTMLElement>('[data-default]')?.focus())
 </script>
 
 <template>

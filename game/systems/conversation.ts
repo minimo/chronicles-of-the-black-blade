@@ -19,6 +19,8 @@ export interface DialogueView {
   speaker: string
   role: string
   text: string
+  /** 何番目の台詞か。同じ台詞を聞き直しても進むので、書き出し直す合図になる */
+  line: number
   options: string[]
   shop: { goods: ShopEntry[], relics: ShopEntry[] } | null
 }
@@ -40,6 +42,7 @@ export class Conversation implements Dialogue {
   /** この会話で最後の依頼を果たしたか */
   concluded = false
   private text: string
+  private line = 0
   private options: Option[] = []
   private shopping = false
 
@@ -55,7 +58,10 @@ export class Conversation implements Dialogue {
 
   get view (): DialogueView {
     const { name, role } = PEOPLE[this.person]
-    return { speaker: name, role, text: this.text, options: this.options.map(({ label }) => label), shop: this.shopping ? this.shopView() : null }
+    return {
+      speaker: name, role, text: this.text, line: this.line, options: this.options.map(({ label }) => label),
+      shop: this.shopping ? this.shopView() : null
+    }
   }
 
   choose (index: number): boolean {
@@ -91,13 +97,18 @@ export class Conversation implements Dialogue {
   }
 
   private say (text: string): boolean {
-    this.text = text
+    this.speak(text)
     this.showTopics()
     return true
   }
 
+  private speak (text: string): void {
+    this.text = text
+    this.line++
+  }
+
   private offer (id: QuestId): boolean {
-    this.text = QUESTS[id].offer
+    this.speak(QUESTS[id].offer)
     this.options = [
       { label: '引き受ける', choose: () => this.accept(id) },
       { label: '今はやめておく', choose: () => this.say(PEOPLE[this.person].refused ?? PEOPLE[this.person].farewell) }
@@ -151,7 +162,10 @@ export class Epilogue implements Dialogue {
 
   get view (): DialogueView {
     const isLast = this.page === this.pages.length - 1
-    return { speaker: EPILOGUE.title, role: EPILOGUE.role, text: this.pages[this.page]!, options: [isLast ? '旅を続ける' : '続きを読む'], shop: null }
+    return {
+      speaker: EPILOGUE.title, role: EPILOGUE.role, text: this.pages[this.page]!, line: this.page,
+      options: [isLast ? '旅を続ける' : '続きを読む'], shop: null
+    }
   }
 
   choose (): boolean {
@@ -167,7 +181,7 @@ export class Reading implements Dialogue {
 
   get view (): DialogueView {
     const { title, text } = INSCRIPTIONS[this.id]
-    return { speaker: title, role: '刻文', text, options: ['離れる'], shop: null }
+    return { speaker: title, role: '刻文', text, line: 0, options: ['離れる'], shop: null }
   }
 
   choose (): boolean {

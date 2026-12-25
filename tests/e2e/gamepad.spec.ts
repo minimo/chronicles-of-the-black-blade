@@ -255,6 +255,11 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('hint')).toContainText('✕話す')
   await tap(page, BUTTON.south)
+  // 台詞の途中で決定すると残りがすべて出て、選択肢に移る
+  await expect(page.getByTestId('skip')).toBeFocused()
+  await expect(page.getByTestId('skip')).toHaveText('✕早送り')
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('dialogue-text')).toHaveAttribute('data-finished', 'true')
   await expect(page.getByTestId('option').first()).toBeFocused()
   const shop = page.getByTestId('option').filter({ hasText: '品物を見せてもらう' })
   for (let i = 0; i < 6 && !await shop.evaluate((element) => element === document.activeElement); i++) await tap(page, BUTTON.down)

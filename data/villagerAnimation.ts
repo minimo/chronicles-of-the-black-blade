@@ -19,8 +19,11 @@ export const VILLAGER_ANIMATION = {
   /** 歩いて止まるときの足の踏み替えと、立ったまま向きを変えるときの踏み替え */
   step: { duration: 0.32, delay: 0.24, lift: 0.05, liftDistance: 0.3 },
   turn: { from: 0.3, settleDelay: 0.15, settled: 0.1, limit: 0.8, duration: 0.28, lift: 0.045 },
-  /** 顔を向ける角度の上限 (rad)。giveUp より後ろにいる相手は追わない。neck は首が受け持つ割合 */
-  look: { maxYaw: 1, giveUp: 1.9, maxPitch: 0.3, neck: 0.4, damping: 4.5, height: 1.55 },
+  /**
+   * 顔を向ける角度の上限 (rad)。giveUp より後ろにいる相手は追わない。neck は首が受け持つ割合。
+   * seated は、腰掛ける演技でもともと首が向いている角度。その分を差し引き、相手を通り越さないようにする
+   */
+  look: { maxYaw: 1, giveUp: 1.9, maxPitch: 0.3, neck: 0.4, damping: 4.5, height: 1.55, seated: 0.3 },
   /** 描く距離 (m) */
   range: 130
 } as const
@@ -37,7 +40,9 @@ export const LANTERN = {
   lightHeight: 0.8,
   lightAway: 0.65,
   /** 休む間に床へ置いたときの、明るさの割合 */
-  resting: 0.45
+  resting: 0.45,
+  /** 話している間の明るさの割合と、変わる速さ。灯籠が胸の前へ上がり、寄って映す顔が白く飛ぶのを防ぐ */
+  talking: { brightness: 0.35, easing: 3 }
 } as const
 
 /** 手に持つ道具。長さはどれも m */
