@@ -1,10 +1,11 @@
 import { AUDIO } from '../../data/audio'
 import { BALANCE } from '../../data/balance'
 import { CAMERA } from '../../data/camera'
+import { PLAYER_COMBAT } from '../../data/combat'
 import { ROOM } from '../../data/dwellings'
 import { CLOCK } from '../../data/daylight'
 import { EFFECTS } from '../../data/effects'
-import type { ItemId } from '../../data/items'
+import { ITEMS, USABLE_KINDS, type ItemId } from '../../data/items'
 import type { QuestId } from '../../data/quests'
 import { RENDERING } from '../../data/rendering'
 import { REST, type RestChoice } from '../../data/rest'
@@ -28,6 +29,7 @@ import type { CombatEvent } from '../systems/combatEvents'
 import { Campfire, Conversation, Epilogue, type Dialogue } from '../systems/conversation'
 import type { Leaning } from '../systems/CosmicBalance'
 import { FollowCamera } from '../systems/FollowCamera'
+import type { Inventory } from '../systems/Inventory'
 import { rumbleFor } from '../systems/rumble'
 import { DEFAULT_NAME, toHeroName, withEquipment, type SaveSlot } from '../systems/saveData'
 import { SoundSystem, type Footfall } from '../systems/SoundSystem'
@@ -45,7 +47,7 @@ import { dayNotices, describeJournal, describePlay, describeSaves, LEANING_NOTIC
 /** 読み込みの進み具合のうち、ファイルの取得が占める割合。残りは描画の準備 */
 const DOWNLOAD_SHARE = 0.5
 /** 手帳の頁の並び */
-const JOURNAL_PAGES: readonly JournalPage[] = ['items', 'quests', 'map']
+const JOURNAL_PAGES: readonly JournalPage[] = ['items', 'status', 'quests', 'map']
 /** 敵が主人公に気付かず、時刻も進まない画面 */
 const HIDDEN_STATES: readonly GameState[] = ['title', 'prologue', 'talking', 'resting']
 
@@ -318,8 +320,27 @@ export class GameEngine {
   }
 
   equip (id: ItemId): void {
+    this.changeGear((inventory) => inventory.equip(id))
+  }
+
+  unequip (id: ItemId): void {
+    this.changeGear((inventory) => inventory.unequip(id))
+  }
+
+  /** 道具を使う。飲む間の隙を省けないよう、手帳を閉じ、ふだんと同じ動作で飲む。ユーザー操作の中で呼ぶ */
+  use (id: ItemId): void {
+    if (this.state !== 'journal' || !USABLE_KINDS.includes(ITEMS[id].kind)) return
+    this.play()
+    this.simulation.player.press('potion', PLAYER_COMBAT.potion.patience)
+  }
+
+  discard (id: ItemId): void {
+    if (this.state === 'journal' && this.simulation.adventure.discard(id)) this.showJournal()
+  }
+
+  private changeGear (change: (inventory: Inventory) => boolean): void {
     const { inventory } = this.simulation.adventure
-    if (this.state !== 'journal' || !inventory.equip(id)) return
+    if (this.state !== 'journal' || !change(inventory)) return
     this.playerView.wear(inventory.equipment)
     this.handleCombatEvent({ type: 'equip', position: this.simulation.player.body.position })
     // 倒れて記録から再開しても、選んだ装備のままにする
@@ -485,7 +506,7 @@ export class GameEngine {
   private readonly handleFootfall = (footfall: Footfall): void => {
     const ground = this.world.groundAt(footfall.position)
     const { armor } = this.simulation.adventure.inventory.equipment
-    this.sound.step(footfall, ground, armor === 'leatherArmor' ? 'leather' : 'mail')
+    this.sound.step(footfall, ground, armor === null || armor === 'leatherArmor' ? 'leather' : 'mail')
     this.effects.step(footfall, ground)
     if (footfall.walker !== 'beast') return
     const { x, z } = this.simulation.player.body.position

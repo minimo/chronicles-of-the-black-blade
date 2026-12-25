@@ -76,6 +76,9 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
     sell: (id: ItemId) => engine?.sell(id),
     openJournal: (page: JournalPage) => engine?.openJournal(page),
     equip: (id: ItemId) => engine?.equip(id),
+    unequip: (id: ItemId) => engine?.unequip(id),
+    use: (id: ItemId) => engine?.use(id),
+    discard: (id: ItemId) => engine?.discard(id),
     drawMap: (canvas: HTMLCanvasElement) => engine?.drawMap(canvas)
   }
 }

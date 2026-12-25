@@ -922,6 +922,71 @@ describe('防御と回避', () => {
     run(1.3)
     expect([sim.player.health, sim.player.potions]).toEqual([75, 2])
   })
+
+  it('手帳から使うと、途中の攻撃が終わるのを待ってから飲む', () => {
+    ready()
+    sim.player.health = 40
+    sim.player.press('heavy')
+    run(0.1)
+    expect(sim.player.action).toBe('attack')
+    sim.player.press('potion', PLAYER_COMBAT.potion.patience)
+    run(elapsed(ATTACKS.heavy.duration) + PLAYER_COMBAT.potion.duration + 0.1)
+    expect([sim.player.health, sim.player.potions]).toEqual([85, 2])
+  })
+})
+
+describe('武具を外した主人公', () => {
+  const heard = (type: CombatEvent['type']) => events.filter((event) => event.type === type).length
+  const inFront = () => ({ x: sim.player.body.position.x, y: 0, z: sim.player.body.position.z + 1 })
+
+  it('剣がなければ抜けも斬れもせず、そのことを知らせる', () => {
+    place(sim.player.body, 0, 12, 0)
+    sim.adventure.inventory.unequip('ironSword')
+    for (const action of ['attack', 'heavy', 'toggleWeapon', 'drawOrAttack'] as const) {
+      sim.player.press(action)
+      run(0.6, { y: 1 }, () => expect(sim.player.action).toBe('move'))
+    }
+    expect([sim.player.armed, heard('swordless'), heard('swing')]).toEqual([false, 4, 0])
+  })
+
+  it('剣がなくても盾があれば構えて受けられ、盾を手にしていても斬れない', () => {
+    place(sim.player.body, 0, 12, 0)
+    sim.adventure.inventory.unequip('ironSword')
+    run(1.2, { guard: true })
+    expect([sim.player.action, sim.player.armed, heard('draw')]).toEqual(['guard', true, 0])
+    expect(sim.player.receiveHit(10, inFront())).toBe('guarded')
+    sim.player.press('attack')
+    run(1)
+    expect([heard('swing'), sim.player.action]).toEqual([0, 'move'])
+    sim.player.press('toggleWeapon')
+    run(1)
+    expect(sim.player.armed).toBe(false)
+  })
+
+  it('盾がなければ構えられず、斬ることはできる', () => {
+    ready()
+    sim.adventure.inventory.unequip('kiteShield')
+    run(0.5, { guard: true }, () => expect(sim.player.action).toBe('move'))
+    expect(sim.player.receiveHit(10, inFront())).toBe('hurt')
+    run(1.5)
+    sim.player.press('attack')
+    run(0.1)
+    expect(sim.player.action).toBe('attack')
+  })
+
+  it('使っている途中で外すと、その行動をやめる', () => {
+    ready()
+    sim.player.press('attack')
+    run(0.1)
+    sim.adventure.inventory.unequip('ironSword')
+    run(DT * 2)
+    expect([sim.player.action, sim.player.armed, heard('swing')]).toEqual(['move', true, 0])
+    run(1, { guard: true })
+    expect(sim.player.action).toBe('guard')
+    sim.adventure.inventory.unequip('kiteShield')
+    run(DT * 2, { guard: true })
+    expect([sim.player.action, sim.player.armed]).toEqual(['move', false])
+  })
 })
 
 describe('野犬', () => {

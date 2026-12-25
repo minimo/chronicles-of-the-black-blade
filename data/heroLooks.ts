@@ -17,6 +17,9 @@ export const ARMOR_LOOKS: Partial<Record<ItemId, ArmorLook>> = {
   plateArmor: { color: 0xe6e8ee, cover: 0.85, shade: 2.6, metalness: 1, roughness: 0.27 }
 }
 
+/** 鎧を外したときの見た目。形は変えられないため、鎧の下に着る、綿を詰めた布の色に染める */
+export const UNARMORED_LOOK: ArmorLook = { color: 0x8a7a62, cover: 1, shade: 1.7, metalness: 0, roughness: 0.95 }
+
 /** 鉄の剣の素材を作り替える倍率と色 */
 export const BLADE_LOOKS = {
   ironSword: { width: 1.15, thickness: 1.1, color: 0xffffff, roughness: 0.85, shine: 1.5 },

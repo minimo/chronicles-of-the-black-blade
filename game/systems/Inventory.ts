@@ -1,7 +1,8 @@
-import { GEAR_SCALE, ITEMS, MAX_POTIONS, STARTING_GEAR, type EquipSlot, type ItemId } from '../../data/items'
+import { BAG_SLOTS, GEAR_SCALE, ITEMS, STACK_LIMITS, STARTING_GEAR, type EquipSlot, type ItemId } from '../../data/items'
 
 export type ItemCounts = Partial<Record<ItemId, number>>
-export type Equipment = Record<EquipSlot, ItemId>
+/** 身に着けている武具。外している所は null */
+export type Equipment = Record<EquipSlot, ItemId | null>
 
 /** 所持品、装備、金貨 */
 export class Inventory {
@@ -17,12 +18,25 @@ export class Inventory {
     return this.items.get(id) ?? 0
   }
 
+  /** 使っている枠の数 */
+  get used (): number {
+    return this.items.size
+  }
+
   private roomFor (id: ItemId): number {
-    return id === 'potion' ? Math.max(0, MAX_POTIONS - this.count(id)) : Infinity
+    if (this.count(id) === 0 && this.used >= BAG_SLOTS) return 0
+    return Math.max(0, STACK_LIMITS[ITEMS[id].kind] - this.count(id))
   }
 
   hasRoom (id: ItemId): boolean {
     return this.roomFor(id) > 0
+  }
+
+  /** 新しく加わる種類の分だけ、枠が空いているか。given は、受け取る前に手放す物 */
+  hasSlotsFor (items: ItemCounts, given: ItemId | null = null): boolean {
+    const fresh = (Object.keys(items) as ItemId[]).filter((id) => this.count(id) === 0).length
+    const freed = given && this.count(given) === 1 ? 1 : 0
+    return fresh === 0 || this.used - freed + fresh <= BAG_SLOTS
   }
 
   /** 持ち切れない分は受け取らない。実際に増えた数を返す */
@@ -48,13 +62,25 @@ export class Inventory {
     return true
   }
 
+  /** 身に着けている武具を外す。身に着けていなければ false */
+  unequip (id: ItemId): boolean {
+    const slot = (Object.keys(this.equipment) as EquipSlot[]).find((each) => this.equipment[each] === id)
+    if (!slot) return false
+    this.equipment = { ...this.equipment, [slot]: null }
+    return true
+  }
+
+  private powerOf (slot: EquipSlot): number {
+    const id = this.equipment[slot]
+    return id ? ITEMS[id].power ?? 0 : 0
+  }
+
   get attack (): number {
-    return ITEMS[this.equipment.sword].power ?? 0
+    return this.powerOf('sword')
   }
 
   get defense (): number {
-    const { shield, armor } = this.equipment
-    return (ITEMS[shield].power ?? 0) + (ITEMS[armor].power ?? 0)
+    return this.powerOf('shield') + this.powerOf('armor')
   }
 
   /** 与えるダメージの倍率 */

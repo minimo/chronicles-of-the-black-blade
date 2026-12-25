@@ -19,6 +19,35 @@ export function useMenuNavigation (root: Ref<HTMLElement | null>) {
     else list[(index + step + list.length) % list.length]?.focus()
   }
 
+  /**
+   * data-spatial を付けた範囲では、並び順ではなく、画面の上でその向きにある項目へ移る。
+   * 同じまとまり (data-group) の、横か縦にそろう物、隣のまとまり、同じまとまりの離れた物の順に探す
+   */
+  const moveToward = (x: -1 | 0 | 1, y: -1 | 0 | 1): boolean => {
+    const current = items()[currentIndex()]
+    const region = current?.closest('[data-spatial]')
+    if (!current || !region) return false
+    const here = current.getBoundingClientRect()
+    /** 中心同士のずれ */
+    const shift = (rect: DOMRect) => ({ x: (rect.left + rect.right - here.left - here.right) / 2, y: (rect.top + rect.bottom - here.top - here.bottom) / 2 })
+    /** その向きに離れている距離。後ろにあれば負 */
+    const ahead = (rect: DOMRect) => shift(rect).x * x + shift(rect).y * y
+    const away = (rect: DOMRect) => Math.hypot(shift(rect).x, shift(rect).y)
+    const aligned = (rect: DOMRect) => x !== 0
+      ? rect.top < here.bottom && rect.bottom > here.top : rect.left < here.right && rect.right > here.left
+    const nearest = <T extends Element>(list: T[], accept: (rect: DOMRect) => boolean) =>
+      list.map((element) => ({ element, rect: element.getBoundingClientRect() })).filter(({ rect }) => ahead(rect) > 1 && accept(rect))
+        .sort((a, b) => away(a.rect) - away(b.rect))[0]?.element
+    const group = current.closest('[data-group]')
+    const inside = (parent: Element | null | undefined) => items().filter((item) => parent?.contains(item))
+    const others = [...region.querySelectorAll('[data-group]')].filter((other) => other !== group && inside(other).length > 0)
+    const beyond = nearest(others, aligned)
+    const target = nearest(inside(group), aligned) ??
+      (beyond && (beyond.querySelector<HTMLElement>('[data-default]') ?? inside(beyond)[0])) ?? nearest(inside(group), () => true)
+    target?.focus()
+    return true
+  }
+
   const select = (element: HTMLSelectElement, index: number) => {
     if (!element.options[index] || index === element.selectedIndex) return
     element.selectedIndex = index
@@ -54,10 +83,10 @@ export function useMenuNavigation (root: Ref<HTMLElement | null>) {
 
   return {
     navigate (command: MenuCommand): void {
-      if (command === 'up') move(-1)
-      else if (command === 'down') move(1)
-      else if (command === 'left') adjust(-1)
-      else if (command === 'right') adjust(1)
+      if (command === 'up') moveToward(0, -1) || move(-1)
+      else if (command === 'down') moveToward(0, 1) || move(1)
+      else if (command === 'left') moveToward(-1, 0) || adjust(-1)
+      else if (command === 'right') moveToward(1, 0) || adjust(1)
       else if (command === 'confirm') confirm()
     }
   }

@@ -133,8 +133,7 @@ export class Simulation {
         kind: 'chest', name: '宝箱', gesture: 'open', reach: reachOf('chest'), needsCalm: false,
         position: () => position, available: () => !adventure.openedChests.has(id),
         act: () => {
-          report({ type: 'openChest', position })
-          adventure.open(id)
+          if (adventure.open(id)) report({ type: 'openChest', position })
         }
       }
     })

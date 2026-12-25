@@ -37,7 +37,7 @@ export function describePlay (simulation: Simulation): PlaySnapshot {
           name: reachable.spot.name, blocked: reachableBlocked, pursued
         }
       : null,
-    armed: player.armed, action: player.action, kills,
+    armed: player.armed, hasSword: player.hasSword, hasShield: player.hasShield, action: player.action, kills,
     threatened: enemies.some((enemy) => enemy.threatening)
   }
 }
@@ -61,11 +61,13 @@ function describeMarks (simulation: Simulation, quests: readonly JournalQuest[])
 
 /** 手帳に書かれている内容 */
 export function describeJournal (simulation: Simulation, name: string, page: JournalPage): JournalView {
-  const { clock, player: { body: { position, yaw } }, adventure: { inventory, balance, hasBlackSword } } = simulation
+  const { clock, player: { body: { position, yaw }, health, stamina, mana }, adventure: { inventory, balance, hasBlackSword } } = simulation
   const { counts, equipment, attack, defense, gold } = inventory
   const quests = describeQuests(simulation)
   return {
-    page, name, time: describeHour(clock.hour), attack, defense, gold, balance: hasBlackSword ? balance.value : null,
+    page, name, time: describeHour(clock.hour),
+    health, maxHealth: PLAYER_COMBAT.maxHealth, stamina, maxStamina: PLAYER_COMBAT.maxStamina, mana, maxMana: MAGIC.maxMana,
+    attack, defense, gold, balance: hasBlackSword ? balance.value : null, equipment,
     items: (Object.entries(counts) as [ItemId, number][]).map(([id, count]) => ({
       id, count, equipped: Object.values(equipment).includes(id)
     })),
@@ -132,6 +134,8 @@ export function noticesFor (event: CombatEvent): Notice[] {
     }
     case 'pray': return [{ tone: 'balance', text: BOONS[event.altar].name, detail: BOONS[event.altar].description }]
     case 'boonEnd': return [{ tone: 'balance', text: `${BOONS[event.altar].name}が薄れて消えた` }]
+    case 'bagFull': return [{ tone: 'warning', text: '荷物がいっぱいで、持ち切れない', detail: '要らない道具は、手帳で捨てられる' }]
+    case 'swordless': return [{ tone: 'warning', text: '剣を身に着けていない', detail: '手帳で装備できる' }]
     case 'fizzle': return [{ tone: 'warning', text: '魔力が足りない' }]
     default: return []
   }

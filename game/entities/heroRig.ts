@@ -1,7 +1,7 @@
 import {
   Color, CylinderGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry, type BufferGeometry, type Material, type Object3D
 } from 'three'
-import { ARMOR_LOOKS, BLADE_LOOKS } from '../../data/heroLooks'
+import { ARMOR_LOOKS, BLADE_LOOKS, UNARMORED_LOOK } from '../../data/heroLooks'
 import type { ItemId } from '../../data/items'
 import { PALETTE } from '../../data/rendering'
 import type { GameAssets } from '../rendering/AssetLibrary'
@@ -129,7 +129,7 @@ function addKiteShield (parent: Group, assets: GameAssets): Object3D {
 }
 
 /** 鎧の金属の部分を、着ている鎧に合わせて染め直せるようにする */
-function createArmorDye (body: Object3D): (id: ItemId) => void {
+function createArmorDye (body: Object3D): (id: ItemId | null) => void {
   const uniforms = {
     uPlate: { value: new Color() }, uCover: { value: 0 }, uShade: { value: 1 }, uPlateMetal: { value: 1 }, uPlateRough: { value: 0.5 }
   }
@@ -158,7 +158,7 @@ function createArmorDye (body: Object3D): (id: ItemId) => void {
     material.customProgramCacheKey = () => 'hero-armor'
   })
   return (id) => {
-    const look = ARMOR_LOOKS[id]
+    const look = id ? ARMOR_LOOKS[id] : UNARMORED_LOOK
     uniforms.uCover.value = look?.cover ?? 0
     if (!look) return
     uniforms.uPlate.value.set(look.color)
@@ -192,11 +192,12 @@ export function attachEquipment (rig: HeroRig, assets: GameAssets, body: Object3
   part(rig.flask, new CylinderGeometry(0.012, 0.016, 0.05, 12).translate(0, 0.05, 0), glass)
   part(rig.flask, new TorusGeometry(0.014, 0.004, 6, 14).rotateX(Math.PI / 2).translate(0, 0.075, 0), brass)
 
-  const show = (wardrobe: Wardrobe, worn: ItemId) => {
+  const show = (wardrobe: Wardrobe, worn: ItemId | null) => {
     for (const [id, object] of Object.entries(wardrobe)) object.visible = id === worn
   }
   return ({ sword, shield, armor }) => {
     show(swords, sword)
+    rig.scabbard.visible = sword !== null
     show(shields, shield)
     dye(armor)
   }

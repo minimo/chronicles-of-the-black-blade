@@ -1,5 +1,5 @@
 import { BOONS, type AltarId } from '../../data/balance'
-import { ITEMS, SHOPS, type ItemId } from '../../data/items'
+import { DISCARDABLE_KINDS, ITEMS, SHOPS, type ItemId } from '../../data/items'
 import { CHESTS, type ChestId, type InscriptionId } from '../../data/places'
 import { BOUNTY, QUESTS, type QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
@@ -69,10 +69,15 @@ export class Adventure {
     this.settleQuests()
   }
 
+  /** 宝箱を開ける。荷物に入り切らなければ、中身を失わないよう開けずに残す */
   open (id: ChestId): boolean {
     if (this.openedChests.has(id)) return false
-    this.openedChests.add(id)
     const { gold = 0, items = {} } = CHESTS[id]
+    if (!this.inventory.hasSlotsFor(items)) {
+      this.emit({ type: 'bagFull', position: this.where() })
+      return false
+    }
+    this.openedChests.add(id)
     this.gain('chest', gold, items)
     this.settleQuests()
     return true
@@ -96,10 +101,12 @@ export class Adventure {
     return true
   }
 
+  /** 依頼を報告して礼を受け取る。礼が荷物に入り切らなければ、受け取れるようになるまで報告を待つ */
   turnIn (id: QuestId): boolean {
-    if (!this.quests.complete(id)) return false
     const { goal, reward } = QUESTS[id]
-    if (goal.type === 'bring') this.inventory.remove(goal.item)
+    const brought = goal.type === 'bring' ? goal.item : null
+    if (!this.inventory.hasSlotsFor(reward.items ?? {}, brought) || !this.quests.complete(id)) return false
+    if (brought) this.inventory.remove(brought)
     this.emit({ type: 'quest', id, stage: 'done', position: this.where() })
     this.gain({ quest: id }, reward.gold, reward.items)
     return true
@@ -110,8 +117,6 @@ export class Adventure {
     const { price } = ITEMS[id]
     const { inventory } = this
     if (price === undefined || !SHOPS[shop].goods.includes(id) || inventory.gold < price) return false
-    // 装備は1つあれば足りる
-    if (ITEMS[id].kind !== 'potion' && inventory.count(id) > 0) return false
     if (inventory.add(id) === 0) return false
     inventory.gold -= price
     this.emit({ type: 'trade', position: this.where() })
@@ -123,6 +128,13 @@ export class Adventure {
     if (value === undefined || !SHOPS[shop].buysRelics || !this.inventory.remove(id)) return false
     this.inventory.gold += value
     this.emit({ type: 'trade', position: this.where() })
+    return true
+  }
+
+  /** 道具を1つ捨てる。武具と、依頼に関わる物は捨てられない */
+  discard (id: ItemId): boolean {
+    if (!DISCARDABLE_KINDS.includes(ITEMS[id].kind) || !this.inventory.remove(id)) return false
+    this.emit({ type: 'discard', position: this.where() })
     return true
   }
 

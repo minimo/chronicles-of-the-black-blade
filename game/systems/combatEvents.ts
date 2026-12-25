@@ -33,8 +33,10 @@ export type CombatEvent =
   | { type: 'soul', position: Vec3 }
   /** 祭壇で祈る、加護が切れる */
   | { type: 'pray' | 'boonEnd', position: Vec3, altar: AltarId }
-  /** 祠で祈るか焚き火で休む、宝箱を開ける、刻文に触れる、売り買い、装備の変更 */
-  | { type: 'rest' | 'openChest' | 'read' | 'trade' | 'equip', position: Vec3 }
+  /** 祠で祈るか焚き火で休む、宝箱を開ける、刻文に触れる、売り買い、装備の変更、道具を捨てる */
+  | { type: 'rest' | 'openChest' | 'read' | 'trade' | 'equip' | 'discard', position: Vec3 }
+  /** 荷物に入り切らず、宝箱を開けられない。剣を身に着けていないのに斬ろうとした */
+  | { type: 'bagFull' | 'swordless', position: Vec3 }
   /** 家の戸が開く、閉じる */
   | { type: 'openDoor' | 'closeDoor', position: Vec3 }
   | { type: 'gain', position: Vec3, source: GainSource, gold: number, items: ItemCounts }

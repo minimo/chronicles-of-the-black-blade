@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ROOM } from '../../data/dwellings'
+import { BAG_SLOTS } from '../../data/items'
 import { PEOPLE } from '../../data/people'
 import { CHESTS, SHRINES } from '../../data/places'
 import { RESTING_FIRES } from '../../data/rest'
@@ -40,6 +41,10 @@ test('名前を付けて旅を始め、記録があれば続きからも始め�
   await expect(page.getByTestId('title-screen')).toBeHidden()
   await skipPrologue(page)
   await page.keyboard.press('KeyI')
+  // 所持品とステータスは、別の頁にある
+  await expect(page.getByTestId('bag')).toHaveText(`4 / ${BAG_SLOTS}`)
+  await expect(page.getByTestId('attack')).toBeHidden()
+  await page.getByTestId('tab-status').click()
   await expect(page.getByTestId('journal-name')).toHaveText('アルド')
   await expect(page.getByTestId('attack')).toHaveText('10')
   await expect(page.getByTestId('defense')).toHaveText('10')
@@ -93,6 +98,7 @@ test('3つの旅を別々に残し、選んだ旅の続きから始められる'
   await resume(page)
   await expect(page.getByTestId('hud-gold')).toHaveText('77')
   await page.keyboard.press('KeyI')
+  await page.getByTestId('tab-status').click()
   await expect(page.getByTestId('journal-name')).toHaveText('ミラ')
 })
 
@@ -247,6 +253,7 @@ test('夜明けが知らされ、画面と手帳に時刻が載り、商人は�
   await expect(page.getByTestId('hint')).toBeHidden()
   await expect(page.getByTestId('clock')).toContainText('朝 5時')
   await page.keyboard.press('KeyI')
+  await page.getByTestId('tab-status').click()
   await expect(page.getByTestId('time')).toHaveText('朝 5時')
 })
 
@@ -316,12 +323,16 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
   // 黒の剣を持っているので、均衡が見える
   await expect(page.getByTestId('balance')).toBeVisible()
   await page.keyboard.press('KeyI')
+  for (const id of ['wardenShield', 'blackSword']) {
+    await page.getByTestId(`item-${id}`).click()
+    await page.getByTestId('equip').click()
+    await expect(page.getByTestId(`item-${id}`)).toHaveAccessibleName(/装備中/)
+  }
+  await expect(page.getByTestId('item-ironSword')).not.toHaveAccessibleName(/装備中/)
+  await page.getByTestId('tab-status').click()
   await expect(page.getByTestId('journal-balance')).toBeVisible()
-  await page.getByTestId('item-wardenShield').click()
   await expect(page.getByTestId('defense')).toHaveText('14')
-  await page.getByTestId('item-blackSword').click()
   await expect(page.getByTestId('attack')).toHaveText('14')
-  await expect(page.getByTestId('item-ironSword')).toHaveAttribute('aria-pressed', 'false')
   await page.keyboard.press('KeyM')
   await expect(page.getByTestId('map')).toBeVisible()
   await expect(page.getByTestId('map-here')).toBeVisible()
@@ -340,8 +351,69 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
   await resume(page)
   await expect(page.getByTestId('hud-gold')).toHaveText('105')
   await page.keyboard.press('KeyI')
+  await page.getByTestId('tab-status').click()
   await expect(page.getByTestId('attack')).toHaveText('14')
   await expect(page.getByTestId('defense')).toHaveText('14')
+})
+
+test('所持品を選ぶと右に詳しく出て、武具は着け外しでき、道具は使うことも捨てることもできる', async ({ page }) => {
+  await placeSave(page, {
+    ...facing(SHRINES[0]!, 1.7), health: 40,
+    items: { ironSword: 1, steelSword: 1, kiteShield: 1, leatherArmor: 1, potion: 2, starPlate: 1 }
+  })
+  await page.goto('/')
+  await resume(page)
+  await page.keyboard.press('KeyI')
+  const detail = page.getByTestId('item-detail')
+  await expect(page.getByTestId('bag')).toHaveText(`6 / ${BAG_SLOTS}`)
+  await expect(page.getByTestId('empty-slot')).toHaveCount(BAG_SLOTS - 6)
+  // 品物ごとに別の画像が読み込めている
+  const images = page.getByTestId('journal').locator('li img')
+  await expect(images).toHaveCount(6)
+  await expect.poll(() => images.evaluateAll((list) => list.every((image) => (image as HTMLImageElement).naturalWidth > 0))).toBe(true)
+  expect(new Set(await images.evaluateAll((list) => list.map((image) => (image as HTMLImageElement).src))).size).toBe(6)
+
+  await page.getByTestId('item-steelSword').click()
+  await expect(detail).toHaveAttribute('data-item', 'steelSword')
+  await expect(page.getByTestId('gear-change')).toContainText('10 → 13')
+  await expect(page.getByTestId('discard')).toBeHidden()
+  await page.getByTestId('equip').click()
+  await expect(page.getByTestId('unequip')).toBeFocused()
+  await page.getByTestId('unequip').click()
+  await expect(page.getByTestId('item-steelSword')).not.toHaveAccessibleName(/装備中/)
+  await page.getByTestId('tab-status').click()
+  await expect(page.getByTestId('worn-sword')).toContainText('なし')
+  await expect(page.getByTestId('attack')).toHaveText('0')
+  await page.getByTestId('tab-items').click()
+
+  // 捨てる前に確かめる。最後の1つを捨てると、枠が空いて隣の物が選ばれる
+  await page.getByTestId('item-starPlate').click()
+  await expect(page.getByTestId('use')).toBeHidden()
+  await page.getByTestId('discard').click()
+  await page.getByTestId('cancel-discard').click()
+  await expect(page.getByTestId('item-starPlate')).toBeVisible()
+  await page.getByTestId('discard').click()
+  await page.getByTestId('confirm-discard').click()
+  await expect(page.getByTestId('item-starPlate')).toBeHidden()
+  await expect(page.getByTestId('bag')).toHaveText(`5 / ${BAG_SLOTS}`)
+  await expect(detail).toHaveAttribute('data-item', 'potion')
+  await expect(page.getByTestId('item-count')).toHaveText('2 / 9')
+  await page.screenshot({ path: 'test-results/items.png' })
+
+  // 使うと手帳が閉じ、飲み終えると傷が癒える
+  await page.getByTestId('use').click()
+  await expect(page.getByTestId('journal')).toBeHidden()
+  await expect.poll(() => gauge(page, '体力')).toBe(85)
+  await expect(page.getByTestId('potions')).toHaveText('1')
+  // 剣を外したままなので、斬ろうとすると知らされる
+  await page.keyboard.press('KeyQ')
+  await expect(page.getByTestId('notices')).toContainText('剣を身に着けていない')
+  await expect(page.getByTestId('action-help')).not.toContainText('強攻撃')
+  // 盾だけでも構えられ、案内もそれに合わせて変わる
+  await page.mouse.down({ button: 'right' })
+  await expect(page.getByTestId('action-help')).toContainText('X盾を背負う')
+  await expect(page.getByTestId('action-help')).not.toContainText('納刀')
+  await page.mouse.up({ button: 'right' })
 })
 
 test('宝箱を開けると依頼の品が手に入り、届け先が示される', async ({ page }) => {
@@ -364,6 +436,11 @@ test('宝箱を開けると依頼の品が手に入り、届け先が示され�
   // 黒の剣を手に入れるまで、均衡は画面にも手帳にも出ない
   await expect(page.getByTestId('balance')).toBeHidden()
   await page.keyboard.press('KeyI')
+  // 依頼の品は、捨てられない
+  await page.getByTestId('item-woodenBird').click()
+  await expect(page.getByTestId('item-detail')).toContainText('捨てられない')
+  await expect(page.getByTestId('discard')).toBeHidden()
+  await page.getByTestId('tab-status').click()
   await expect(page.getByTestId('defense')).toBeVisible()
   await expect(page.getByTestId('journal-balance')).toBeHidden()
   await page.getByTestId('tab-quests').click()

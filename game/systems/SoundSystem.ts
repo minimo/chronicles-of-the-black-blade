@@ -286,6 +286,11 @@ export class SoundSystem {
       case 'equip':
         this.play('gear', { gain: 0.5 })
         break
+      case 'discard':
+        // 袋から出し、地面へ落とす
+        this.play('leather', { gain: 0.45, rate: 0.8 })
+        this.play('gear', { gain: 0.3, rate: 0.7, delay: 0.16 })
+        break
       case 'gain':
         if (event.gold > 0) this.play('coin', { gain: 0.4 })
         if (Object.keys(event.items).length > 0) [523, 784].forEach((note, i) => synth.pluck(0.13, 0.9, note, 0.16 + i * 0.1))

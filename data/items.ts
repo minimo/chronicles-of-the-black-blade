@@ -50,8 +50,15 @@ export const STARTING_GEAR = {
   equipment: { sword: 'ironSword', shield: 'kiteShield', armor: 'leatherArmor' }
 } as const satisfies { gold: number, items: Partial<Record<ItemId, number>>, equipment: Record<EquipSlot, ItemId> }
 
-/** 同時に持てる薬の数 */
-export const MAX_POTIONS = 9
+/** 荷物の枠の数。種類ごとに1枠を使い、身に着けている武具も数える */
+export const BAG_SLOTS = 36
+
+/** 1つの枠に重ねて持てる数 */
+export const STACK_LIMITS: Record<ItemKind, number> = { sword: 1, shield: 1, armor: 1, potion: 9, quest: 1, relic: 9 }
+
+/** 使える物と、捨てられる物。依頼の品は、失うと依頼を果たせなくなるので捨てられない */
+export const USABLE_KINDS: readonly ItemKind[] = ['potion']
+export const DISCARDABLE_KINDS: readonly ItemKind[] = ['potion', 'relic']
 
 /** 装備の値を、与えるダメージと受けるダメージの倍率に直すときの基準 */
 export const GEAR_SCALE = {

@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { BALANCE, BOONS } from '../../data/balance'
 import { CLOCK } from '../../data/daylight'
-import { ITEMS, MAX_POTIONS, SHOPS, STARTING_GEAR, type ItemId } from '../../data/items'
+import { BAG_SLOTS, ITEMS, SHOPS, STACK_LIMITS, STARTING_GEAR, type ItemId } from '../../data/items'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
 import { BOUNTY, QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
@@ -12,6 +13,8 @@ import { Adventure } from '../../game/systems/Adventure'
 import type { CombatEvent } from '../../game/systems/combatEvents'
 import { Campfire, Conversation, Epilogue, Reading } from '../../game/systems/conversation'
 import { DEFAULT_NAME, NAME_LENGTH, parseSave, SAVE_VERSION, toHeroName, withEquipment, type SaveData } from '../../game/systems/saveData'
+
+const MAX_POTIONS = STACK_LIMITS.potion
 
 let adventure: Adventure
 let events: CombatEvent[]
@@ -44,10 +47,54 @@ describe('所持品と装備', () => {
     expect(inventory.damageScale).toBeLessThan(0.9)
   })
 
+  it('武具を外すと、その分の攻撃力と防御力がなくなり、着けていない物は外せない', () => {
+    const { inventory } = adventure
+    inventory.add('steelSword')
+    expect([inventory.unequip('steelSword'), inventory.unequip('potion')]).toEqual([false, false])
+    expect([inventory.unequip('ironSword'), inventory.unequip('kiteShield')]).toEqual([true, true])
+    expect([inventory.attack, inventory.defense]).toEqual([0, ITEMS.leatherArmor.power])
+    inventory.unequip('leatherArmor')
+    expect(inventory.equipment).toEqual({ sword: null, shield: null, armor: null })
+    expect(inventory.damageScale).toBeGreaterThan(1)
+    // 外しても、持ってはいる
+    expect(inventory.count('ironSword')).toBe(1)
+    expect(inventory.equip('ironSword')).toBe(true)
+    expect(inventory.attackScale).toBe(1)
+  })
+
   it('薬は決まった数までしか持てない', () => {
     const { inventory } = adventure
     expect(inventory.add('potion', 20)).toBe(MAX_POTIONS - 3)
     expect(inventory.count('potion')).toBe(MAX_POTIONS)
+  })
+
+  it('道具は1つずつ捨てられ、武具と依頼の品は捨てられない', () => {
+    const { inventory } = adventure
+    inventory.add('woodenBird')
+    inventory.add('starPlate')
+    expect(['ironSword', 'leatherArmor', 'woodenBird', 'plumbBob'].map((id) => adventure.discard(id as ItemId))).toEqual([false, false, false, false])
+    expect(inventory.count('woodenBird')).toBe(1)
+    events.length = 0
+    expect([adventure.discard('potion'), adventure.discard('starPlate'), adventure.discard('starPlate')]).toEqual([true, true, false])
+    expect([inventory.count('potion'), inventory.count('starPlate')]).toEqual([2, 0])
+    expect(events.map(({ type }) => type)).toEqual(['discard', 'discard'])
+    // 依頼で届ける物は、どれも捨てられない
+    for (const { goal } of Object.values(QUESTS)) {
+      if (goal.type !== 'bring') continue
+      inventory.add(goal.item)
+      expect(adventure.discard(goal.item), goal.item).toBe(false)
+    }
+  })
+
+  it('荷物の枠は、縦6横6の36。今ある品物は、すべての種類を一度に持てる', () => {
+    const { inventory } = adventure
+    for (const id of Object.keys(ITEMS) as ItemId[]) inventory.add(id)
+    expect([BAG_SLOTS, inventory.used]).toEqual([36, Object.keys(ITEMS).length])
+  })
+
+  it('品物ごとに、別の絵がある', () => {
+    const images = Object.keys({ ...ITEMS, gold: null }).map((id) => readFileSync(`public/assets/icons/${id}.webp`).toString('base64'))
+    expect(new Set(images).size).toBe(images.length)
   })
 })
 
@@ -290,13 +337,13 @@ describe('会話', () => {
     adventure.inventory.add('bronzeShard')
     pick(talk, '遺物を売る')
     const { price } = talk.view.shop!.entries[0]!
-    expect(talk.view.shop).toEqual({ side: 'sell', entries: [{ id: 'bronzeShard', price: ITEMS.bronzeShard.value, owned: 1, available: true }] })
+    expect(talk.view.shop).toEqual({ side: 'sell', used: adventure.inventory.used, entries: [{ id: 'bronzeShard', price: ITEMS.bronzeShard.value, owned: 1, available: true }] })
     const { gold } = adventure.inventory
     expect(talk.buy('potion')).toBe(false)
     expect(talk.sell('potion')).toBe(false)
     expect(talk.sell('bronzeShard')).toBe(true)
     expect(adventure.inventory.gold).toBe(gold + price)
-    expect(talk.view.shop).toEqual({ side: 'sell', entries: [] })
+    expect(talk.view.shop).toEqual({ side: 'sell', used: adventure.inventory.used, entries: [] })
     // 続けて買う画面へ移れる
     pick(talk, '戻る')
     pick(talk, '品物を買う')
@@ -440,6 +487,18 @@ describe('保存', () => {
       expect(read.items).toEqual({ ...items, blackSword: 1, woodenBird: 1, bronzeShard: 3, bronzeFinger: 1 })
       expect(read.quests).toEqual({ bronzeEater: { stage: 'ready', count: 1 } })
     }
+  })
+
+  it('武具を外した記録を読み戻せて、版5までの記録も、時刻と装備を引き継ぐ', () => {
+    adventure.inventory.unequip('kiteShield')
+    const saved = record()
+    expect(parseSave(JSON.parse(JSON.stringify(saved)))).toEqual(saved)
+    expect(saved.equipment.shield).toBeNull()
+    adventure.inventory.equip('kiteShield')
+    const old = { ...record(), version: 5 }
+    expect(parseSave(old)).toEqual({ ...old, version: SAVE_VERSION })
+    // 記録した後で外しても、記録の中の装備に写す
+    expect(withEquipment(record(), saved.equipment).equipment).toEqual(saved.equipment)
   })
 
   it('時刻の無い版4の記録は、旅の始まりの時刻から続ける', () => {

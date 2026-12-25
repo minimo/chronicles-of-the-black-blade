@@ -18,28 +18,30 @@ const store = useGameStore()
 const items = computed<HelpItem[]>(() => {
   const { device, snapshot } = store
   if (!snapshot || snapshot.health <= 0) return []
-  const { armed, stamina, exhausted } = snapshot
+  const { armed, hasSword, hasShield, stamina, exhausted } = snapshot
   const gamepad = device !== 'keyboardMouse'
   const keyOf = (action: GameAction, keyboard: string) => gamepad ? gamepadLabel(device, action) : keyboard
   const item = (key: string, label: string, ready = true): HelpItem => ({ key, label, ready })
 
   const list: HelpItem[] = []
   const strike = keyOf('drawOrAttack', '左クリック')
-  if (armed) {
+  if (!hasSword) {
+    // 剣を外している間は、斬ることも抜くこともできない
+  } else if (armed) {
     list.push(item(strike, '攻撃 (3段)', stamina >= ATTACKS.light1.stamina))
   } else {
     // コントローラーは抜くだけで止まり、マウスはそのまま斬りかかる
     list.push(item(strike, gamepad ? '抜刀' : '抜刀して攻撃'))
     list.push(item(`移動 + ${strike}`, '跳躍攻撃', stamina >= ATTACKS.leap.stamina))
   }
-  list.push(item(keyOf('heavy', 'Q'), '強攻撃', stamina >= ATTACKS.heavy.stamina))
-  list.push(item(keyOf('guard', '右クリック'), 'ガード'))
+  if (hasSword) list.push(item(keyOf('heavy', 'Q'), '強攻撃', stamina >= ATTACKS.heavy.stamina))
+  if (hasShield) list.push(item(keyOf('guard', '右クリック'), 'ガード'))
   // コントローラーでは、目の前の物を調べられる間、同じボタンが回避にならない
   const interacting = gamepad && snapshot.hint !== null && !snapshot.hint.pursued
   list.push(item(keyOf('interactOrDodge', 'Shift'), '回避', stamina >= PLAYER_COMBAT.dodge.stamina && !interacting))
-  if (armed) list.push(item(gamepad ? `${keyOf('sheathe', '')} / ${keyOf('sheatheOrPotion', '')}` : 'X', '納刀'))
-  else if (!gamepad) list.push(item('X', '抜刀'))
-  if (armed) list.push(item(keyOf('sprint', 'Ctrl / C'), '納刀して全力疾走', !exhausted))
+  if (armed) list.push(item(gamepad ? `${keyOf('sheathe', '')} / ${keyOf('sheatheOrPotion', '')}` : 'X', hasSword ? '納刀' : '盾を背負う'))
+  else if (!gamepad && hasSword) list.push(item('X', '抜刀'))
+  if (armed) list.push(item(keyOf('sprint', 'Ctrl / C'), hasSword ? '納刀して全力疾走' : '盾を背負って全力疾走', !exhausted))
   else list.push(item(gamepad ? sheathedLabel(device, 'sprint') : 'Ctrl / C', '全力疾走', !exhausted))
   list.push(item(keyOf('inventory', 'I / M'), '手帳'))
 

@@ -77,6 +77,8 @@ export interface PlayerPose {
 export type HitResult = 'ignored' | 'evaded' | 'deflected' | 'guarded' | 'broken' | 'hurt' | 'dead'
 
 const BUFFERED: readonly GameAction[] = ['attack', 'heavy', 'dodge', 'toggleWeapon', 'drawOrAttack', 'sheathe', 'sheatheOrPotion', 'potion', 'cast', 'interact']
+/** 剣を身に着けていなければできない操作 */
+const STRIKES: readonly GameAction[] = ['attack', 'heavy', 'drawOrAttack']
 /** SPELL_ORDER と同じ並び */
 const SPELL_ACTIONS: readonly GameAction[] = ['spell1', 'spell2', 'spell3']
 
@@ -157,6 +159,15 @@ export class Player {
     return this.inventory.count('potion')
   }
 
+  /** 剣を外していると斬れず、盾を外していると構えて受けられない */
+  get hasSword (): boolean {
+    return this.inventory.equipment.sword !== null
+  }
+
+  get hasShield (): boolean {
+    return this.inventory.equipment.shield !== null
+  }
+
   /** 剣と加護による、与えるダメージの倍率 */
   get power (): number {
     return this.inventory.attackScale * this.modifiers.dealt
@@ -180,10 +191,17 @@ export class Player {
     return this.currentAction !== 'dead'
   }
 
-  /** 入力を先行入力として受け付ける。実行できる時点で消費する。魔術の切り替えだけは、行動の途中でもすぐに変える */
-  press (action: GameAction): void {
+  /**
+   * 入力を先行入力として受け付ける。実行できる時点で消費する。魔術の切り替えだけは、行動の途中でもすぐに変える。
+   * patience は、ふだんの先行入力より長く待つ時間 (秒)
+   */
+  press (action: GameAction, patience = 0): void {
     if (!this.alive) return
-    if (BUFFERED.includes(action)) this.buffer = { action, age: 0 }
+    if (!this.hasSword && (STRIKES.includes(action) || (action === 'toggleWeapon' && !this.armed))) {
+      this.emit({ type: 'swordless', position: this.body.position })
+      return
+    }
+    if (BUFFERED.includes(action)) this.buffer = { action, age: -patience }
     const { length } = SPELL_ORDER
     const current = SPELL_ORDER.indexOf(this.spell)
     const chosen = action === 'nextSpell' ? current + 1 : action === 'previousSpell' ? current - 1 : SPELL_ACTIONS.indexOf(action)
@@ -198,6 +216,8 @@ export class Player {
 
   /** 固定タイムステップごとに、物理演算の更新前に呼ぶ */
   update (dt: number, intent: PlayerIntent): void {
+    if (!this.hasShield && intent.guard) intent = { ...intent, guard: false }
+    this.dropMissingGear()
     this.body.beginStep()
     this.previousActionTime = this.actionTime
     this.actionTime += dt * (this.currentAction === 'attack' ? COMBAT.attackSpeed : 1)
@@ -216,6 +236,22 @@ export class Player {
     this.updateStamina(dt, intent)
     this.updateMagic(dt)
     this.act(dt, intent)
+  }
+
+  /** 手帳で外した武具を使っている途中だったら、その行動をやめる */
+  private dropMissingGear (): void {
+    if (this.hasSword) return
+    if (this.buffer && STRIKES.includes(this.buffer.action)) this.buffer = null
+    if (this.currentAction === 'attack') this.finish()
+    if (this.hasShield) return
+    this.armed = false
+    if (this.currentAction === 'draw' || this.currentAction === 'sheathe') this.finish()
+  }
+
+  /** 抜刀か納刀を始める。盾だけを手にするときは、刃の音を立てない */
+  private switchGrip (action: 'draw' | 'sheathe'): void {
+    this.begin(action)
+    this.emit({ type: this.hasSword ? action : 'equip', position: this.body.position })
   }
 
   /** ジャストガードの受付時間は、構えが始まった時ではなく、ガードを押した瞬間から数える。押し続けていれば開き直さない */
@@ -378,8 +414,7 @@ export class Player {
       const toggle = requested === 'toggleWeapon' || requested === 'drawOrAttack'
       if (!toggle && requested !== 'attack' && requested !== 'heavy' && !intent.guard) return false
       if (toggle) this.buffer = null
-      this.begin('draw')
-      this.emit({ type: 'draw', position: this.body.position })
+      this.switchGrip('draw')
       return true
     }
     if (this.tryAttack()) return true
@@ -392,8 +427,7 @@ export class Player {
     const wantsSheathe = requested === 'toggleWeapon' || requested === 'sheathe' || requested === 'sheatheOrPotion'
     if (wantsSheathe || (wantsSprint && this.currentAction === 'move')) {
       if (wantsSheathe) this.buffer = null
-      this.begin('sheathe')
-      this.emit({ type: 'sheathe', position: this.body.position })
+      this.switchGrip('sheathe')
       return true
     }
     return false
@@ -437,8 +471,7 @@ export class Player {
   /** 目の前の物に手を伸ばす。武器を手にしていれば、先に納める */
   private tryInteract ({ interaction }: PlayerIntent): boolean {
     if (interaction && this.armed) {
-      this.begin('sheathe')
-      this.emit({ type: 'sheathe', position: this.body.position })
+      this.switchGrip('sheathe')
       return true
     }
     this.buffer = null

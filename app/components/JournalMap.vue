@@ -16,10 +16,10 @@ onMounted(() => { if (canvas.value) props.drawMap(canvas.value) })
 
 <template>
   <figure class="relative mx-auto aspect-square w-[min(100%,calc(100vh-13rem))]" data-testid="map">
-    <canvas ref="canvas" class="absolute inset-0 size-full" />
+    <canvas ref="canvas" class="absolute inset-0 size-full brightness-88" />
     <span
       v-for="{ name, x, z, major } in PLACE_NAMES" :key="name" :style="place({ x, z })"
-      class="absolute -translate-x-1/2 translate-y-2 whitespace-nowrap [text-shadow:0_0_4px_#e4d3a8,0_0_4px_#e4d3a8,0_0_8px_#e4d3a8]"
+      class="absolute -translate-x-1/2 translate-y-2 whitespace-nowrap [text-shadow:0_0_4px_#c9ba94,0_0_4px_#c9ba94,0_0_8px_#c9ba94]"
       :class="major ? 'text-sm font-bold tracking-widest' : 'text-xs'"
     >{{ name }}</span>
     <span v-for="{ x, z, label, ready } in journal.marks" :key="label" :style="place({ x, z })" class="absolute" data-testid="map-mark">

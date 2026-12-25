@@ -29,7 +29,8 @@ export interface DialogueView {
   /** 何番目の台詞か。同じ台詞を聞き直しても進むので、書き出し直す合図になる */
   line: number
   options: string[]
-  shop: { side: Trade, entries: ShopEntry[] } | null
+  /** used は、使っている荷物の枠の数 */
+  shop: { side: Trade, used: number, entries: ShopEntry[] } | null
 }
 
 interface Option {
@@ -131,7 +132,7 @@ export class Conversation implements Dialogue {
   }
 
   private report (id: QuestId): boolean {
-    this.adventure.turnIn(id)
+    if (!this.adventure.turnIn(id)) return this.say(DIALOGUE.bagFull)
     this.concluded ||= QUESTS[id].final === true
     return this.say(QUESTS[id].thanks)
   }
@@ -153,15 +154,15 @@ export class Conversation implements Dialogue {
     const { inventory } = this.adventure
     if (side === 'sell') {
       const relics = (Object.keys(ITEMS) as ItemId[]).filter((id) => ITEMS[id].value !== undefined && inventory.count(id) > 0)
-      return { side, entries: relics.map((id) => ({ id, price: ITEMS[id].value!, owned: inventory.count(id), available: true })) }
+      return { side, used: inventory.used, entries: relics.map((id) => ({ id, price: ITEMS[id].value!, owned: inventory.count(id), available: true })) }
     }
     return {
       side,
+      used: inventory.used,
       entries: SHOPS[PEOPLE[this.person].shop!].goods.map((id) => {
         const owned = inventory.count(id)
         const price = ITEMS[id].price ?? 0
-        const full = ITEMS[id].kind === 'potion' ? !inventory.hasRoom(id) : owned > 0
-        return { id, price, owned, available: inventory.gold >= price && !full }
+        return { id, price, owned, available: inventory.gold >= price && inventory.hasRoom(id) }
       })
     }
   }

@@ -161,7 +161,8 @@ export const PLAYER_COMBAT = {
   /** 攻撃を弾き返されてよろける。cancelFrom からは回避とガードへ移れる (秒) */
   reel: { duration: 0.75, cancelFrom: 0.42, knockback: 4.5 },
 
-  potion: { count: 3, heal: 45, duration: 1.4, healAt: 0.8, speed: 1.5 },
+  /** patience は、手帳で使うと決めてから、途中の行動が終わって飲み始めるのを待つ時間 (秒) */
+  potion: { count: 3, heal: 45, duration: 1.4, healAt: 0.8, speed: 1.5, patience: 3 },
 
   hurt: { duration: 0.5, knockback: 5.5, hitStop: 0.075, invulnerableAfter: 0.35 },
 

@@ -24,7 +24,8 @@ const engine = useGameEngine(canvas, navigate)
     <PlayHud v-if="store.state === 'playing'" />
     <DialoguePanel v-if="store.state === 'talking'" @choose="engine.choose" @buy="engine.buy" @sell="engine.sell" />
     <JournalScreen
-      v-if="store.state === 'journal'" :draw-map="engine.drawMap" @close="engine.play" @page="engine.openJournal" @equip="engine.equip"
+      v-if="store.state === 'journal'" :draw-map="engine.drawMap" @close="engine.play" @page="engine.openJournal"
+      @equip="engine.equip" @unequip="engine.unequip" @use="engine.use" @discard="engine.discard"
     />
     <NoticeList v-if="store.state === 'talking' || store.state === 'prologue'" class="absolute top-6 left-5" />
     <!-- 会話で受け取り、話し終えて操作に戻っても、同じ物を出し続ける -->

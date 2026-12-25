@@ -1,7 +1,7 @@
 import { BALANCE } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
 import { CLOCK } from '../../data/daylight'
-import { ITEMS, MAX_POTIONS, type EquipSlot, type ItemId } from '../../data/items'
+import { ITEMS, STACK_LIMITS, type EquipSlot, type ItemId } from '../../data/items'
 import { MAGIC } from '../../data/magic'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
 import { QUESTS, type QuestId } from '../../data/quests'
@@ -12,7 +12,7 @@ import { wrapHour } from './Clock'
 import type { Equipment, ItemCounts } from './Inventory'
 import type { QuestRecord } from './QuestLog'
 
-export const SAVE_VERSION = 5
+export const SAVE_VERSION = 6
 
 /** 旅の記録の番号。この数だけ別々に残せる */
 export const SAVE_SLOTS = [1, 2, 3] as const
@@ -59,7 +59,8 @@ export function toHeroName (value: string): string {
 export function withEquipment (data: SaveData, worn: Equipment): SaveData {
   const equipment = { ...data.equipment }
   for (const slot of Object.keys(equipment) as EquipSlot[]) {
-    if (data.items[worn[slot]]) equipment[slot] = worn[slot]
+    const id = worn[slot]
+    if (id === null || data.items[id]) equipment[slot] = id
   }
   return { ...data, equipment }
 }
@@ -77,13 +78,14 @@ function listOf<K extends string> (value: unknown, known: Record<K, unknown>): K
 const renamed = (value: unknown): unknown =>
   isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [RENAMED[key] ?? key, item])) : value
 
-/** 前の版の記録は、変わった名前を直し、版4まで無かった時刻を補って読む */
+/** 前の版の記録は、変わった名前を直し、版4まで無かった時刻を補って読む。版5までは、武具を外せなかった */
 function upgrade (value: unknown): unknown {
-  if (!isObject(value) || ![1, 2, 3, 4].includes(value.version as number)) return value
+  if (!isObject(value) || ![1, 2, 3, 4, 5].includes(value.version as number)) return value
   const { equipment } = value
+  const hour = value.version === 5 ? value.hour : CLOCK.start
   const worn = isObject(equipment)
     ? Object.fromEntries(Object.entries(equipment).map(([slot, id]) => [slot, typeof id === 'string' ? RENAMED[id] ?? id : id])) : equipment
-  return { ...value, version: SAVE_VERSION, hour: CLOCK.start, items: renamed(value.items), quests: renamed(value.quests), equipment: worn }
+  return { ...value, version: SAVE_VERSION, hour, items: renamed(value.items), quests: renamed(value.quests), equipment: worn }
 }
 
 /**
@@ -105,11 +107,15 @@ export function parseSave (stored: unknown): SaveData | null {
   const known = keysOf(ITEMS)
   const counts: ItemCounts = {}
   for (const [id, count] of Object.entries(items)) {
-    if (known.has(id) && isNumber(count) && count >= 1) counts[id as ItemId] = Math.min(Math.floor(count), id === 'potion' ? MAX_POTIONS : 99)
+    if (known.has(id) && isNumber(count) && count >= 1) counts[id as ItemId] = Math.min(Math.floor(count), STACK_LIMITS[ITEMS[id as ItemId].kind])
   }
   const worn = {} as Equipment
   for (const slot of ['sword', 'shield', 'armor'] satisfies EquipSlot[]) {
     const id = equipment[slot]
+    if (id === null) {
+      worn[slot] = null
+      continue
+    }
     if (typeof id !== 'string' || !known.has(id) || ITEMS[id as ItemId].kind !== slot || !counts[id as ItemId]) return null
     worn[slot] = id as ItemId
   }

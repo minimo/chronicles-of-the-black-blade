@@ -2,14 +2,15 @@
 import { computed } from 'vue'
 import { ITEMS } from '~~/data/items'
 import { useGameStore } from '~/stores/game'
+import type { IconId } from '~/utils/itemImage'
 
 const store = useGameStore()
-const lines = computed(() => {
+const lines = computed((): { id: IconId, name: string, amount: string }[] => {
   const { reward } = store
   if (!reward) return []
   return [
-    ...reward.items.map(({ id, count }) => ({ name: ITEMS[id].name, kind: ITEMS[id].kind, amount: count > 1 ? `×${count}` : '' })),
-    ...(reward.gold > 0 ? [{ name: '金貨', kind: 'gold', amount: `${reward.gold}` } as const] : [])
+    ...reward.items.map(({ id, count }) => ({ id, name: ITEMS[id].name, amount: count > 1 ? `×${count}` : '' })),
+    ...(reward.gold > 0 ? [{ id: 'gold' as const, name: '金貨', amount: `${reward.gold}` }] : [])
   ]
 })
 </script>
@@ -28,8 +29,8 @@ const lines = computed(() => {
         <div class="absolute inset-0 -z-10 border-y border-ember/60 bg-iron-950/85 mask-x-from-55%" />
         <h2 class="text-sm tracking-widest text-parchment">{{ store.reward.title }}</h2>
         <ul class="grid gap-2">
-          <li v-for="{ name, kind, amount } in lines" :key="name" class="flex items-center gap-3 text-xl">
-            <ItemIcon :kind="kind" class="size-8 text-ember" />
+          <li v-for="{ id, name, amount } in lines" :key="id" class="flex items-center gap-3 text-xl">
+            <ItemIcon :id="id" class="size-12" />
             <span>{{ name }}</span>
             <span v-if="amount" class="tabular-nums text-ember">{{ amount }}</span>
           </li>

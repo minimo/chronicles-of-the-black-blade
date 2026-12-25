@@ -3,6 +3,7 @@ import type { ItemId } from '../../data/items'
 import type { SpellId } from '../../data/magic'
 import type { QuestId } from '../../data/quests'
 import type { DialogueView } from '../systems/conversation'
+import type { Equipment } from '../systems/Inventory'
 import type { SaveSlot } from '../systems/saveData'
 
 export interface Vec3 {
@@ -60,7 +61,7 @@ export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' 
 export type GameState = 'title' | 'prologue' | 'playing' | 'talking' | 'resting' | 'journal' | 'paused' | 'defeated'
 
 /** 手帳の頁 */
-export type JournalPage = 'items' | 'quests' | 'map'
+export type JournalPage = 'items' | 'status' | 'quests' | 'map'
 
 export type GraphicsQuality = 'high' | 'low'
 
@@ -108,6 +109,9 @@ export interface PlaySnapshot {
    */
   hint: { label: string, refusal: string, name: string, blocked: boolean, pursued: boolean } | null
   armed: boolean
+  /** 剣と盾を身に着けているか */
+  hasSword: boolean
+  hasShield: boolean
   action: string
   kills: number
   /** 追跡中や攻撃中の敵がいるか */
@@ -145,12 +149,19 @@ export interface JournalView {
   name: string
   /** 画面に出す時刻 */
   time: string
+  health: number
+  maxHealth: number
+  stamina: number
+  maxStamina: number
+  mana: number
+  maxMana: number
   attack: number
   defense: number
   gold: number
   /** 黒の剣を手に入れるまでは null */
   balance: number | null
   items: { id: ItemId, count: number, equipped: boolean }[]
+  equipment: Equipment
   quests: JournalQuest[]
   position: { x: number, z: number }
   yaw: number

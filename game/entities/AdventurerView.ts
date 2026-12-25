@@ -193,6 +193,7 @@ export class AdventurerView implements CharacterView {
 
   /** 抜刀と納刀で剣が持ち替わる瞬間に、右手を腰の柄へ届かせる */
   private graspHilt (pose: Pose, { action, actionTime, attack }: PlayerPose): void {
+    if (this.worn?.sword === null) return
     const at = action === 'draw' || action === 'sheathe' ? PLAYER_COMBAT[action].attachAt
       : action === 'attack' ? ATTACKS[attack].drawAt : undefined
     if (at === undefined) return
@@ -335,7 +336,7 @@ export class AdventurerView implements CharacterView {
     back.normalize()
     cape.update(dt, (side, out) => {
       rig.chest.localToWorld(out.set(side * 0.18, 0.235 - side * side * 0.02, -0.135 + side * side * 0.045))
-    }, this.capeFrame, this.capeColliders, rig.root.position.y, this.shieldHeld < 0.5 ? this.capePlate() : null)
+    }, this.capeFrame, this.capeColliders, rig.root.position.y, this.shieldHeld < 0.5 && this.worn?.shield !== null ? this.capePlate() : null)
   }
 
   /** 背負った盾の、ワールド座標での位置と向き */
