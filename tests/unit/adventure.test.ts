@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { BALANCE, BOONS } from '../../data/balance'
+import { CLOCK } from '../../data/daylight'
 import { ITEMS, MAX_POTIONS, SHOPS, STARTING_GEAR, type ItemId } from '../../data/items'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
@@ -20,7 +21,7 @@ beforeEach(() => {
 })
 
 const record = (): SaveData => ({
-  version: SAVE_VERSION, name: '灰の人', position: { x: 1, y: 2, z: 3 }, yaw: 0.4, health: 80, stamina: 60, mana: 40, ...adventure.record()
+  version: SAVE_VERSION, name: '灰の人', hour: 21.5, position: { x: 1, y: 2, z: 3 }, yaw: 0.4, health: 80, stamina: 60, mana: 40, ...adventure.record()
 })
 
 describe('所持品と装備', () => {
@@ -259,6 +260,14 @@ describe('会話', () => {
     expect(open('keeper').view.text).toBe(greeting.peace)
   })
 
+  it('夜に家を訪ねると、昼とは違う挨拶をし、用件はいつもどおり聞ける', () => {
+    for (const id of Object.keys(PEOPLE) as PersonId[]) {
+      const late = new Conversation(id, adventure, true)
+      expect(late.view.text, id).toBe(PEOPLE[id].greeting.night)
+      expect(late.view.options, id).toEqual(open(id).view.options)
+    }
+  })
+
   it('刻文は読んだら閉じる', () => {
     const reading = new Reading('hall')
     expect(reading.view.text).toBe(INSCRIPTIONS.hall.text)
@@ -342,6 +351,7 @@ describe('保存', () => {
     }
     const loaded = parseSave(old)!
     expect(loaded.version).toBe(SAVE_VERSION)
+    expect(loaded.hour).toBe(CLOCK.start)
     expect(loaded.items).toEqual({ ...items, blackSword: 1, woodenBird: 1, bronzeShard: 2, plumbBob: 1, bronzeFinger: 1 })
     expect(loaded.quests).toEqual({
       hounds: { stage: 'done', count: 5 }, woodenBird: { stage: 'ready', count: 1 }, bronzeEater: { stage: 'active', count: 0 }
@@ -355,6 +365,13 @@ describe('保存', () => {
       expect(read.items).toEqual({ ...items, blackSword: 1, woodenBird: 1, bronzeShard: 3, bronzeFinger: 1 })
       expect(read.quests).toEqual({ bronzeEater: { stage: 'ready', count: 1 } })
     }
+  })
+
+  it('時刻の無い版4の記録は、旅の始まりの時刻から続ける', () => {
+    const { hour, ...rest } = record()
+    expect(parseSave({ ...rest, version: 4 })).toEqual({ ...rest, version: SAVE_VERSION, hour: CLOCK.start })
+    expect(parseSave({ ...rest, version: SAVE_VERSION })).toBeNull()
+    expect(parseSave({ ...rest, version: SAVE_VERSION, hour: hour + 24 })!.hour).toBeCloseTo(hour)
   })
 
   it('範囲を外れた値は収め、知らない品物や依頼は捨てる', () => {

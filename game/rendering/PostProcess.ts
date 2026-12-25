@@ -3,10 +3,8 @@ import {
   UnsignedInt101111Type, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type IUniform, type Object3D, type PerspectiveCamera,
   type Texture, type WebGLRenderer
 } from 'three'
-import type { BALANCE_LIGHT } from '../../data/balance'
 import { RENDERING } from '../../data/rendering'
-import { lerp } from '../core/math'
-import { SUN_DIRECTION } from './atmosphere'
+import { ATMOSPHERE } from './atmosphere'
 import { DEPTH_GLSL } from './depth'
 import { FOCUS_OUTLINE_GLSL, FocusOutline } from './FocusOutline'
 
@@ -198,13 +196,23 @@ function pass (fragmentShader: string, uniforms: Record<string, IUniform>): Shad
 }
 
 /** 色を目立たせない比率として使うため、明るさをそろえた色にする */
-function tint (hex: number): Color {
+export function tint (hex: number): Color {
   const color = new Color(hex)
   return color.multiplyScalar(1 / (color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722))
 }
 
-/** 均衡の傾き切った土地の色調 */
-export type Mood = (typeof BALANCE_LIGHT)[keyof typeof BALANCE_LIGHT]
+/** 時刻と均衡で決まる、画面全体の色調 */
+export interface Grade {
+  shadowTint: Color
+  lightTint: Color
+  saturation: number
+  /** 光の筋の色と強さ */
+  shaftColor: Color
+  shafts: number
+  /** 遠くを染める霧の色と濃さ */
+  haze: Color
+  hazeAmount: number
+}
 
 export interface PostProcessQuality {
   samples: number
@@ -225,7 +233,8 @@ export class PostProcess {
   private readonly clip = new Vector2()
   private readonly tangent = new Vector2()
   private readonly sun = new Vector3()
-  private readonly moodColor = new Color()
+  private readonly toward = new Vector3()
+  private shaftStrength: number = RENDERING.lightShafts.strength
   private readonly focusOutline = new FocusOutline({ uClip: { value: this.clip }, uTangent: { value: this.tangent } })
 
   private readonly occlusion = pass(OCCLUSION, {
@@ -273,16 +282,16 @@ export class PostProcess {
     this.setSize(width, height)
   }
 
-  /** 画面全体の色調を、amount の割合だけ mood へ寄せる */
-  setMood (mood: Mood, amount: number): void {
+  /** 画面全体の色調を変える */
+  setGrade ({ shadowTint, lightTint, saturation, shaftColor, shafts, haze, hazeAmount }: Grade): void {
     const { uniforms } = this.compose
-    const { grade, sun } = RENDERING
-    uniforms.uShadowTint!.value.copy(tint(grade.shadowTint)).lerp(tint(mood.shadowTint), amount)
-    uniforms.uLightTint!.value.copy(tint(grade.lightTint)).lerp(tint(mood.lightTint), amount)
-    uniforms.uSaturation!.value = grade.saturation * lerp(1, mood.saturation, amount)
-    uniforms.uSunColor!.value.set(sun.color).lerp(this.moodColor.set(mood.sun), amount)
-    uniforms.uHaze!.value.set(mood.haze)
-    uniforms.uHazeAmount!.value = mood.hazeAmount * amount
+    uniforms.uShadowTint!.value.copy(shadowTint)
+    uniforms.uLightTint!.value.copy(lightTint)
+    uniforms.uSaturation!.value = saturation
+    uniforms.uSunColor!.value.copy(shaftColor)
+    this.shaftStrength = shafts
+    uniforms.uHaze!.value.copy(haze)
+    uniforms.uHazeAmount!.value = hazeAmount
   }
 
   setSize (width: number, height: number): void {
@@ -309,7 +318,7 @@ export class PostProcess {
     compose.uniforms.uOcclusion!.value = this.quality.ambientOcclusion ? RENDERING.ambientOcclusion.strength : 0
     if (this.quality.ambientOcclusion) this.renderOcclusion()
     const facing = this.quality.lightShafts ? this.locateSun(camera) : 0
-    compose.uniforms.uShafts!.value = facing > 0 ? RENDERING.lightShafts.strength : 0
+    compose.uniforms.uShafts!.value = facing > 0 ? this.shaftStrength : 0
     if (facing > 0) this.renderShafts()
 
     compose.uniforms.tScene!.value = this.target.texture
@@ -362,10 +371,12 @@ export class PostProcess {
     }
   }
 
-  /** 画面の中での太陽の位置を求め、光の筋の強さを返す */
+  /** 画面の中での太陽か月の位置を求め、光の筋の強さを返す。沈んでいれば 0 */
   private locateSun (camera: PerspectiveCamera): number {
-    const facing = camera.getWorldDirection(new Vector3()).dot(SUN_DIRECTION as Vector3)
-    this.sun.copy(SUN_DIRECTION as Vector3).multiplyScalar(500).add(camera.position).project(camera)
+    const { x, y, z } = ATMOSPHERE.glowDirection
+    if (y < 0) return 0
+    const facing = camera.getWorldDirection(this.toward).dot(this.sun.set(x, y, z))
+    this.sun.multiplyScalar(500).add(camera.position).project(camera)
     // 背後の太陽からは筋を出さず、画面の端では徐々に弱める
     this.sun.set(this.sun.x * 0.5 + 0.5, this.sun.y * 0.5 + 0.5, Math.min(1, Math.max(0, (facing - 0.15) * 2.2)))
     return this.sun.z

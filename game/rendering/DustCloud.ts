@@ -3,6 +3,7 @@ import {
 } from 'three'
 import { EFFECTS } from '../../data/effects'
 import type { Vec3 } from '../types'
+import { ATMOSPHERE } from './atmosphere'
 
 interface Puff {
   position: Vector3
@@ -40,7 +41,7 @@ export class DustCloud {
     geometry.setAttribute('fade', this.fade)
     this.object = new InstancedMesh(geometry, new ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uColor: { value: new Color(EFFECTS.colors.dust) } },
+      uniforms: { uShade: ATMOSPHERE.shade, uColor: { value: new Color(EFFECTS.colors.dust) } },
       vertexShader: `
         attribute float fade;
         varying float vFade;
@@ -54,6 +55,7 @@ export class DustCloud {
         }`,
       fragmentShader: `
         uniform vec3 uColor;
+        uniform float uShade;
         varying float vFade;
         varying vec2 vUv;
         varying float vSeed;
@@ -67,7 +69,7 @@ export class DustCloud {
         void main () {
           float lumps = noise(vUv * 5.0 + vSeed) * 0.6 + noise(vUv * 11.0 + vSeed) * 0.4;
           float body = smoothstep(0.5, 0.12, length(vUv) + (lumps - 0.5) * 0.35);
-          gl_FragColor = vec4(uColor * mix(0.55, 1.0, lumps), body * vFade * 0.5);
+          gl_FragColor = vec4(uColor * uShade * mix(0.55, 1.0, lumps), body * vFade * 0.5);
         }`
     }), pool)
     this.object.frustumCulled = false

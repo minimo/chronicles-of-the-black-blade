@@ -1,13 +1,16 @@
 import { BALANCE, type AltarId } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
 import { DOOR } from '../../data/dwellings'
+import { PLOTS } from '../../data/homesteads'
 import { HERDING, HERDS } from '../../data/livestock'
 import { MAGIC } from '../../data/magic'
-import { PEOPLE, VILLAGER, type PersonId } from '../../data/people'
+import { PEOPLE } from '../../data/people'
 import { ALTARS, CHESTS, INSCRIPTIONS, INTERACTION, SHRINES, type ChestId, type InscriptionId } from '../../data/places'
 import { PLAYER } from '../../data/player'
+import { VILLAGER, type Stop } from '../../data/routines'
 import { SIMULATION } from '../../data/simulation'
 import { WORLD, type EnemySpawn } from '../../data/world'
+import { PathFinder } from '../ai/PathFinder'
 import { Beast } from '../entities/Beast'
 import { Door } from '../entities/Door'
 import type { Enemy } from '../entities/Enemy'
@@ -16,10 +19,11 @@ import { Hound } from '../entities/Hound'
 import { createHerds, type Livestock } from '../entities/Livestock'
 import { Marauder } from '../entities/Marauder'
 import { Player, type Bearing, type PlayerIntent } from '../entities/Player'
-import { Villager } from '../entities/Villager'
+import { createVillagers, type Villager } from '../entities/Villager'
 import { Wraith } from '../entities/Wraith'
 import { Adventure } from '../systems/Adventure'
 import { Bolts } from '../systems/Bolts'
+import { Clock } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import { resolveCombat } from '../systems/CombatSystem'
 import { Conversation, Reading, type Dialogue } from '../systems/conversation'
@@ -51,6 +55,7 @@ export class Simulation {
   readonly projectiles: Projectiles
   readonly bolts: Bolts
   readonly adventure: Adventure
+  readonly clock = new Clock()
   readonly villagers: Villager[]
   readonly livestock: Livestock[]
   readonly doors: Door[]
@@ -63,6 +68,7 @@ export class Simulation {
   pursued = false
   kills = 0
   private readonly spots: Spot[]
+  private readonly paths: PathFinder
   /** 直前の命中が剣によるものか。黒の剣の力は、剣で倒したときだけ働く */
   private bladeStruck = false
   private hitStop = 0
@@ -90,18 +96,17 @@ export class Simulation {
     this.player = new Player(physics, this.onGround(x, z), yaw, report, this.adventure.inventory)
     this.projectiles = new Projectiles(physics, report)
     this.bolts = new Bolts(physics, report)
-    const chance = createRandom(WORLD.seed + 8)
-    this.villagers = (Object.keys(PEOPLE) as PersonId[]).map((id) => {
-      const { x, z } = PEOPLE[id].stops[0]!
-      return new Villager(physics, id, this.onGround(x, z), chance)
-    })
     this.livestock = createHerds(physics, HERDS, createRandom(WORLD.seed + HERDING.seed), (x, z) => this.onGround(x, z))
     this.doors = this.layout.doorways.map((doorway) => new Door(physics, doorway, report))
+    // 形状クエリは直前の step で登録されたコライダーを参照する。住人の立てる所を調べる前に一度進める
+    physics.step()
+    this.paths = new PathFinder(physics, (x, z) => this.terrain.heightAt(x, z), PLOTS)
+    this.villagers = createVillagers(physics, this.paths, this.layout.rooms, createRandom(WORLD.seed + 8), this.feed)
+    this.villagers.forEach((villager) => villager.reset(this.clock.hour))
     this.spots = this.createSpots(report)
     const environment = { physics, random: createRandom(WORLD.seed + 2), emit: report }
     this.enemies = spawns.map((spawn) => this.createEnemy(spawn, environment))
     this.banishStrangers()
-    // 形状クエリは直前の step で登録されたコライダーを参照する
     physics.step()
   }
 
@@ -168,7 +173,7 @@ export class Simulation {
       position: () => villager.body.position, available: always,
       act: () => {
         villager.setTalking(true)
-        this.host?.converse(new Conversation(villager.id, adventure))
+        this.host?.converse(new Conversation(villager.id, adventure, villager.phase !== 'day'))
       }
     }))
     return [...chests, ...tablets, ...shrines, ...altars, ...people]
@@ -211,9 +216,10 @@ export class Simulation {
     return this.reachable && !this.pursued && free ? 'interact' : 'dodge'
   }
 
-  /** hidden の間、敵は主人公に気付かない (タイトル画面用) */
+  /** hidden の間、敵は主人公に気付かず、時刻も進まない (題名、序文、会話の画面用) */
   step (dt: number, intent: StepIntent, hidden = false): void {
     this.updateFocus(intent.guard)
+    if (!hidden) this.clock.advance(dt)
     if (this.hitStop > 0) {
       this.hitStop -= dt
       this.player.hold()
@@ -273,11 +279,18 @@ export class Simulation {
 
   private updateVillagers (dt: number): void {
     const { position } = this.player.body
+    const { hour } = this.clock
+    this.paths.update()
     for (const villager of this.villagers) {
       const { x, z } = villager.body.position
-      if (Math.hypot(x - position.x, z - position.z) > VILLAGER.activeDistance) villager.hold()
-      else villager.update(dt, position)
+      if (Math.hypot(x - position.x, z - position.z) > VILLAGER.activeDistance) villager.follow(hour)
+      else villager.update(dt, hour, position)
     }
+  }
+
+  /** 住人が餌や水を置いたら、その群れを呼び寄せる */
+  private readonly feed = ({ x, z, herd }: Stop): void => {
+    for (const animal of this.livestock) if (animal.herd.id === herd) animal.call({ x, z })
   }
 
   private updateLivestock (dt: number): void {
@@ -292,7 +305,8 @@ export class Simulation {
 
   private updateDoors (dt: number): void {
     const { position } = this.player.body
-    const visitors = [position, ...this.villagers.map(({ body }) => body.position)]
+    // 家の中で休む住人のために、戸を開けたままにはしない
+    const visitors = [position, ...this.villagers.filter(({ moving }) => moving).map(({ body }) => body.position)]
     for (const door of this.doors) {
       const { x, z } = door.doorway.center
       if (Math.hypot(x - position.x, z - position.z) > DOOR.activeDistance) door.hold()
@@ -426,6 +440,7 @@ export class Simulation {
 
   /** 旅を初めからやり直す */
   reset (): void {
+    this.clock.reset()
     this.adventure.reset()
     this.player.respawn()
     this.settle()
@@ -433,6 +448,7 @@ export class Simulation {
 
   /** 保存した所から再開する。保存していない敵の状態は、初めに戻る */
   load (data: SaveData): void {
+    this.clock.reset(data.hour)
     this.adventure.restore(data)
     this.player.recover()
     // 地形を作り直した後に古い記録を読んでも、地面に埋まらないようにする
@@ -444,7 +460,7 @@ export class Simulation {
 
   save (name: string): SaveData {
     const { health, stamina, mana, body: { position, yaw } } = this.player
-    return { version: SAVE_VERSION, name, position: { ...position }, yaw, health, stamina, mana, ...this.adventure.record() }
+    return { version: SAVE_VERSION, name, hour: this.clock.hour, position: { ...position }, yaw, health, stamina, mana, ...this.adventure.record() }
   }
 
   private settle (): void {
@@ -457,7 +473,7 @@ export class Simulation {
     this.bolts.clear()
     this.enemies.forEach((enemy) => enemy.respawn())
     this.banishStrangers()
-    this.villagers.forEach((villager) => villager.reset())
+    this.villagers.forEach((villager) => villager.reset(this.clock.hour))
     this.livestock.forEach((animal) => animal.reset())
     this.doors.forEach((door) => door.reset())
   }

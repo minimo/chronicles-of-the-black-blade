@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { CLOCK } from '../../data/daylight'
 import { STARTING_GEAR } from '../../data/items'
 import type { SaveData } from '../../game/systems/saveData'
 
@@ -7,7 +8,7 @@ export const SAVE_KEY = 'chronicles-of-the-black-blade/save'
 /** 離れた場所まで歩かずに確かめられるよう、旅の途中の記録を用意してから開く。読み直したときは上書きしない */
 export async function placeSave (page: Page, change: Partial<SaveData> & Pick<SaveData, 'position' | 'yaw'>): Promise<void> {
   const save: SaveData = {
-    version: 4, name: 'ミラ', health: 100, stamina: 100, mana: 100, gold: STARTING_GEAR.gold, items: { ...STARTING_GEAR.items },
+    version: 5, name: 'ミラ', hour: CLOCK.start, health: 100, stamina: 100, mana: 100, gold: STARTING_GEAR.gold, items: { ...STARTING_GEAR.items },
     equipment: { ...STARTING_GEAR.equipment }, quests: {}, inscriptions: [], balance: 0, openedChests: [], beastSlain: false, ...change
   }
   await page.addInitScript(([key, text]) => {

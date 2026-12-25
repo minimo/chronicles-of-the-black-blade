@@ -1,10 +1,12 @@
 import { BOONS } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { DAY_NOTICES } from '../../data/daylight'
 import { ITEMS, type ItemId } from '../../data/items'
 import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
 import { INTERACTION, PLACE_NAMES } from '../../data/places'
 import { PEOPLE } from '../../data/people'
 import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
+import { isWithin, periodOf } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Leaning } from '../systems/CosmicBalance'
 import type { SaveData } from '../systems/saveData'
@@ -13,11 +15,11 @@ import type { Simulation } from './Simulation'
 
 /** 進行の状態から、操作中の画面に出す分を取り出す */
 export function describePlay (simulation: Simulation): PlaySnapshot {
-  const { player, adventure, reachable, reachableBlocked, pursued, enemies, kills } = simulation
+  const { player, adventure, clock, reachable, reachableBlocked, pursued, enemies, kills } = simulation
   const { boon, balance, inventory } = adventure
   const { position, speed, grounded } = player.body
   return {
-    position, speed, grounded,
+    hour: clock.hour, position, speed, grounded,
     health: player.health, maxHealth: PLAYER_COMBAT.maxHealth,
     stamina: player.stamina, maxStamina: PLAYER_COMBAT.maxStamina, exhausted: player.exhausted,
     mana: player.mana, maxMana: MAGIC.maxMana,
@@ -58,11 +60,11 @@ function describeMarks (simulation: Simulation, quests: readonly JournalQuest[])
 
 /** 手帳に書かれている内容 */
 export function describeJournal (simulation: Simulation, name: string, page: JournalPage): JournalView {
-  const { player: { body: { position, yaw } }, adventure: { inventory, balance, hasBlackSword } } = simulation
+  const { clock, player: { body: { position, yaw } }, adventure: { inventory, balance, hasBlackSword } } = simulation
   const { counts, equipment, attack, defense, gold } = inventory
   const quests = describeQuests(simulation)
   return {
-    page, name, attack, defense, gold, balance: hasBlackSword ? balance.value : null,
+    page, name, period: periodOf(clock.hour), attack, defense, gold, balance: hasBlackSword ? balance.value : null,
     items: (Object.entries(counts) as [ItemId, number][]).map(([id, count]) => ({
       id, count, equipped: Object.values(equipment).includes(id)
     })),
@@ -89,6 +91,11 @@ export function questCounts ({ adventure: { quests, facts } }: Simulation): Map<
 export function progressNotice (id: QuestId, count: number): Notice {
   const { title, goal } = QUESTS[id]
   return { tone: 'quest', text: `${title}  ${count} / ${goal.type === 'bring' ? 1 : goal.count}` }
+}
+
+/** 時刻が from から to へ進む間に迎えた、日暮れや夜明けの知らせ */
+export function dayNotices (from: number, to: number): Notice[] {
+  return DAY_NOTICES.filter(({ hour }) => isWithin(hour, from, to)).map(({ text, detail }) => ({ tone: 'time', text, detail }))
 }
 
 export const LEANING_NOTICES: Record<Leaning, string> = {

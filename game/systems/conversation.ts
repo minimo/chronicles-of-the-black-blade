@@ -43,11 +43,13 @@ export class Conversation implements Dialogue {
   private options: Option[] = []
   private shopping = false
 
-  constructor (readonly person: PersonId, private readonly adventure: Adventure) {
+  /** late は、家に帰った後に訪ねたとき */
+  constructor (readonly person: PersonId, private readonly adventure: Adventure, late = false) {
     const { greeting } = PEOPLE[person]
     const { balance, beastSlain } = adventure
     this.text = greeting[balance.leaning]
-    if (beastSlain && balance.leaning === 'even') this.text = greeting.peace
+    if (late) this.text = greeting.night
+    else if (beastSlain && balance.leaning === 'even') this.text = greeting.peace
     this.showTopics()
   }
 

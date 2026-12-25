@@ -1,21 +1,9 @@
-import { SITES } from './world'
-
 /** 人物のモデルと、その動き */
 export type PersonModel = 'merchant' | 'smith' | 'keeper' | 'herbalist'
-export type PersonId = PersonModel | 'woodcutter' | 'charcoalBurner' | 'wheelwright' | 'innkeeper'
-/** 立ち止まっている間の過ごし方。work と wait は、その動きを持つ人物だけが使う */
-export type Pastime = 'idle' | 'work' | 'wait'
-
-export interface Stop {
-  x: number
-  z: number
-  yaw: number
-  pastime: Pastime
-  /** とどまる時間の範囲 (秒) */
-  stay: readonly [number, number]
-  /** 立ち止まらずに通り抜ける、曲がり角や戸口 */
-  through?: boolean
-}
+export type PersonId = PersonModel
+  | 'farmer' | 'gardener' | 'shepherd' | 'cowherd' | 'washer' | 'baker'
+  | 'woodcutter' | 'charcoalBurner' | 'sawyer' | 'goatherd'
+  | 'wheelwright' | 'innkeeper' | 'maid' | 'drover'
 
 export interface Topic {
   label: string
@@ -28,10 +16,13 @@ export interface PersonData {
   model: PersonModel
   /** 同じモデルの別人にするための、布と、革や髪の色。渡さなければ、モデルの色のまま */
   dye?: { cloth: number, leather: number }
-  /** 順に巡る場所。1つだけなら、そこから動かない */
-  stops: readonly Stop[]
-  /** 土地の様子と、青銅喰いを倒したかで変わる挨拶。目に見える異変は話すが、均衡のためだとは誰も知らない */
-  greeting: { even: string, law: string, chaos: string, peace: string }
+  /** 背の高さの倍率 */
+  size?: number
+  /**
+   * 土地の様子と、青銅喰いを倒したかで変わる挨拶。目に見える異変は話すが、均衡のためだとは誰も知らない。
+   * night は、家に帰った後に訪ねられたとき
+   */
+  greeting: { even: string, law: string, chaos: string, peace: string, night: string }
   topics: readonly Topic[]
   /** 依頼を断ったときの返事 */
   refused?: string
@@ -39,34 +30,16 @@ export interface PersonData {
   shop?: 'merchant' | 'smith'
 }
 
-const { village, axeRest, wheelRuts } = SITES
-/** 建物から見た位置を、世界の座標に直す */
-const within = (x: number, z: number, yaw: number, side: number, front: number) => ({
-  x: x + Math.cos(yaw) * side + Math.sin(yaw) * front, z: z - Math.sin(yaw) * side + Math.cos(yaw) * front, yaw
-})
-/** 立ち止まらずに通る所 */
-const via = (x: number, z: number): Stop => ({ x, z, yaw: 0, pastime: 'idle', stay: [0, 0], through: true })
-const KILN = { x: axeRest.x + 15, z: axeRest.z - 9.4, yaw: -1 }
-/** 荷宿の戸口と炉端。戸の位置は data/structureParts.json の house_b と合わせる */
-const INN = { x: wheelRuts.x + 0.5, z: wheelRuts.z + 13, yaw: Math.PI + 0.06 }
-const inInn = (side: number, front: number) => within(INN.x, INN.z, INN.yaw, side, front)
-const innDoor = [4.4, 1.9].map((front) => inInn(0.78, front)).map(({ x, z }) => via(x, z))
-const innAisle = via(inInn(0, -0.95).x, inInn(0, -0.95).z)
-const STALL = { x: village.x + 9, z: village.z - 8, yaw: Math.atan2(-9, 8) + 0.2 }
-const SMITHY = { x: village.x - 21, z: village.z + 12, yaw: Math.atan2(21, -12) + 0.15 }
-
+/** 住人の名前と言葉。1日の過ごし方は data/routines.ts に書く */
 export const PEOPLE: Record<PersonId, PersonData> = {
   merchant: {
     name: 'オルベ', role: '商人', model: 'merchant', shop: 'merchant',
-    stops: [
-      { ...within(STALL.x, STALL.z, STALL.yaw, 0.1, -0.35), pastime: 'wait', stay: [11, 19] },
-      { ...within(STALL.x, STALL.z, STALL.yaw, 0.1, -0.35), pastime: 'idle', stay: [7, 12] }
-    ],
     greeting: {
       even: 'やあ、破片拾いの旦那。薬は煮詰めたばかりだ。遺跡の拾い物があるなら、いい値で引き取るよ。',
       law: '見てくれ、薬瓶の縁に霜みたいな結晶が付くんだ。きれいだが、触ると指が切れる。',
       chaos: '昨日しまった縄が、今朝は根を張ってた。商売あがったりだよ。',
-      peace: '窪の獣を仕留めたって? これで北の道にも荷が出せる。あんた様々だ。'
+      peace: '窪の獣を仕留めたって? これで北の道にも荷が出せる。あんた様々だ。',
+      night: 'もう店は閉めたんだがね……。まあいい、入ってきたもんは仕方ない。何が要る?'
     },
     topics: [
       { label: '遺物の買い取りについて', text: '神代の青銅だの、王国の道具だの、値の付く物は限られてる。遺跡や古戦場の櫃をのぞいてみな。盗みじゃない、忘れ物の整理さ。' },
@@ -76,15 +49,12 @@ export const PEOPLE: Record<PersonId, PersonData> = {
   },
   smith: {
     name: 'ドゥラン', role: '鍛冶屋', model: 'smith', shop: 'smith',
-    stops: [
-      { ...within(SMITHY.x, SMITHY.z, SMITHY.yaw, 0.62, -0.66), pastime: 'work', stay: [16, 26] },
-      { ...within(SMITHY.x, SMITHY.z, SMITHY.yaw, 0.62, -0.66), pastime: 'idle', stay: [5, 9] }
-    ],
     greeting: {
       even: '……客か。刃を見せろ。ふん、よく生きて帰ってきたもんだ。',
       law: '炉の火が妙に白い。鉄がやたらと締まる。悪くはないが、割れるときは一息だ。',
       chaos: '打っても打っても形が決まらん。鉄が、勝手に曲がりたがる。',
-      peace: 'あの獣の角を折ったのがお前の剣なら、打ち手として鼻が高い。'
+      peace: 'あの獣の角を折ったのがお前の剣なら、打ち手として鼻が高い。',
+      night: '火は落とした。……それでも刃が要るなら、出してやる。'
     },
     topics: [
       { label: '黒の剣について', text: '神々が鍛えた魔剣だ。分身が数千はあるというが、人の手の届く所にはまず無い。親父は一度だけ見たそうだ。斬ったものの魂を啜って、持ち主を生かすとな。俺には打てんし、打てたとしても打たん。' },
@@ -95,16 +65,12 @@ export const PEOPLE: Record<PersonId, PersonData> = {
   },
   keeper: {
     name: 'セナ', role: '灯守', model: 'keeper',
-    stops: [
-      { x: village.x + 2.6, z: village.z - 3.4, yaw: Math.PI - 0.3, pastime: 'idle', stay: [14, 24] },
-      { x: village.x + 6.6, z: village.z - 13.2, yaw: 2.2, pastime: 'idle', stay: [6, 10] },
-      { x: village.x - 0.4, z: village.z - 6.4, yaw: Math.PI, pastime: 'idle', stay: [8, 14] }
-    ],
     greeting: {
       even: '火は足りているか。日が落ちる前に戻るといい。門の灯は、朝まで消さない。',
       law: '風が止んだ。女神に供えた灯が、絵に描いたように動かない。長く灯守をしているが、こんな晩は初めてだ。',
       chaos: '灯の色が紫に寄る。女神の影が、昨夜とは違う向きへ伸びている。……今夜は、灯を一つ増やそう。',
-      peace: '地の底の唸りが消えた。今夜は、少しだけ眠れそうだ。'
+      peace: '地の底の唸りが消えた。今夜は、少しだけ眠れそうだ。',
+      night: '門の灯は、朝までもつ。お前も、朝まで休んでいけばいい。'
     },
     topics: [
       { label: '灯守の務めについて', text: '門に火を入れ、広場の女神に灯を供える。それだけだ。それだけのことを、やめた村から消えていった。' },
@@ -118,20 +84,12 @@ export const PEOPLE: Record<PersonId, PersonData> = {
   },
   herbalist: {
     name: 'リウ', role: '薬草摘み', model: 'herbalist',
-    stops: [
-      { x: village.x - 5.6, z: village.z + 4.2, yaw: -1.2, pastime: 'idle', stay: [10, 18] },
-      { x: village.x - 1.9, z: village.z + 9.4, yaw: -0.3, pastime: 'idle', stay: [9, 15] },
-      { x: village.x + 2.8, z: village.z + 4.2, yaw: 0.9, pastime: 'idle', stay: [8, 13] },
-      // 街道に沿って、薬草の畑を見に行く
-      via(village.x + 4.4, village.z - 5), via(village.x + 4.6, village.z - 15.6),
-      { x: village.x + 5.4, z: village.z - 21.4, yaw: 1.5, pastime: 'idle', stay: [12, 20] },
-      via(village.x + 4.6, village.z - 15.6), via(village.x + 4, village.z - 5)
-    ],
     greeting: {
       even: 'あら、旅の方。足元に気を付けて。その辺りの草は、薬になりますから。',
       law: '畑の草が、みんな同じ高さにそろってしまって。摘むのが、少し怖いんです。',
       chaos: '見たことのない芽が、一晩で膝の高さまで。煎じる気にはなれません。',
-      peace: '北から風が吹くのは久しぶり。種が飛んできますよ、きっと。'
+      peace: '北から風が吹くのは久しぶり。種が飛んできますよ、きっと。',
+      night: 'あら、こんな時間に。……怪我ですか? 薬草なら、そこの梁に。'
     },
     topics: [
       { label: '黒枝の森について', text: '西へ行くほど、葉の落ちた木が増えます。奥の窪地には祭壇があって、その周りだけ、草の色が違うんです。' },
@@ -140,20 +98,107 @@ export const PEOPLE: Record<PersonId, PersonData> = {
     refused: 'いえ、いいんです。無理なお願いですから。',
     farewell: 'お気を付けて。'
   },
+  farmer: {
+    name: 'ヨルン', role: '畑守', model: 'smith', dye: { cloth: 0x6b5a34, leather: 0x4a3a2a }, size: 1.03,
+    greeting: {
+      even: '鍬の先に骨が当たる。昔の兵のだ。……拾って、畦に寄せて、また打つ。それだけさ。',
+      law: '畝が、引いた線みたいに真っすぐになる。楽だがな、土が冷たい。種が起きてこない。',
+      chaos: '蕪が土の中で場所を変えるんだ。昨日こっちに植えたのが、今朝はあっちに出てる。',
+      peace: '地面が唸らなくなった。蕪の根が、やっと下へ伸びる。',
+      night: '鍬は納屋だ。朝になれば、また同じ所を打つ。'
+    },
+    topics: [
+      { label: '畑について', text: '大麦に、キャベツに、蕪。北へ行くほど土が灰みたいになる。ここは、まだ黒い。だから村があるのさ。' },
+      { label: '案山子について', text: '鳥よけじゃない。夜、畑に何か立っていないと、別のものが立つ。祖母さんはそう言ってた。' }
+    ],
+    farewell: '作物は踏まんでくれよ。'
+  },
+  gardener: {
+    name: 'マーレ', role: '菜園の世話役', model: 'herbalist', dye: { cloth: 0x7d6a3a, leather: 0x3d2b22 }, size: 0.98,
+    greeting: {
+      even: '水を汲んで、撒いて、また汲んで。井戸が村の真ん中にあるのは、みんなが同じだけ歩くためなんですって。',
+      law: '撒いた水が、葉の上で丸いまま動かないの。夕方まで、ずっと光ってた。',
+      chaos: 'キャベツの葉を剥いたら、中にもう一つ、小さな顔みたいな……ううん、葉の筋よ。きっと。',
+      peace: '水が甘くなったわ。気のせいかしら。でも、ヨルンもそう言うの。',
+      night: '粥の残りならあるけれど。座って。足、冷えてるでしょう。'
+    },
+    topics: [
+      { label: '井戸について', text: 'どんな日照りでも涸れないの。深さを測ろうとした人がいて、縄が三本足りなかったんですって。' },
+      { label: 'ヨルンについて', text: '無愛想でしょう。あれで、案山子に毎年新しい帽子を編むのよ。' }
+    ],
+    farewell: '行ってらっしゃい。日のあるうちにね。'
+  },
+  shepherd: {
+    name: 'ティモ', role: '羊飼い', model: 'merchant', dye: { cloth: 0x8a7f6c, leather: 0x5b4630 }, size: 0.96,
+    greeting: {
+      even: 'しっ、走らないで。羊は足音で人を覚えるんだ。一度怖がらせると、三日は寄ってこない。',
+      law: '羊が一列に並ぶんだ。誰も教えてないのに。先頭が止まると、みんな同じ足で止まる。',
+      chaos: '今朝数えたら一頭多くてね。どれが増えたのか、どうしても分からないんだ。',
+      peace: 'やっと仔が産まれそうだよ。母羊が、北を向いて寝るようになった。',
+      night: '羊なら柵の中さ。数えたよ、二回。……二回とも同じ数だった。'
+    },
+    topics: [
+      { label: '羊について', text: '毛は冬の外套に、乳は干して固めて、骨は笛に。残るのは鳴き声だけだって、親父がよく言ってた。' },
+      { label: '野犬について', text: 'あいつらも昔は番犬だったんだろうな。首輪の跡のあるのを、一度見たよ。' }
+    ],
+    farewell: '柵の戸は、勝手に閉まるから大丈夫。'
+  },
+  cowherd: {
+    name: 'アネカ', role: '牛飼い', model: 'keeper', dye: { cloth: 0x6a4a3a, leather: 0x7a5a36 }, size: 0.97,
+    greeting: {
+      even: '牛は賢いよ。嵐の前の日は、頼んでも外へ出ないんだから。今日は……出たね。いい日だ。',
+      law: '乳が、桶の中で固まってた。氷じゃないの。白い石みたいに。',
+      chaos: '角の生え方が、昨日と違う気がする。測っておけばよかった。',
+      peace: 'いっぱい搾れたよ。獣を倒した人にって、牛も分かってるのかもね。',
+      night: 'ティモが先に寝たら、いびきで牛が起きるの。まだ寝かせられない。'
+    },
+    topics: [
+      { label: '牛について', text: '茶色いのが姉さんで、もう一頭は妹。名前は付けてない。付けると、冬が越せない年に困るから。' },
+      { label: '兄のティモについて', text: '羊のことしか話さないでしょ。でも冬に井戸の氷を割るのは、いつも兄さんなの。' }
+    ],
+    farewell: '後ろには立たないでね。蹴られるよ。'
+  },
+  washer: {
+    name: 'ロッテ', role: '洗い場の女', model: 'herbalist', dye: { cloth: 0x5a6a78, leather: 0x2e2a2c }, size: 1.0,
+    greeting: {
+      even: '血の染みは水、泥の染みは灰。旅の人の外套は、その両方だね。置いていけば洗っとくよ。',
+      law: '干した布が、朝には板みたいに真っすぐ立ってた。畳めやしない。',
+      chaos: '洗っても洗っても、知らない柄が浮いてくるんだよ。花みたいな、目みたいな。',
+      peace: '風が素直になったね。半日で乾くよ。',
+      night: '兄さんなら奥だよ。金勘定が終わると、機嫌がいいんだ。'
+    },
+    topics: [
+      { label: '兄のオルベについて', text: '気前のいい顔をしてるけど、あれで財布の紐は村一番固いのさ。まけてくれたら、裏がある。' },
+      { label: '女神像の布について', text: '年に一度、女神様の台座を洗うんだ。鎖の下に、名前を彫って削った跡がある。誰が削ったんだろうね。' }
+    ],
+    farewell: 'その外套、次は必ず置いていきなよ。'
+  },
+  baker: {
+    name: 'ハンノ', role: '窯の番人', model: 'merchant', dye: { cloth: 0x9a8c74, leather: 0x3a2a20 }, size: 1.02,
+    greeting: {
+      even: '窯は一つ、家は七つ。だから焼く順番で揉める。平和な揉め事さ。',
+      law: 'パンがちっとも膨らまないんだ。切ると、中に四角い穴が並んでる。',
+      chaos: '生地に背を向けると膨らんで、見ると縮む。からかわれてる気分だよ。',
+      peace: '今朝のは、近頃で一番いい焼き色だ。煙がまっすぐ昇ったからな。',
+      night: '明日の種を寝かせてるところだ。大きな声は出さないでくれよ、膨らまなくなる。'
+    },
+    topics: [
+      { label: '村の窯について', text: '火を絶やしたのは、覚えてる限りで一度だけ。灯守の先代が亡くなった晩だ。' },
+      { label: '薪割りについて', text: '斧はドゥランが打った。刃より柄のほうが先に駄目になる。あいつの鉄は、そういう鉄だよ。' }
+    ],
+    farewell: '腹が減ったら、煙を探しな。'
+  },
 
   // ---- 斧置きの集落 ----
 
   woodcutter: {
     name: 'ボルク', role: '木こり', model: 'merchant', dye: { cloth: 0x7a3b26, leather: 0x4b4236 },
-    stops: [
-      { x: axeRest.x - 3.4, z: axeRest.z - 4.4, yaw: Math.PI + 0.35, pastime: 'wait', stay: [14, 24] },
-      { x: axeRest.x - 1.7, z: axeRest.z - 2.1, yaw: 0.68, pastime: 'idle', stay: [9, 15] }
-    ],
     greeting: {
       even: '斧の音が止んだら、客か獣だ。……客のほうか。火に当たっていけ。',
       law: '木目がどれも真っすぐになっちまった。割りやすいが、気味が悪い。森が息を止めてるみたいだ。',
       chaos: '切り株から、指みたいな枝が生えてきた。数えたら、昨日より一本多い。',
-      peace: '窪の唸りが止んだな。おかげで鹿が戻ってきた。しばらくは肉に困らん。'
+      peace: '窪の唸りが止んだな。おかげで鹿が戻ってきた。しばらくは肉に困らん。',
+      night: 'おう、戸は開いてる。獣でなけりゃ、誰でも入っていい。'
     },
     topics: [
       { label: '集落の名前について', text: '森へ入った者は、帰りにここへ斧を置いていく。夜まで持ち歩くと、刃が勝手に木を選ぶようになるんだと。爺さまの受け売りだがな。' },
@@ -164,18 +209,12 @@ export const PEOPLE: Record<PersonId, PersonData> = {
   },
   charcoalBurner: {
     name: 'ケーラ', role: '炭焼き', model: 'keeper', dye: { cloth: 0x4a5464, leather: 0x3a3432 },
-    stops: [
-      { x: axeRest.x + 3.3, z: axeRest.z + 3, yaw: -2.3, pastime: 'idle', stay: [12, 20] },
-      { x: axeRest.x - 3.7, z: axeRest.z + 10.4, yaw: -0.92, pastime: 'idle', stay: [7, 12] },
-      via(axeRest.x + 3.4, axeRest.z + 4), via(axeRest.x + 7.6, axeRest.z - 1.4),
-      { ...within(KILN.x, KILN.z, KILN.yaw, -0.3, 3.4), yaw: KILN.yaw + Math.PI, pastime: 'idle', stay: [12, 20] },
-      { x: axeRest.x + 6.8, z: axeRest.z - 2.2, yaw: -2.4, pastime: 'idle', stay: [6, 10] }
-    ],
     greeting: {
       even: '足元に気を付けて。灰はまだ熱い。……炭なら、村の鍛冶屋がみんな持っていったよ。',
       law: '煙がまっすぐ上がって、そのまま空で止まってる。三日前の煙が、まだあそこにあるんだよ。',
       chaos: '窯を開けたら、炭に花が咲いてた。黒い花だよ。触ったら、まだ温かかった。',
-      peace: '北が静かになって、窯の火がよく眠る。地面が揺れると、炭はみんな割れちまうからね。'
+      peace: '北が静かになって、窯の火がよく眠る。地面が揺れると、炭はみんな割れちまうからね。',
+      night: '窯は眠ってるよ。だから、あたしもようやく座れる。'
     },
     topics: [
       { label: '炭焼きの仕事について', text: '木を積んで、土をかぶせて、あとは五日、火を眠らせる。起こせば灰、眠らせ過ぎれば生木。番をしてるだけの仕事さ。' },
@@ -183,20 +222,47 @@ export const PEOPLE: Record<PersonId, PersonData> = {
     ],
     farewell: '火の気のあるうちに、またおいで。'
   },
+  sawyer: {
+    name: 'ニルス', role: '木挽き', model: 'smith', dye: { cloth: 0x4d5a3c, leather: 0x6a4a2c }, size: 1.0,
+    greeting: {
+      even: '木を挽いて、畑を打って、水を汲む。人が四人しかいないと、仕事のほうが人より多いんだ。',
+      law: '年輪が、どの丸太も同じ数なんだ。若いのも、古いのも。',
+      chaos: '挽いた板が、夜のうちに元の丸太に戻ろうとする。端を縛っておかないと駄目だ。',
+      peace: '森が静かだ。いい静かさだよ。鳥のいるほうの。',
+      night: '鋸の目立ては夜の仕事でね。話しながらでも手は動く。'
+    },
+    topics: [
+      { label: '森の畑について', text: '伐った跡を打って畑にした。根が残っててね、鍬がよく折れる。村の鍛冶屋には、頭が上がらんよ。' },
+      { label: '斧置きの暮らしについて', text: '村が恋しくないかって? 夜になれば、東の空に村の灯が見える。それで足りるさ。' }
+    ],
+    farewell: '足元の切り株に気を付けて。'
+  },
+  goatherd: {
+    name: 'ペトラ', role: '山羊飼い', model: 'herbalist', dye: { cloth: 0x8a5a3c, leather: 0x6e4424 }, size: 0.94,
+    greeting: {
+      even: 'あ、餌の籠は見せないで! 山羊が覚えちゃって、もう誰にでも付いていくの。',
+      law: '鶏がね、毎朝同じ所に、同じ向きで卵を産むの。並べたみたいに。',
+      chaos: '山羊の影だけ、角が三本あるの。父さんには見えないって言うんだけど。',
+      peace: '山羊が窪地のほうを怖がらなくなったよ。もう何もいないって、分かるんだね。',
+      night: '父さんの夜食、作り過ぎちゃった。食べていく?'
+    },
+    topics: [
+      { label: '父のボルクについて', text: '森では怖い顔をしてるけど、斧を置いたら私に頭が上がらないの。' },
+      { label: '山羊について', text: '紐でも靴でも食べちゃう。でも、窪地の草だけは絶対に食べない。だから私も、あっちへは行かないの。' }
+    ],
+    farewell: '森へ行くなら、紐はしまっておいてね!'
+  },
 
   // ---- 轍の集落 ----
 
   wheelwright: {
     name: 'ラーデ', role: '車輪直し', model: 'smith', dye: { cloth: 0x4a4f45, leather: 0x5b3a24 },
-    stops: [
-      { x: wheelRuts.x + 3.64, z: wheelRuts.z - 3.27, yaw: Math.PI + 0.18, pastime: 'work', stay: [14, 24] },
-      { x: wheelRuts.x + 3.64, z: wheelRuts.z - 3.27, yaw: Math.PI + 0.18, pastime: 'idle', stay: [6, 11] }
-    ],
     greeting: {
       even: 'ちょいと待ってくれ、輪が冷めちまう。……よし。で、直すのは車輪か、足か?',
       law: 'どの車輪も、測ったみたいに真ん丸でな。直す所がない。ありがたいが、こっちは干上がっちまう。',
       chaos: 'さっき直した輪が、もう歪んでる。俺の目が歪んだのかと思ったよ。',
-      peace: '北へ向かう荷車が、ぽつぽつ通り始めた。窪の獣がいなくなったおかげだ。'
+      peace: '北へ向かう荷車が、ぽつぽつ通り始めた。窪の獣がいなくなったおかげだ。',
+      night: '脱輪か? 朝にしてくれ。暗がりで打った輪は、必ず歪む。'
     },
     topics: [
       { label: '集落の名前について', text: '王国が石を運んだ頃の轍が、街道に残ってるのさ。深い所は手首まで入る。よく車輪が嵌まるもんで、俺はその溝に食わせてもらってるようなもんだ。' },
@@ -206,46 +272,47 @@ export const PEOPLE: Record<PersonId, PersonData> = {
   },
   innkeeper: {
     name: 'イルゼ', role: '荷宿の主', model: 'herbalist', dye: { cloth: 0x6f3f48, leather: 0x6d5a45 },
-    stops: [
-      { x: wheelRuts.x + 1, z: wheelRuts.z + 8.2, yaw: Math.PI, pastime: 'idle', stay: [12, 20] },
-      { x: wheelRuts.x - 1.1, z: wheelRuts.z + 5.2, yaw: -0.55, pastime: 'idle', stay: [8, 14] },
-      { x: wheelRuts.x - 7.4, z: wheelRuts.z + 5.8, yaw: 0.4, pastime: 'idle', stay: [8, 13] },
-      // 荷宿に入って、炉の火を見る
-      ...innDoor, innAisle,
-      { ...inInn(-2.2, -1.05), yaw: INN.yaw + Math.PI, pastime: 'idle', stay: [14, 24] },
-      innAisle, ...[...innDoor].reverse()
-    ],
     greeting: {
       even: 'いらっしゃい、と言いたいけど、今夜は荷運びで一杯なんだ。水なら、井戸のを好きに飲んでいきな。',
       law: '粥が冷めないんだよ。朝よそった椀が、夕方まで湯気を立ててる。誰も、先に口を付けたがらなくてね。',
       chaos: '夜中に、空の荷車がひとりで庭を回ってた。朝になったら、ちゃんと元の所に停まってたけどね。',
-      peace: '北で獣を仕留めた人がいるんだってね。……あんたかい? 道理で、いい顔をしてるよ。'
+      peace: '北で獣を仕留めた人がいるんだってね。……あんたかい? 道理で、いい顔をしてるよ。',
+      night: '寝台は埋まってるよ。床でいいなら、火のそばを使いな。'
     },
     topics: [
       { label: '荷運びの人々について', text: '東からは鉄、西からは炭と薪。みんなここで一晩休んで、朝になったら発つんだ。荷が三日遅れたら、誰も口には出さずに、街道の先を見てるよ。' },
       { label: '夜の街道について', text: '日が落ちたら、街道の火を数えな。松明が一つ足りない晩は、その前に誰か立ってる。そういう晩は、戸を開けないことにしてる。' }
     ],
     farewell: '轍に足を取られないようにね。'
+  },
+  maid: {
+    name: 'ヴェラ', role: '荷宿の下働き', model: 'keeper', dye: { cloth: 0x4a5a6a, leather: 0x5a3c2a }, size: 0.95,
+    greeting: {
+      even: '水汲みに、畑に、鶏に、洗い物。イルゼさんは人使いが荒いけど、粥はたくさんよそってくれます。',
+      law: '洗った椀が、棚で勝手にそろうんです。大きい順に。……触ってないのに。',
+      chaos: '鶏が一羽、夜中に人の声で鳴きました。何て言ったかは、聞かないでください。',
+      peace: 'お客さんが増えて、寝台が足りなくて。うれしい悲鳴って、こういうのですね。',
+      night: 'お客さんですか? 火のそばなら空いています。静かにお願いしますね。'
+    },
+    topics: [
+      { label: '荷宿の仕事について', text: '朝は一番に火を起こして、夜は一番後に火を落とします。火の番ができれば一人前だって、イルゼさんが。' },
+      { label: '南の町について', text: '生まれたのは、ずっと南の町です。石の家ばかりで、夜も明るくて。……ここの夜のほうが、好きです。' }
+    ],
+    farewell: '裏の畑の蕪は、まだ小さいですよ。'
+  },
+  drover: {
+    name: 'カスパル', role: '荷運び', model: 'merchant', dye: { cloth: 0x54506a, leather: 0x4a3020 }, size: 1.04,
+    greeting: {
+      even: '車輪が直るまで足止めさ。ただ飯も悪いから、牛の世話を引き受けてる。',
+      law: '街道の轍が、一晩で全部まっすぐになってた。どの荷車も、もう同じ所しか走れない。',
+      chaos: '来た道を戻ったのに、知らない道標が立ってたんだ。字は読めた。俺の名前だった。',
+      peace: '北回りの道が使えるなら、砦の先まで荷を出せる。あんたに一杯おごらせてくれ。',
+      night: '朝になったら発つ。……と言い続けて、もう十日だ。'
+    },
+    topics: [
+      { label: '運んでいる荷について', text: '塩と針と、鉄の屑。金目の物はないって、野営地の連中にも言ってやりたいよ。' },
+      { label: '街道の先について', text: '東へ何日か行けば、隣の郡だ。そこから先は、宿ごとに言葉の端が変わる。国が一つだった頃の名残だとさ。' }
+    ],
+    farewell: '道で会ったら、荷車を押してくれよ。'
   }
 }
-
-export const VILLAGER = {
-  radius: 0.32,
-  height: 1.7,
-  /** 歩く速さ (m/s)。歩きの演技の速さに近い値にする */
-  walkSpeed: 1.25,
-  acceleration: 4,
-  turnRate: 3.2,
-  /** 主人公がこの距離まで近づくと、歩みを止める (m) */
-  yieldDistance: 1.9,
-  /** 顔を向ける距離 (m) */
-  lookDistance: 5.5,
-  arriveDistance: 0.35,
-  /** 通り抜ける点を過ぎたとみなす距離 (m) */
-  passDistance: 0.45,
-  avoidance: { probe: 1.4, angles: [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7] },
-  /** たどり着けないまま、次の場所へ向かうまでの時間 (秒) */
-  patience: 24,
-  activeDistance: 95,
-  impulseDamping: 8
-} as const

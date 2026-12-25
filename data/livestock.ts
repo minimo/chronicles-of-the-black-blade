@@ -44,8 +44,12 @@ export const LIVESTOCK: Record<LivestockKind, Species> = {
   }
 }
 
+export type HerdId = PenId | 'villageHens' | 'axeRestHens' | 'wheelRutsHens'
+
 /** 群れの居場所。margin は囲いの縁から残す幅 (m) */
 export interface Herd {
+  /** 囲いの名前。放し飼いの鶏は、集落の名前から付ける */
+  id: HerdId
   kind: LivestockKind
   count: number
   x: number
@@ -57,16 +61,16 @@ export interface Herd {
 const BAY = 3.15
 const inPen = (kind: LivestockKind, count: number, id: PenId, margin: number): Herd => {
   const { x, z, bays } = PENS[id]
-  return { kind, count, x, z, reach: [(bays[0] * BAY) / 2 - margin, (bays[1] * BAY) / 2 - margin] }
+  return { id, kind, count, x, z, reach: [(bays[0] * BAY) / 2 - margin, (bays[1] * BAY) / 2 - margin] }
 }
-const loose = (site: { x: number, z: number }, dx: number, dz: number, count: number, reach: Herd['reach']): Herd =>
-  ({ kind: 'chicken', count, x: site.x + dx, z: site.z + dz, reach })
+const loose = (id: HerdId, site: { x: number, z: number }, dx: number, dz: number, count: number, reach: Herd['reach']): Herd =>
+  ({ id, kind: 'chicken', count, x: site.x + dx, z: site.z + dz, reach })
 
 /** 家畜の居場所。鶏だけは囲わず、小屋の周りで放し飼いにする */
 export const HERDS: readonly Herd[] = [
-  inPen('sheep', 4, 'villageSheep', 1.3), inPen('cow', 2, 'villageCattle', 1.9), loose(SITES.village, 11.4, 19.4, 5, [2.6, 2.2]),
-  inPen('goat', 2, 'axeRestGoats', 1.2), loose(SITES.axeRest, -0.6, 18.4, 3, [1.9, 1.7]),
-  inPen('cow', 2, 'wheelRutsCattle', 1.9), loose(SITES.wheelRuts, 12.2, 18, 3, [2, 1.7])
+  inPen('sheep', 4, 'villageSheep', 1.3), inPen('cow', 2, 'villageCattle', 1.9), loose('villageHens', SITES.village, 11.4, 19.4, 5, [2.6, 2.2]),
+  inPen('goat', 2, 'axeRestGoats', 1.2), loose('axeRestHens', SITES.axeRest, -0.6, 18.4, 3, [1.9, 1.7]),
+  inPen('cow', 2, 'wheelRutsCattle', 1.9), loose('wheelRutsHens', SITES.wheelRuts, 12.2, 18, 3, [2, 1.7])
 ]
 
 export const HERDING = {
@@ -80,6 +84,8 @@ export const HERDING = {
   patience: 14,
   /** 逃げ終えてから落ち着くまでの時間 (秒) */
   calmAfter: 1.6,
+  /** 餌をもらったときの、集まる範囲 (m) と、食べ続ける時間 (秒)、歩みを速める倍率 */
+  feeding: { spread: 1.7, time: [14, 26], haste: 1.7 },
   /** この速さより速く動く主人公に驚く (m/s) */
   startleSpeed: 3.2,
   impulseDamping: 8

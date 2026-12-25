@@ -1,5 +1,6 @@
 import { BALANCE } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { CLOCK } from '../../data/daylight'
 import { ITEMS, MAX_POTIONS, type EquipSlot, type ItemId } from '../../data/items'
 import { MAGIC } from '../../data/magic'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
@@ -7,10 +8,11 @@ import { QUESTS, type QuestId } from '../../data/quests'
 import { WORLD } from '../../data/world'
 import { clamp } from '../core/math'
 import type { Vec3 } from '../types'
+import { wrapHour } from './Clock'
 import type { Equipment, ItemCounts } from './Inventory'
 import type { QuestRecord } from './QuestLog'
 
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 
 /** 前の版の記録で使っていた、依頼と所持品の名前 */
 const RENAMED: Record<string, QuestId | ItemId> = {
@@ -25,6 +27,8 @@ const RENAMED: Record<string, QuestId | ItemId> = {
 export interface SaveData {
   version: typeof SAVE_VERSION
   name: string
+  /** 世界の時刻 */
+  hour: number
   position: Vec3
   yaw: number
   health: number
@@ -69,13 +73,13 @@ function listOf<K extends string> (value: unknown, known: Record<K, unknown>): K
 const renamed = (value: unknown): unknown =>
   isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [RENAMED[key] ?? key, item])) : value
 
-/** 前の版の記録は、変わった名前だけを直して読む */
+/** 前の版の記録は、変わった名前を直し、版4まで無かった時刻を補って読む */
 function upgrade (value: unknown): unknown {
-  if (!isObject(value) || ![1, 2, 3].includes(value.version as number)) return value
+  if (!isObject(value) || ![1, 2, 3, 4].includes(value.version as number)) return value
   const { equipment } = value
   const worn = isObject(equipment)
     ? Object.fromEntries(Object.entries(equipment).map(([slot, id]) => [slot, typeof id === 'string' ? RENAMED[id] ?? id : id])) : equipment
-  return { ...value, version: SAVE_VERSION, items: renamed(value.items), quests: renamed(value.quests), equipment: worn }
+  return { ...value, version: SAVE_VERSION, hour: CLOCK.start, items: renamed(value.items), quests: renamed(value.quests), equipment: worn }
 }
 
 /**
@@ -90,9 +94,9 @@ export function parseSave (stored: unknown): SaveData | null {
   const half = WORLD.terrain.size / 2
   if (Math.abs(position.x) > half || Math.abs(position.z) > half) return null
   if (!isObject(equipment) || !isObject(items) || !isObject(quests)) return null
-  const numbers = [value.health, value.stamina, value.mana, value.gold, value.balance, value.yaw]
+  const numbers = [value.health, value.stamina, value.mana, value.gold, value.balance, value.yaw, value.hour]
   if (!numbers.every(isNumber)) return null
-  const [health, stamina, mana, gold, balance, yaw] = numbers as [number, number, number, number, number, number]
+  const [health, stamina, mana, gold, balance, yaw, hour] = numbers as [number, number, number, number, number, number, number]
 
   const known = keysOf(ITEMS)
   const counts: ItemCounts = {}
@@ -115,6 +119,7 @@ export function parseSave (stored: unknown): SaveData | null {
   return {
     version: SAVE_VERSION,
     name: toHeroName(typeof value.name === 'string' ? value.name : ''),
+    hour: wrapHour(hour),
     position: { x: position.x, y: position.y, z: position.z },
     yaw,
     health: clamp(health, 1, PLAYER_COMBAT.maxHealth),

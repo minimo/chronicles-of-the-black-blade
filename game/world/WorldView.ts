@@ -10,11 +10,12 @@ import { WORLD } from '../../data/world'
 import { createRandom, lerp, localToWorld } from '../core/math'
 import type { Door } from '../entities/Door'
 import type { GameAssets } from '../rendering/AssetLibrary'
+import type { Daylight } from '../rendering/daylight'
 import { disposeObject } from '../rendering/disposeObject'
 import type { FireSound } from '../audio/Ambience'
 import type { Vec3 } from '../types'
 import { Backdrop } from './Backdrop'
-import { createBuildingMaterials, setLawGlow, type BuildingMaterials } from './buildingMaterials'
+import { createBuildingMaterials, setLawGlow, setWindowLight, type BuildingMaterials } from './buildingMaterials'
 import { createMotes, Fire, LightPool, type LightSource } from './fire'
 import { DwellingView } from './DwellingView'
 import { FieldView } from './FieldView'
@@ -51,7 +52,8 @@ export class WorldView {
   private readonly fields: FieldView
   private readonly relics: RelicsView
   private readonly growth: GrowthView
-  private readonly materials: BuildingMaterials
+  /** 構造物の材質。住人の持つ道具とも共用する */
+  readonly materials: BuildingMaterials
   /** 混沌の祭壇の割れ目から漏れる光の強さ */
   private readonly chaosGlow = { value: 1 }
   private readonly altars: { source: LightSource, intensity: number, sign: number }[] = []
@@ -96,6 +98,11 @@ export class WorldView {
     for (const { source, intensity, sign } of this.altars) source.intensity = intensity * glowOf(sign)
     setLawGlow(this.materials, glowOf(-1))
     this.chaosGlow.value = glowOf(1)
+  }
+
+  /** 窓を時刻に合わせる */
+  setDaylight ({ windows, sky }: Daylight): void {
+    setWindowLight(this.materials, windows, sky / RENDERING.sky.brightness)
   }
 
   /** 戸の開き具合と、中にいる部屋の灯り。share は屋内になじんだ割合 */

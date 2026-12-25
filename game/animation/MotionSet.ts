@@ -17,17 +17,28 @@ export interface Clip {
   frames: number
   /** 移動の動きが本来進む速さ (m/s)。接地した足が滑らない速さ */
   speed?: number
+  /** 道具が当たる時刻 (秒) */
+  beat?: number
+}
+
+/** 手首から見た、握りの中心 (m) と握る軸の向き。基準姿勢でのモデル座標 */
+export interface HandGrip {
+  grip: Vec3Tuple
+  axis: Vec3Tuple
 }
 
 interface Header {
   rootRange: number
   bones: BoneData[]
   clips: (Clip & { offset: number })[]
+  hands?: Record<'Left' | 'Right', HandGrip>
 }
 
 /** 1体分の骨格と動き。tools/assets/motion_file.py が書き出すファイルを読む */
 export class MotionSet {
   readonly bones: readonly BoneData[]
+  /** 道具を持つ体だけが持つ */
+  readonly hands: Record<'Left' | 'Right', HandGrip> | null
   private readonly clips = new Map<string, Clip & { offset: number }>()
   private readonly data: Int16Array
   private readonly rootScale: number
@@ -37,6 +48,7 @@ export class MotionSet {
     const length = new DataView(buffer).getUint32(0, true)
     const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))) as Header
     this.bones = header.bones
+    this.hands = header.hands ?? null
     this.data = new Int16Array(buffer, 4 + length)
     this.rootScale = header.rootRange / 32767
     this.stride = 3 + header.bones.length * 4

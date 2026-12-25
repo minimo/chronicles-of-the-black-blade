@@ -8,6 +8,7 @@ import type { CueName, PlayOptions, SoundBank } from '../audio/SoundBank'
 import { SoundStage, type Volumes } from '../audio/SoundStage'
 import { Synth } from '../audio/Synth'
 import { clamp } from '../core/math'
+import type { Work } from '../entities/VillagerView'
 import type { Vec3 } from '../types'
 import type { CombatEvent } from './combatEvents'
 
@@ -121,13 +122,25 @@ export class SoundSystem {
     if (walker === 'hero') this.bank.play(stage.context, out, wear, { gain: level * steps.wear[wear] * (0.4 + force * 0.6), delay: 0.03 })
   }
 
-  /** 槌が鉄を打つ音 */
-  hammer (position: Vec3): void {
-    const out = this.open(position, AUDIO.range.near)
-    if (!out) return
-    this.play('clash', { gain: 0.22, rate: 0.55 })
-    this.synth!.pluck(0.07, 0.7, 1180 + Math.random() * 40)
-    this.synth!.tone(0.2, 0.09, 190, 90, 'triangle')
+  /** 住人の仕事の音 */
+  work (work: Work, position: Vec3): void {
+    if (!this.open(position, AUDIO.range.near)) return
+    const vary = 0.92 + Math.random() * 0.16
+    if (work === 'work') {
+      // 槌が鉄を打つ
+      this.play('clash', { gain: 0.22, rate: 0.55 })
+      this.synth!.pluck(0.07, 0.7, 1180 + Math.random() * 40)
+      this.synth!.tone(0.2, 0.09, 190, 90, 'triangle')
+    } else if (work === 'chop') {
+      this.play('block', { gain: 0.34, rate: 1.25 * vary })
+      this.synth!.tone(0.22, 0.1, 210 * vary, 95, 'triangle')
+    } else if (work === 'till') {
+      this.play('stepDirt', { gain: 0.42, rate: 0.7 * vary })
+      this.play('stepGrass', { gain: 0.16, rate: 0.6 * vary, delay: 0.05 })
+    } else if (work === 'draw') {
+      // 濡れた縄が軸木を軋ませる
+      this.play('leather', { gain: 0.24, rate: 0.5 * vary })
+    } else this.play('stepGrass', { gain: 0.14, rate: 1.7 * vary, delay: 0.35 })
   }
 
   handle (event: CombatEvent): void {

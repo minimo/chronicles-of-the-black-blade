@@ -4,7 +4,7 @@ import { useGameStore } from '~/stores/game'
 
 const store = useGameStore()
 const TONES: Record<Notice['tone'], string> = {
-  gain: 'border-[#c29a4b]', quest: 'border-ember', balance: 'border-[#a57be0]', record: 'border-parchment', warning: 'border-[#b0432f]'
+  gain: 'border-[#c29a4b]', quest: 'border-ember', balance: 'border-[#a57be0]', record: 'border-parchment', time: 'border-[#7f93bd]', warning: 'border-[#b0432f]'
 }
 </script>
 

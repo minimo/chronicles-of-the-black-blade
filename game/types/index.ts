@@ -77,6 +77,8 @@ export interface GameSettings {
 
 /** 操作中の画面に出す、進行の状態 */
 export interface PlaySnapshot {
+  /** 世界の時刻。0 以上 24 未満 */
+  hour: number
   position: Vec3
   speed: number
   grounded: boolean
@@ -138,6 +140,8 @@ export interface MapMark {
 export interface JournalView {
   page: JournalPage
   name: string
+  /** 時刻の呼び名 */
+  period: string
   attack: number
   defense: number
   gold: number
@@ -152,7 +156,7 @@ export interface JournalView {
 
 /** 画面の端に短く出す知らせ */
 export interface Notice {
-  tone: 'gain' | 'quest' | 'balance' | 'record' | 'warning'
+  tone: 'gain' | 'quest' | 'balance' | 'record' | 'time' | 'warning'
   text: string
   detail?: string
 }

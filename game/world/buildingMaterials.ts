@@ -83,6 +83,9 @@ function createGlow (color: number, strength: number): MeshStandardMaterial {
 /** 法の祭壇の、刻まれた文字と結晶の光の強さ */
 const RUNE_GLOW = 1.6
 const CRYSTAL_GLOW = 0.55
+/** 外から見た窓の灯りと、部屋の中から見た油紙の明るさ */
+const WINDOW_GLOW = 1.5
+const PANE_GLOW = 0.55
 
 /** 画像を貼らない、色だけの材質。陰は頂点の色に焼き込んである */
 function createPlain (color: number, roughness = 0.9, twoSided = false): MeshStandardMaterial {
@@ -126,6 +129,7 @@ export function createBuildingMaterials (assets: GameAssets, time: IUniform<numb
     timber: createSurfaceMaterial(surfaces.timber, { color: 0x9c8a76, fade: 0.25 }),
     planks: createSurfaceMaterial(surfaces.planks, { color: 0xb8a892, fade: 0.15 }),
     thatch: createSurfaceMaterial(surfaces.thatch, { color: 0xb59a6c, fade: 0.35, stain: 0.6, twoSided: true }),
+    hay: createSurfaceMaterial(surfaces.thatch, { color: 0xffdf96, fade: 0.8, twoSided: true }),
     plaster: createSurfaceMaterial(surfaces.plaster, { color: 0xcfc3ae, fade: 0.25, stain: 0.5 }),
     masonry: createSurfaceMaterial(surfaces.masonry, { color: 0xb9b4aa, fade: 0.25 }),
     rock: createSurfaceMaterial(surfaces.rock, { color: 0xb2b2ac, fade: 0.2 }),
@@ -149,7 +153,7 @@ export function createBuildingMaterials (assets: GameAssets, time: IUniform<numb
       color: 0x5a3560, fade: 0.75, roughness: 0.45, normalScale: 1.4, stain: 0.5, veins: { color: 0xb23dff, time, strength: chaos }
     }),
     spore: createGlow(0xb35cff, 2.4),
-    glow: createGlow(0xff9a45, 1.5),
+    glow: createGlow(0xff9a45, WINDOW_GLOW),
     ember: createGlow(0xff4d12, 3.2),
     dark: new MeshStandardMaterial({ color: 0x080706, roughness: 1 }),
     // 暮らしの道具と食べ物
@@ -171,8 +175,14 @@ export function createBuildingMaterials (assets: GameAssets, time: IUniform<numb
     grain: createPlain(0xb8954e, 0.85, true),
     flower: createPlain(0xa98cc0, 0.8, true),
     // 油紙を張った窓。外の明るさが透ける
-    pane: new MeshStandardMaterial({ color: 0x8a7a5a, emissive: 0xffd9a0, emissiveIntensity: 0.55, roughness: 0.9 })
+    pane: new MeshStandardMaterial({ color: 0x8a7a5a, emissive: 0xffd9a0, emissiveIntensity: PANE_GLOW, roughness: 0.9 })
   }
+}
+
+/** 窓を時刻に合わせる。lit は外から見える灯り、open は部屋の中から見た外の明るさで、どちらも旅の始まりの時刻を 1 とする */
+export function setWindowLight (materials: BuildingMaterials, lit: number, open: number): void {
+  materials.glow.emissiveIntensity = WINDOW_GLOW * lit
+  materials.pane.emissiveIntensity = PANE_GLOW * open
 }
 
 /** 法の祭壇の光を、均衡に応じた倍率で変える */

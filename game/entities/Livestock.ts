@@ -5,7 +5,7 @@ import type { Vec3 } from '../types'
 import { CharacterBody } from './CharacterBody'
 import type { EnemyPose } from './Enemy'
 
-type Mood = 'idle' | 'graze' | 'walk' | 'flee'
+type Mood = 'idle' | 'graze' | 'walk' | 'flee' | 'called'
 
 /** 家畜が気にする、近くの人の様子 */
 export interface Passerby {
@@ -76,12 +76,17 @@ export class Livestock {
       return this.advance(dt, 0)
     }
     const arrived = this.away < HERDING.arriveDistance
+    if (this.mood === 'called' && (arrived || this.moodTime > this.limit || this.blocked())) {
+      const [min, max] = HERDING.feeding.time
+      this.enter('graze', lerp(min, max, this.random()))
+      return this.advance(dt, 0)
+    }
     if (this.moodTime > this.limit || (arrived && this.mood === 'walk')) {
       this.settle()
       return this.advance(dt, 0)
     }
     if (arrived) return this.advance(dt, 0)
-    this.go(dt, this.mood === 'flee' ? fleeSpeed : walkSpeed)
+    this.go(dt, this.mood === 'flee' ? fleeSpeed : this.mood === 'called' ? walkSpeed * HERDING.feeding.haste : walkSpeed)
   }
 
   private enter (mood: Mood, limit: number, target = this.target): void {
@@ -89,6 +94,16 @@ export class Livestock {
     this.moodTime = 0
     this.limit = limit
     this.target = target
+  }
+
+  /** 餌や水の置かれた所へ集まる。逃げている間は応じない */
+  call ({ x, z }: { x: number, z: number }): void {
+    if (this.mood === 'flee') return
+    const { herd } = this
+    const [wide, deep] = herd.reach
+    const near = (value: number, middle: number, reach: number) =>
+      Math.min(middle + reach, Math.max(middle - reach, value + (this.random() * 2 - 1) * HERDING.feeding.spread))
+    this.enter('called', HERDING.patience, { x: near(x, herd.x, wide), z: near(z, herd.z, deep) })
   }
 
   /** その場に落ち着く */

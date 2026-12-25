@@ -2,7 +2,7 @@ import { Color, Mesh, type Material, type MeshStandardMaterial, type Object3D } 
 import { patch } from '../rendering/shaderPatch'
 
 /** 人物の体と服の材質。手に持つ道具は別の材質で、染めない */
-const BODY = 'Material_0'
+export const BODY_MATERIAL = 'Material_0'
 
 /**
  * 服と髪を染め替え、同じモデルから別の人物を作る。
@@ -13,7 +13,7 @@ export function dyeCloth (body: Object3D, { cloth, leather }: { cloth: number, l
   const uniforms = { uCloth: { value: new Color(cloth) }, uLeather: { value: new Color(leather) } }
   const dyed: Material[] = []
   body.traverse((node) => {
-    if (!(node instanceof Mesh) || (node.material as Material).name !== BODY) return
+    if (!(node instanceof Mesh) || (node.material as Material).name !== BODY_MATERIAL) return
     const material = (node.material as MeshStandardMaterial).clone()
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms)

@@ -10,7 +10,7 @@ import shapes as s
 
 # 画像1枚が覆う長さ (m)
 TILE = {
-    'timber': 1.5, 'planks': 2.1, 'thatch': 2.2, 'plaster': 3.2, 'masonry': 2.4, 'cloth': 1.6, 'linen': 1.6, 'bronze': 1.8, 'bone': 1.6, 'iron': 0.8,
+    'timber': 1.5, 'planks': 2.1, 'thatch': 2.2, 'hay': 1.1, 'plaster': 3.2, 'masonry': 2.4, 'cloth': 1.6, 'linen': 1.6, 'bronze': 1.8, 'bone': 1.6, 'iron': 0.8,
     'rock': 2.6, 'pale': 2.6, 'black': 2.6, 'soil': 1.7, 'clay': 1.2, 'glaze': 1.2, 'hide': 1.6
 }
 # 部屋の中の物に残す明るさ。外の光が届かない分を、頂点の色で暗くする
@@ -33,6 +33,8 @@ class Kit:
         self.solid = {'boxes': [], 'cylinders': [], 'hulls': []}
         # 描画と進行へ渡す、煙突や炉の位置、戸、部屋の広さ
         self.points, self.doors, self.room = {}, [], None
+        # 人が使う寝台と腰掛け。足元か寝る面の中心と、体の向き
+        self.beds, self.seats = [], []
         # 部屋の中にあるか。inside は、頂点ごとに部屋の内側の面かどうかを返す関数。shell は一緒に陰を計算する家の名前
         self.indoor, self.inside, self.shell = False, None, None
 
@@ -209,6 +211,11 @@ class Kit:
             'yaw': round(math.radians(turn), 4), 'swing': swing, 'width': width, 'height': height
         })
 
+    def spot(self, places, point, turn):
+        """人が使う場所を places (beds か seats) に加える。turn は、座れば体の正面、寝れば足の向く側 (度)。0 で正面の -Y"""
+        x, y, z = point
+        places.append([*(round(float(v), 3) for v in (x, z, -y)), round(math.radians(turn), 4)])
+
     # ---- 書き出し ----
 
     def build(self):
@@ -292,10 +299,10 @@ def save_solids(path, kits):
 
 
 def save_parts(path, kits):
-    """戸、部屋、炉、煙突の位置を書き出す"""
+    """戸、部屋、炉、煙突、寝台、腰掛けの位置を書き出す"""
     table = {}
     for k in kits:
-        entry = {**({'doors': k.doors} if k.doors else {}), **({'room': k.room} if k.room else {}), **k.points}
+        entry = {**({'doors': k.doors} if k.doors else {}), **({'room': k.room} if k.room else {}), **({'beds': k.beds} if k.beds else {}), **({'seats': k.seats} if k.seats else {}), **k.points}
         if entry:
             table[k.name] = entry
     json.dump(table, open(path, 'w'), separators=(',', ':'))

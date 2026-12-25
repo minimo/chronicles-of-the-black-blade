@@ -221,6 +221,7 @@ def bed(k, x, y, turn=0.0, width=0.95, length=1.95, base=FOOTING, cover='linen')
     k.box(cover, at(0, -0.24, 0.45), (width + 0.03, length * 0.72, 0.1), r, bevel=0.045, wobble=0.035, step=0.12)
     k.box('linen', at(0, length / 2 - 0.27, 0.5), (width * 0.68, 0.32, 0.13), r, bevel=0.05, wobble=0.025, step=0.1)
     k.solid_box((x, y, base + 0.28), (width + 0.08, length + 0.08, 0.56), math.radians(turn))
+    k.spot(k.beds, (x, y, base + 0.47), turn)
 
 
 def chest(k, x, y, turn=0.0, width=0.86, base=FOOTING):
@@ -338,7 +339,9 @@ def family_room():
     pot(k, *at(-0.62, -0.1, 0.76), 0.8)
     candle(k, *at(0.02, 0.12, 0.76))
     bed(k, x - 0.62, y - 1.06, width=1.15)
-    bed(k, x - 1.95, y - 0.98, width=0.72, length=1.6, cover='cloth')
+    bed(k, x - 1.95, y - 1.06, width=0.82, cover='cloth')
+    k.spot(k.seats, (-1.6, 0.08, FOOTING), 0)
+    k.spot(k.seats, (-2.3, -1.18, FOOTING), 180)
     chest(k, x - 0.42, -0.35, 90)
     shelf(k, x - 0.2, -1.55, 90, 1.25)
     cask(k, -x + 0.4, y - 0.42, open_=True, height=0.7)
@@ -359,6 +362,8 @@ def small_room():
     at = table(k, -1.8, -0.75, 1.0, 0.66, 90)
     stool(k, -1.12, -0.75)
     stool(k, -1.8, 0.05)
+    k.spot(k.seats, (-1.12, -0.75, FOOTING), -90)
+    k.spot(k.seats, (-1.8, 0.05, FOOTING), 0)
     loaf(k, *at(0.2, 0.05, 0.76))
     bowl(k, *at(-0.12, -0.08, 0.76))
     candle(k, *at(-0.34, 0.14, 0.76))
@@ -381,6 +386,8 @@ def great_room():
     at = table(k, -2.3, -0.55, 2.5, 0.84)
     bench(k, -2.3, -1.24, 2.3)
     bench(k, -2.3, 0.14, 2.3)
+    for px, py, turn in ((-1.7, 0.14, 0), (-2.6, -1.24, 180), (-2.9, 0.14, 0)):
+        k.spot(k.seats, (px, py, FOOTING), turn)
     for px in (-0.9, -0.3, 0.45, 0.95):
         bowl(k, *at(px, 0.2 * (-1) ** round(px * 10), 0.76))
     loaf(k, *at(0.1, 0.0, 0.76))
@@ -422,6 +429,8 @@ def inn_room():
     at = table(k, -2.3, -0.75, 2.6, 0.84)
     bench(k, -2.3, -1.44, 2.4)
     bench(k, -2.3, -0.06, 2.4)
+    for px, py, turn in ((-1.5, -0.06, 0), (-2.3, -1.44, 180), (-3.0, -0.06, 0)):
+        k.spot(k.seats, (px, py, FOOTING), turn)
     for px, py in ((-1.0, 0.2), (-0.5, -0.22), (0.1, 0.22), (0.62, -0.2), (1.05, 0.2)):
         bowl(k, *at(px, py, 0.76))
     for px in (-0.75, 0.4):

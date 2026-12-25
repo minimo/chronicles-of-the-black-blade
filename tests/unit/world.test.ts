@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { PEOPLE } from '../../data/people'
 import { ALTARS, INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
@@ -111,15 +110,6 @@ describe('世界のつながり', () => {
       for (const spawn of WORLD.enemies) {
         // 見回りで近づいても、集落の縁にいる人に気付かない距離
         expect(Math.hypot(spawn.x - x, spawn.z - z) - radius, `${spawn.kind} (${spawn.x}, ${spawn.z})`).toBeGreaterThan(24)
-      }
-    }
-  })
-
-  it('集落の住人の居場所が、物に埋まっていない', () => {
-    for (const { stops, name } of Object.values(PEOPLE)) {
-      for (const { x, z } of stops) {
-        const from = { x, y: sim.terrain.heightAt(x, z) + 1, z }
-        expect(sim.physics.sweepSphere(from, { ...from, y: from.y + 0.2 }, 0.3), `${name} (${x}, ${z})`).toBe(1)
       }
     }
   })

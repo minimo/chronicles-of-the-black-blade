@@ -1,5 +1,6 @@
 import { Color, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, type IUniform } from 'three'
 import { SMOKE } from '../../data/dwellings'
+import { ATMOSPHERE } from '../rendering/atmosphere'
 import type { Vec3 } from '../types'
 
 const VERTEX = `
@@ -34,6 +35,7 @@ const VERTEX = `
 
 const FRAGMENT = `
   uniform vec3 uColor;
+  uniform float uShade;
   varying vec2 vUv;
   varying float vFade;
   varying float vSeed;
@@ -47,7 +49,7 @@ const FRAGMENT = `
   void main () {
     float lumps = noise(vUv * 4.0 + vSeed * 40.0) * 0.65 + noise(vUv * 9.0 + vSeed * 40.0) * 0.35;
     float body = smoothstep(0.5, 0.08, length(vUv) + (lumps - 0.5) * 0.3);
-    gl_FragColor = vec4(uColor * mix(0.7, 1.05, lumps), body * vFade * ${SMOKE.opacity.toFixed(3)});
+    gl_FragColor = vec4(uColor * uShade * mix(0.7, 1.05, lumps), body * vFade * ${SMOKE.opacity.toFixed(3)});
   }`
 
 /** 煙突や炭窯から立ちのぼる煙。動きは頂点の計算だけで作り、全部を1回で描く */
@@ -71,7 +73,7 @@ export function createSmoke (chimneys: readonly { model: string, position: Vec3 
   geometry.setAttribute('puff', new InstancedBufferAttribute(puffs, 2))
   geometry.instanceCount = count
   const mesh = new Mesh(geometry, new ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uTime: time, uColor: { value: new Color(SMOKE.color) } }, vertexShader: VERTEX, fragmentShader: FRAGMENT
+    transparent: true, depthWrite: false, uniforms: { uTime: time, uShade: ATMOSPHERE.shade, uColor: { value: new Color(SMOKE.color) } }, vertexShader: VERTEX, fragmentShader: FRAGMENT
   }))
   mesh.frustumCulled = false
   // 半透明の物の中では、火の粉や光より先に描く

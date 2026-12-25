@@ -8,6 +8,10 @@ const CHARACTER_GROUP = 0x0002
 const THIN_GROUP = 0x0004
 const THIN_FILTER = ((THIN_GROUP << 16) | 0xffff) >>> 0
 const CHARACTER_FILTER = (CHARACTER_GROUP << 16) | WORLD_GROUP | THIN_GROUP
+/** 道探しだけが名乗る所属。戸はこれを相手にしないため、閉じていても通れるとみなされる */
+const PATH_GROUP = 0x0008
+const DOOR_FILTER = ((WORLD_GROUP << 16) | (0xffff & ~PATH_GROUP)) >>> 0
+const PATH_ONLY = ((PATH_GROUP << 16) | WORLD_GROUP | THIN_GROUP) >>> 0
 /** 固定の地形と構造物だけを調べるクエリ用 */
 export const WORLD_ONLY = (0xffff << 16 | WORLD_GROUP) >>> 0
 
@@ -31,6 +35,13 @@ export class PhysicsWorld {
       .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
     if (thin) desc.setCollisionGroups(THIN_FILTER)
     return this.raw.createCollider(desc)
+  }
+
+  /** 人が近づくと開く戸板 */
+  addDoor (center: Vec3, size: Vec3, yaw: number): RAPIER.Collider {
+    const collider = this.addBox(center, size, yaw)
+    collider.setCollisionGroups(DOOR_FILTER)
+    return collider
   }
 
   addCylinder (center: Vec3, radius: number, height: number, thin = false): void {
@@ -90,6 +101,18 @@ export class PhysicsWorld {
   groundHeight (x: number, z: number, fromY: number): number | null {
     const hit = this.raw.castRay(new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }), 200, true, undefined, WORLD_ONLY)
     return hit ? fromY - hit.timeOfImpact : null
+  }
+
+  /** 真下の足場の高さ。家具の上も含み、戸板は無視する */
+  floorHeight (x: number, z: number, fromY: number): number | null {
+    const hit = this.raw.castRay(new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }), 200, true, undefined, PATH_ONLY)
+    return hit ? fromY - hit.timeOfImpact : null
+  }
+
+  /** 足元を foot とする円柱が、地形や構造物にぶつからずに収まるか。戸板は無視する */
+  isRoomFor (foot: Vec3, radius: number, height: number): boolean {
+    const center = { x: foot.x, y: foot.y + height / 2, z: foot.z }
+    return this.raw.intersectionWithShape(center, IDENTITY, new RAPIER.Cylinder(height / 2, radius), undefined, PATH_ONLY) === null
   }
 
   /** 2点間を地形や構造物が遮っていないか */

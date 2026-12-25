@@ -15,7 +15,7 @@ export class Door {
   private readonly colliders: RAPIER.Collider[]
 
   constructor (physics: PhysicsWorld, readonly doorway: Doorway, private readonly emit: (event: CombatEvent) => void) {
-    this.colliders = doorway.leaves.map(({ position, yaw, width, height }) => physics.addBox(
+    this.colliders = doorway.leaves.map(({ position, yaw, width, height }) => physics.addDoor(
       localToWorld([width / 2, height / 2, 0], position, yaw), { x: width, y: height, z: DOOR.thickness }, yaw
     ))
   }

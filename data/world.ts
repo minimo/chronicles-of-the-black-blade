@@ -417,7 +417,7 @@ export const WORLD = {
 
   /** 人は止まるが、カメラと視線は遮らない細い物 */
   thinModels: [
-    'standard', 'signpost', 'fence', 'stakes', 'hurdle', 'clothesline', 'dryrack', 'scarecrow', 'tools', 'washtub', 'trough', 'manger', 'sawbuck', 'chopblock',
+    'standard', 'signpost', 'fence', 'stakes', 'pen_gate', 'clothesline', 'dryrack', 'scarecrow', 'tools', 'washtub', 'trough', 'manger', 'sawbuck', 'chopblock',
     'wheels', 'grindstone', 'barrow', 'skeps'
   ] as readonly string[],
   /** 物ごとの当たり判定。構造物の分は structureSolids.json にある */

@@ -1,17 +1,13 @@
-import { Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
+import { Box3, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
 import { LANTERN } from '../../data/villagerAnimation'
 import type { MotionSet } from '../animation/MotionSet'
 import type { ModelPart } from '../rendering/AssetLibrary'
+import type { Vec3 } from '../types'
 import type { LightSource } from '../world/fire'
+import { Pendulum } from './Pendulum'
 import type { VillagerView } from './VillagerView'
 
-const DOWN = new Vector3(0, -1, 0)
-const UP = new Vector3(0, 1, 0)
-const GRAVITY = 9.8
-/** 揺れの計算の刻み (秒)。描画の間隔が乱れても、同じ揺れ方にする */
-const STEP = 1 / 120
-
-/** 手から提げた灯籠。振り子として揺れ、周りを照らす */
+/** 手から提げた灯籠。揺れながら周りを照らす。休む間は、脇の床に置く */
 export class Lantern {
   readonly object = new Group()
   private readonly material: MeshStandardMaterial
@@ -19,15 +15,13 @@ export class Lantern {
   private readonly grip = new Vector3(...LANTERN.grip)
   private readonly turn = new Quaternion()
   private readonly pivot = new Vector3()
-  private readonly lastPivot = new Vector3()
-  private readonly carried = new Vector3()
-  /** 重心の位置と速度 */
-  private readonly bob = new Vector3()
-  private readonly velocity = new Vector3()
-  private readonly arm = new Vector3()
-  /** 持ち主の足元 */
+  private readonly swing = new Pendulum(LANTERN.length, LANTERN.damping)
+  /** 底から持ち手までの高さ */
+  private readonly height: number
+  /** 光の中心と、持ち主の足元 */
+  private readonly flame = new Vector3()
   private readonly bearer = new Vector3()
-  private hanging = false
+  private placed = false
 
   constructor (parts: readonly ModelPart[], motions: MotionSet) {
     this.hand = motions.indexOf('LeftHand')
@@ -38,47 +32,40 @@ export class Lantern {
       mesh.castShadow = mesh.receiveShadow = true
       this.object.add(mesh)
     }
+    this.height = -new Box3().setFromObject(this.object).min.y
   }
 
-  /** view の姿勢を決めた後に呼ぶ */
-  update (dt: number, { skeleton, object }: VillagerView): void {
+  /** view の姿勢を決めた後に呼ぶ。bedside は、休む間に置く床の位置 */
+  update (dt: number, { skeleton, object }: VillagerView, bedside: Vec3 | null): void {
+    const { bearer, flame, pivot, swing } = this
+    this.placed = bedside !== null
+    if (bedside) {
+      this.object.position.set(bedside.x, bedside.y + this.height, bedside.z)
+      this.object.rotation.set(0, object.rotation.y, 0)
+      flame.copy(this.object.position).y -= LANTERN.length
+      swing.release()
+      return
+    }
     skeleton.turnOf(this.hand, this.turn)
     object.updateMatrixWorld()
-    this.bearer.copy(object.position)
-    this.pivot.copy(this.grip).applyQuaternion(this.turn).add(skeleton.positions[this.hand]!)
-    object.localToWorld(this.pivot)
-    const { arm, bob, carried, lastPivot, pivot, velocity } = this
-    if (!this.hanging || bob.distanceTo(pivot) > 1.5) {
-      bob.copy(pivot).addScaledVector(DOWN, LANTERN.length)
-      lastPivot.copy(pivot)
-      velocity.set(0, 0, 0)
-      this.hanging = true
-    }
-    const span = Math.min(dt, 0.1)
-    // 揺れは、手の動きに対して収める。空間に対して収めると、歩く間ずっと後ろへ流れる
-    if (span > 1e-6) carried.subVectors(pivot, lastPivot).divideScalar(span)
-    for (let left = span; left > 1e-6; left -= STEP) {
-      const h = Math.min(STEP, left)
-      velocity.y -= GRAVITY * h
-      velocity.sub(carried).multiplyScalar(Math.exp(-LANTERN.damping * h)).add(carried)
-      pivot.copy(lastPivot).addScaledVector(carried, h)
-      lastPivot.copy(pivot)
-      arm.copy(bob).addScaledVector(velocity, h).sub(pivot).setLength(LANTERN.length).add(pivot)
-      velocity.subVectors(arm, bob).divideScalar(h)
-      bob.copy(arm)
-    }
+    bearer.copy(object.position)
+    pivot.copy(this.grip).applyQuaternion(this.turn).add(skeleton.positions[this.hand]!)
+    object.localToWorld(pivot)
+    swing.update(dt, pivot)
     this.object.position.copy(pivot)
-    this.object.quaternion.setFromUnitVectors(DOWN, arm.subVectors(bob, pivot).normalize())
-      .multiply(this.turn.setFromAxisAngle(UP, object.rotation.y))
+    swing.rotation(object.rotation.y, this.object.quaternion)
+    flame.copy(swing.bob)
   }
 
   get light (): LightSource {
-    const { bearer, bob } = this
-    const dx = bob.x - bearer.x
-    const dz = bob.z - bearer.z
+    const { bearer, flame } = this
+    // 床に置いた灯は、床に近すぎて白く飛ばないよう、少し上から照らす
+    if (this.placed) return { position: { x: flame.x, y: flame.y + LANTERN.lightAway, z: flame.z }, ...LANTERN.light, intensity: LANTERN.light.intensity * LANTERN.resting }
+    const dx = flame.x - bearer.x
+    const dz = flame.z - bearer.z
     const away = Math.max(1, LANTERN.lightAway / (Math.hypot(dx, dz) || 1))
     return {
-      position: { x: bearer.x + dx * away, y: Math.min(bob.y, bearer.y + LANTERN.lightHeight), z: bearer.z + dz * away }, ...LANTERN.light
+      position: { x: bearer.x + dx * away, y: Math.min(flame.y, bearer.y + LANTERN.lightHeight), z: bearer.z + dz * away }, ...LANTERN.light
     }
   }
 

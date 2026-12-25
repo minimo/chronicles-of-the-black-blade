@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { ROOM } from '../../data/dwellings'
 import { PEOPLE } from '../../data/people'
 import { CHESTS, SHRINES } from '../../data/places'
+import { ROUTINES } from '../../data/routines'
 import structureParts from '../../data/structureParts.json' with { type: 'json' }
 import { WORLD } from '../../data/world'
 import { localToWorld } from '../../game/core/math'
@@ -92,7 +93,7 @@ test('序文は、画面のクリックで残りがすべて現れ、Esc で飛�
 
 test('街道沿いの集落で住人と話せ、地図に名前が載る', async ({ page }) => {
   // 前は直している荷車でふさがっているので、背中の側から話しかける
-  const { x, z, yaw } = PEOPLE.wheelwright.stops[0]!
+  const { x, z, yaw } = ROUTINES.wheelwright.stops[0]!
   await placeSave(page, facing({ x, z, yaw: yaw + Math.PI }, 1.9))
   await page.goto('/')
   await resume(page)
@@ -131,9 +132,19 @@ test('戸口から家に入るとカメラが寄り、戻ると外へ出られ�
   await page.keyboard.up('KeyS')
 })
 
+test('夜明けが知らされ、手帳に時刻が載り、商人はまだ店に出ていない', async ({ page }) => {
+  await placeSave(page, { ...facing(ROUTINES.merchant.stops[0]!, 2.2), hour: 5.45 })
+  await page.goto('/')
+  await resume(page)
+  await expect(page.getByTestId('notices')).toContainText('夜が明けた', { timeout: 30_000 })
+  await expect(page.getByTestId('hint')).toBeHidden()
+  await page.keyboard.press('KeyI')
+  await expect(page.getByTestId('period')).toHaveText('朝')
+})
+
 test('商人と売り買いし、装備を替え、読み直しても続きから始められる', async ({ page }) => {
   await placeSave(page, {
-    ...facing(PEOPLE.merchant.stops[0]!, 2.2), gold: 200,
+    ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 200,
     items: { ironSword: 1, blackSword: 1, kiteShield: 1, leatherArmor: 1, potion: 1, bronzeShard: 1 }
   })
   await page.goto('/')
@@ -221,7 +232,7 @@ test('癒やしの魔術で傷が塞がり、祠で祈ると全快して旅が�
 
 test('最後の依頼を報告すると結びが流れ、読み終えると旅を続けられる', async ({ page }) => {
   await placeSave(page, {
-    ...facing(PEOPLE.keeper.stops[0]!, 2.2), beastSlain: true,
+    ...facing(ROUTINES.keeper.stops[0]!, 2.2), beastSlain: true,
     quests: { hounds: { stage: 'done', count: 5 }, ruins: { stage: 'done', count: 3 }, bronzeEater: { stage: 'ready', count: 1 } }
   })
   await page.goto('/')

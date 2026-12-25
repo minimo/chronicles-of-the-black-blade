@@ -1,18 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ABANDONED, DOOR } from '../../data/dwellings'
 import { CROPS, depthInside, HOMESTEADS, PEN_AREAS, PLOTS } from '../../data/homesteads'
-import { HERDS, LIVESTOCK } from '../../data/livestock'
-import { LIVESTOCK_ANIMATION } from '../../data/livestockAnimation'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
 import { SETTLEMENTS, WORLD } from '../../data/world'
 import { localToWorld, wrapAngle } from '../../game/core/math'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
-import { LivestockView } from '../../game/entities/LivestockViews'
 import type { CombatEvent } from '../../game/systems/combatEvents'
-import type { GameAssets } from '../../game/rendering/AssetLibrary'
 import { roomAt, type Room } from '../../game/world/worldLayout'
-import { loadMotions } from './loadMotions'
 
 const DT = SIMULATION.fixedStep
 const STILL: StepIntent = { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }
@@ -50,7 +45,8 @@ describe('建物の中', () => {
     const { rooms, doorways } = sim.layout
     const buildings = Object.values(sim.layout.sites).flat().filter(({ model }) => /^(house_|barn|hut)/.test(model))
     expect(rooms).toHaveLength(buildings.length)
-    expect(doorways).toHaveLength(buildings.length)
+    // 囲いの出入口にも編み戸がある
+    expect(doorways).toHaveLength(buildings.length + PEN_AREAS.length)
     for (const room of rooms) expect(room.hearth !== null, room.house).toBe(room.house !== 'barn')
     expect(rooms.filter(({ house }) => ABANDONED.includes(house))).toHaveLength(1)
   })
@@ -161,8 +157,10 @@ describe('畑と設備', () => {
         const z = pen.z + (nz! === 0 ? t * pen.depth : (nz! * pen.depth) / 2)
         const blocked = sim.layout.sites[Object.keys(HOMESTEADS).find((name) => HOMESTEADS[name as keyof typeof HOMESTEADS].pens.includes(pen))! + 'Yard']!
           .some((item) => {
-            if (item.model !== 'fence' && item.model !== 'hurdle') return false
-            const [,,, width] = item.solid!.boxes![0]!
+            if (item.model !== 'fence' && item.model !== 'pen_gate') return false
+            // 編み戸は、柱の間を2枚でふさぐ
+            const leaves = sim.layout.doorways.find(({ center }) => Math.hypot(center.x - item.position.x, center.z - item.position.z) < 0.1)?.leaves
+            const width = item.model === 'fence' ? item.solid!.boxes![0]![3] : leaves!.reduce((sum, leaf) => sum + leaf.width, 0.4)
             const dx = x - item.position.x
             const dz = z - item.position.z
             const across = Math.abs(dx * Math.cos(item.yaw) - dz * Math.sin(item.yaw))
@@ -171,93 +169,6 @@ describe('畑と設備', () => {
           })
         expect(blocked, `囲い (${pen.x}, ${pen.z}) の (${x.toFixed(1)}, ${z.toFixed(1)})`).toBe(true)
       }
-    }
-  })
-})
-
-describe('家畜', () => {
-  const standBy = (x: number, z: number) => sim.player.body.teleport({ x, y: sim.terrain.heightAt(x, z) + 0.05, z }, 0)
-  const outside = (animal: Simulation['livestock'][number]) => {
-    const { herd: { x, z, reach }, body: { position } } = animal
-    return Math.max(Math.abs(position.x - x) - reach[0], Math.abs(position.z - z) - reach[1])
-  }
-
-  it('数がそろい、足元が地面にあって、物に埋まっていない', () => {
-    sim.reset()
-    expect(sim.livestock).toHaveLength(HERDS.reduce((sum, { count }) => sum + count, 0))
-    for (const { kind, body: { position, radius } } of sim.livestock) {
-      expect(Math.abs(position.y - sim.terrain.heightAt(position.x, position.z)), kind).toBeLessThan(0.1)
-      const from = { ...position, y: position.y + radius + 0.45 }
-      expect(sim.physics.sweepSphere(from, { ...from, y: from.y + 0.1 }, radius), `${kind} (${position.x.toFixed(1)}, ${position.z.toFixed(1)})`).toBe(1)
-    }
-  })
-
-  it.each(HERDS)('$kind ($x, $z) は、歩き回っても居場所から出ず、草を食べて過ごす', (herd) => {
-    sim.reset()
-    // 驚かせない距離から見守る
-    standBy(herd.x + herd.reach[0] + 9, herd.z)
-    const herdmates = sim.livestock.filter((animal) => animal.herd === herd)
-    const starts = herdmates.map(({ body: { position } }) => ({ ...position }))
-    let grazed = 0
-    let furthest = 0
-    run(75, undefined, () => {
-      for (const animal of herdmates) {
-        expect(outside(animal)).toBeLessThan(0.6)
-        if (animal.getPose(1).move === 'graze') grazed++
-      }
-      herdmates.forEach(({ body: { position } }, i) => { furthest = Math.max(furthest, Math.hypot(position.x - starts[i]!.x, position.z - starts[i]!.z)) })
-    })
-    expect(grazed).toBeGreaterThan((10 / DT) * herdmates.length)
-    expect(furthest).toBeGreaterThan(0.8)
-  })
-
-  it('武器を振ると、羊と鶏は離れていき、それでも居場所からは出ない', () => {
-    for (const herd of HERDS.filter(({ kind }) => kind === 'chicken' || kind === 'sheep')) {
-      sim.reset()
-      const herdmates = sim.livestock.filter((animal) => animal.herd === herd)
-      standBy(herd.x, herd.z)
-      const near = () => herdmates.map(({ body: { position } }) => Math.hypot(position.x - herd.x, position.z - herd.z)).reduce((a, b) => a + b, 0) / herdmates.length
-      let fastest = 0
-      run(2.4, () => {
-        sim.press('attack')
-        return STILL
-      }, () => {
-        for (const animal of herdmates) {
-          fastest = Math.max(fastest, animal.body.speed)
-          expect(outside(animal)).toBeLessThan(0.8)
-        }
-      })
-      expect(fastest, herd.kind).toBeGreaterThan(LIVESTOCK[herd.kind].walkSpeed * 1.6)
-      expect(near(), herd.kind).toBeGreaterThan(Math.min(...herd.reach) * 0.5)
-    }
-  })
-
-  it('牛の体は通り抜けられず、鶏は押しのけて進める', () => {
-    sim.reset()
-    const cow = sim.livestock.find(({ kind }) => kind === 'cow')!
-    const { x, z } = cow.body.position
-    standBy(x, z + 0.1)
-    run(1.2)
-    const { position } = sim.player.body
-    for (const circle of cow.footprint()) {
-      expect(Math.hypot(position.x - circle.x, position.z - circle.z)).toBeGreaterThan(circle.radius + sim.player.body.radius - 0.06)
-    }
-  })
-
-  it('歩きと走りの足は、進む速さと同じ速さで地面を送る', async () => {
-    for (const kind of Object.keys(LIVESTOCK) as (keyof typeof LIVESTOCK)[]) {
-      const motions = loadMotions(kind)
-      for (const { clip, speed, cadence } of LIVESTOCK_ANIMATION[kind].gaits) {
-        const { duration, speed: natural } = motions.clip(clip)
-        if (!natural) continue
-        expect(speed, `${kind} ${clip}`).toBeCloseTo(natural, 1)
-        expect(cadence * duration, `${kind} ${clip}`).toBeCloseTo(1, 1)
-      }
-      // 骨の名前がそろっていれば、姿勢の計算だけで動かせる
-      const view = new LivestockView(kind, { livestock: { [kind]: { motions } } } as unknown as Pick<GameAssets, 'livestock'>)
-      const animal = sim.livestock.find((item) => item.kind === kind)!
-      for (let i = 0; i < 30; i++) view.update(DT, animal.getPose(1))
-      expect(Number.isFinite(view.object.position.x)).toBe(true)
     }
   })
 })

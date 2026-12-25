@@ -62,6 +62,19 @@ export interface Doorway {
   leaves: DoorLeaf[]
 }
 
+/** 腰掛けか寝台。position は、座れば足元、寝れば寝る面の中央 */
+export interface Perch {
+  position: Vec3
+  yaw: number
+}
+
+/** 井戸。pulley は縄を掛ける軸木の下 */
+export interface Well {
+  position: Vec3
+  yaw: number
+  pulley: Vec3
+}
+
 /** 入ることのできる建物の中。center は床の中央 */
 export interface Room {
   center: Vec3
@@ -72,6 +85,8 @@ export interface Room {
   furniture: PlacedObject
   /** 炉の火の位置。炉のない建物では null */
   hearth: Vec3 | null
+  beds: Perch[]
+  seats: Perch[]
   /** 建物の模型の名前 */
   house: string
 }
@@ -93,6 +108,7 @@ export interface WorldLayout {
   doorways: Doorway[]
   /** 煙の出る所 */
   chimneys: { model: string, position: Vec3 }[]
+  wells: Well[]
   footprints: Footprint[]
 }
 
@@ -107,6 +123,10 @@ interface Parts {
   room?: { width: number, depth: number, floor: number, height: number }
   hearth?: Vec3Tuple
   chimney?: Vec3Tuple
+  pulley?: Vec3Tuple
+  /** 位置と、体の正面か足の向く角度 */
+  beds?: [number, number, number, number][]
+  seats?: [number, number, number, number][]
 }
 const PARTS = structureParts as unknown as Record<string, Parts | undefined>
 /** 後から足した物や畑の周りで、木と岩を取り除く幅 (m) */
@@ -142,7 +162,11 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
   return {
     blocks, furnishings, idols, masonry, chests, tablets, rooms,
     sites: { ...sites, ...yards },
-    doorways: buildings.flatMap(({ placed }) => createDoorway(placed)),
+    doorways: [...buildings.map(({ placed }) => placed), ...late].flatMap(createDoorway),
+    wells: [...buildings.map(({ placed }) => placed), ...late].flatMap(({ model, position, yaw, scale }) => {
+      const pulley = PARTS[model]?.pulley
+      return pulley ? [{ position, yaw, pulley: localToWorld(scaled(pulley, scale), position, yaw) }] : []
+    }),
     chimneys: [...buildings.map(({ placed }) => placed), ...late].flatMap(({ model, position, yaw, scale }) => {
       const chimney = PARTS[model]?.chimney
       return chimney ? [{ model, position: localToWorld(scaled(chimney, scale), position, yaw) }] : []
@@ -180,7 +204,10 @@ function createRoom ({ room }: Placement, { model, position, yaw, scale }: Place
   const { width, depth, floor, height } = parts.room
   const furniture = room ?? ROOM_MODELS[model]
   if (!furniture) throw new Error(`部屋の家具が決まっていません: ${model}`)
+  const perches = (places: Parts['beds'] = []) => places.map(([x, y, z, turn]): Perch =>
+    ({ position: localToWorld([x * scale, y * scale, z * scale], position, yaw), yaw: yaw + turn }))
   return [{
+    beds: perches(PARTS[furniture]?.beds), seats: perches(PARTS[furniture]?.seats),
     house: model, yaw, width: width * scale, depth: depth * scale, height: height * scale,
     center: { ...position, y: position.y + floor * scale },
     furniture: { model: furniture, position, yaw, scale, solid: SOLIDS[furniture] ?? null, reach: 0 },

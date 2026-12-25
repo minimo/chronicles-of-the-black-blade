@@ -25,6 +25,7 @@ const metrics = computed(() => {
   if (!s) return []
   return [
     ['fps', s.fps.toFixed(0)],
+    ['hour', s.hour.toFixed(2)],
     ['x', s.position.x.toFixed(2)],
     ['y', s.position.y.toFixed(2)],
     ['z', s.position.z.toFixed(2)],

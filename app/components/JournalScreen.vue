@@ -70,6 +70,7 @@ watch(() => store.journal?.page, focusFirst)
           <div class="grid content-start gap-4">
             <h2 data-testid="journal-name" class="border-b border-[#7d6138]/50 pb-2 text-xl tracking-widest">{{ store.journal.name }}</h2>
             <dl class="grid grid-cols-[1fr_auto] gap-y-2">
+              <dt>時刻</dt><dd data-testid="period" class="text-right">{{ store.journal.period }}</dd>
               <dt>攻撃力</dt><dd data-testid="attack" class="text-right tabular-nums">{{ store.journal.attack }}</dd>
               <dt>防御力</dt><dd data-testid="defense" class="text-right tabular-nums">{{ store.journal.defense }}</dd>
               <dt>金貨</dt><dd data-testid="gold" class="text-right tabular-nums">{{ store.journal.gold }}</dd>

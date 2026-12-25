@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { PEOPLE } from '../../data/people'
+import { ROUTINES } from '../../data/routines'
 import { facing, placeSave } from './savedGame'
 
 // 実機の代わりに、ブラウザが返すコントローラーの状態を差し替えて確認する
@@ -223,7 +223,7 @@ test('コントローラーからマウスへ持ち替えると、案内とマ�
 
 test('コントローラーだけで、会話、買い物、装備の変更、魔術の切り替えができる', async ({ page }) => {
   await placeSave(page, {
-    ...facing(PEOPLE.merchant.stops[0]!, 2.2), gold: 200,
+    ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 200,
     items: { ironSword: 1, steelSword: 1, kiteShield: 1, leatherArmor: 1, mailArmor: 1, plateArmor: 1, potion: 2, woodenBird: 1, bronzeFinger: 1 }
   })
   await open(page, 'continue')

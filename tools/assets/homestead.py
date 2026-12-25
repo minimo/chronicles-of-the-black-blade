@@ -1,4 +1,4 @@
-"""家の外の暮らしの道具。水、食べ物、火、家畜、洗い物、片付けのための物と、畑の作物"""
+"""家の外の暮らしの道具。水、食べ物、火、家畜、洗い物、片付けのための物、手に持つ道具、畑の作物"""
 import math
 
 import numpy as np
@@ -41,12 +41,13 @@ def clothesline():
 
 
 def washtub():
-    """洗い桶と、手桶を載せた台"""
+    """洗い桶と、畳んだ布を載せた台。洗い板は、洗う人の立つ -Y の側へもたせる"""
     k = Kit('washtub', 203)
     cask(k, 0, 0, 0, 0.5, 0.5, open_=True)
-    k.box('planks', (0.06, 0.28, 0.52), (0.36, 0.04, 0.66), rotation('X', -24), grain=2)
+    k.box('planks', (0.06, -0.28, 0.52), (0.36, 0.04, 0.6), rotation('X', 24), grain=2)
     for i in range(6):
-        k.box('timber', (0.06, 0.2 + i * 0.028, 0.36 + i * 0.066), (0.3, 0.022, 0.022), rotation('X', -24), bevel=0.004, wobble=0)
+        k.box('timber', (0.06, -0.2 - i * 0.028, 0.36 + i * 0.066), (0.3, 0.022, 0.022), rotation('X', 24), bevel=0.004, wobble=0)
+    k.box('linen', (0.05, -0.215, 0.5), (0.25, 0.035, 0.32), rotation('X', 24), bevel=0.012, wobble=0.05, step=0.05)
     k.box('planks', (1.05, 0.05, 0.4), (0.8, 0.4, 0.05), grain=0)
     for sx in (0.75, 1.35):
         k.box('timber', (sx, 0.05, 0.16), (0.06, 0.34, 0.46))
@@ -288,11 +289,10 @@ def sawbuck():
 
 
 def chopblock():
-    """薪割り台と、割りかけの薪"""
+    """薪割り台と、割った薪。斧は割る人が持ってくる"""
     k = Kit('chopblock', 231)
     k.log((0, 0, -0.1), (0, 0, 0.46), 0.32, segments=16, rows=4)
-    k.log((-0.08, 0.02, 0.5), (0.36, -0.2, 1.06), 0.019, segments=7)
-    k.box('iron', (-0.1, 0.03, 0.51), (0.19, 0.035, 0.11), rotation('Z', -26) @ rotation('Y', 40), bevel=0.008, wobble=0)
+    k.beam((0.02, 0.02, 0.45), (0.03, 0.0, 0.74), 0.13, 0.1, 'timber', bevel=0.02)
     for i in range(15):
         a, r = k.rng.uniform(0.4, 5.6), k.rng.uniform(0.55, 1.15)
         p = np.array([math.sin(a) * r, -math.cos(a) * r, 0.06])
@@ -370,17 +370,30 @@ def turnip(k, center, r, spin):
     k.lathe('turnip', [(0.004, -r * 1.35), (r * 0.3, -r * 0.8), (r * 0.9, -r * 0.25), (r, r * 0.15), (r * 0.6, r * 0.6), (0.01, r * 0.7)], center, 9, 0.02, rotation('Z', spin) @ rotation('X', 50))
 
 
-def hurdle():
-    """囲いの出入口をふさぐ、編んだ戸。幅 1.9m"""
-    k = Kit('hurdle', 243)
-    for x in (-0.95, 0.95):
-        k.log((x, 0, -0.5), (x, 0, 1.3), 0.07, segments=8, point=0.1)
+GATE_LEAF = (1.4, 1.25)
+
+
+def pen_gate():
+    """囲いの出入口。柱2本の間に、内側へ開く編み戸を2枚付ける。幅は柵1枚分"""
+    k = Kit('pen_gate', 243)
+    for x in (-1.5, 1.5):
+        k.log((x, 0, -0.5), (x, 0, 1.42), 0.075, segments=8, point=0.1)
+        k.solid_cylinder((x, 0, -0.3), 0.09, 1.7)
+    k.door('gate_leaf', (-1.42, 0, 0), 0.0, 1, *GATE_LEAF)
+    k.door('gate_leaf', (1.42, 0, 0), 180.0, -1, *GATE_LEAF)
+    return k
+
+
+def gate_leaf():
+    """蝶番を原点に、+X へ伸びる編み戸"""
+    k = Kit('gate_leaf', 244)
+    width, height = GATE_LEAF
+    for x in (0.05, width - 0.05):
+        k.log((x, 0, 0.12), (x, 0, height), 0.034, segments=7)
     for i in range(5):
-        k.log((-0.9, 0.0, 0.2 + i * 0.21), (0.9, 0.0, 0.22 + i * 0.21), 0.028, segments=6)
-    for x in (-0.45, 0.45):
-        k.box('timber', (x, 0.04, 0.62), (0.06, 0.03, 1.0))
-    k.beam((-0.86, -0.04, 0.2), (0.86, -0.04, 1.04), 0.03, 0.06, roll=(0, 1, 0))
-    k.solid_box((0, 0, 0.35), (2.0, 0.16, 1.5))
+        k.log((0.03, 0, 0.22 + i * 0.22), (width - 0.02, 0, 0.24 + i * 0.22), 0.026, segments=6)
+    k.box('timber', (width / 2, 0.04, 0.66), (0.06, 0.03, 0.98))
+    k.beam((0.08, -0.04, 0.22), (width - 0.08, -0.04, 1.12), 0.03, 0.06, roll=(0, 1, 0))
     return k
 
 
@@ -394,6 +407,95 @@ def tools():
         tool(k, (-0.55 + i * 0.3, -0.22, 0.0), (0.02, 0.36, 1.5), head)
     k.lathe('planks', [(0.01, 0.0), (0.14, 0.0), (0.17, 0.27), (0.15, 0.27), (0.13, 0.06), (0.01, 0.05)], (0.75, -0.25, 0), 14)
     k.solid_box((0, 0.1, 0.5), (1.8, 0.5, 1.2))
+    return k
+
+
+# ---- 手に持つ道具 ----
+# 柄のある物は、刃を原点に、柄を +Z へ伸ばす。刃は +Y を向く。提げる物は、持ち手の頂点を原点にする
+
+def hoe():
+    k = Kit('hoe', 301)
+    k.log((0, 0, 0.02), (0, 0, 1.42), 0.016, segments=7, rows=5, rough=0.1)
+    k.box('iron', (0, 0.075, 0.005), (0.17, 0.2, 0.012), rotation('X', -24), bevel=0.004, wobble=0)
+    k.lathe('iron', [(0.018, 0.0), (0.026, 0.01), (0.025, 0.07), (0.018, 0.075)], segments=9)
+    return k
+
+
+def axe():
+    k = Kit('axe', 303)
+    k.log((0, 0, -0.03), (0, -0.01, 0.8), 0.017, segments=7, rows=5, rough=0.08)
+    outline = [(-0.045, -0.035), (0.05, -0.028), (0.15, -0.075), (0.165, 0.0), (0.15, 0.07), (0.05, 0.028), (-0.045, 0.035)]
+    for x, flip in ((0.02, False), (-0.02, True)):
+        # 刃先へ向けて薄くする
+        face = [(x * (0.12 if y > 0.1 else 1), y, z) for y, z in outline]
+        k.add('iron', face, [tuple(range(7))[::-1] if flip else tuple(range(7))], np.array(outline))
+    for i in range(7):
+        a, b = outline[i], outline[(i + 1) % 7]
+        w = [0.02 * (0.12 if y > 0.1 else 1) for y in (a[0], b[0])]
+        k.add('iron', [(w[0], *a), (-w[0], *a), (-w[1], *b), (w[1], *b)], [(0, 1, 2, 3)], np.zeros((4, 2)))
+    return k
+
+
+def handle_arc(k, radius, drop, material, thick):
+    """持ち手の弧。頂点が原点で、両端は drop だけ下の、左右 radius の所"""
+    a = np.linspace(-np.pi / 2, np.pi / 2, 13)
+    k.tube(material, np.stack([np.sin(a) * radius, a * 0, (np.cos(a) - 1) * drop], 1), np.full(13, thick), 6, up=(0, 1, 0))
+
+
+def pail(name='pail', top=0.19):
+    """水を汲む手桶"""
+    k = Kit(name, 305)
+    handle_arc(k, 0.148, top, 'iron', 0.006)
+    low = -top - 0.24
+    k.lathe('planks', [(0.01, low), (0.115, low), (0.15, -top + 0.015), (0.134, -top + 0.015), (0.105, low + 0.03), (0.01, low + 0.03)], segments=16)
+    for t in (0.2, 0.75):
+        r = 0.115 + 0.035 * t + 0.003
+        k.lathe('iron', [(r, low + 0.255 * t - 0.012), (r + 0.004, low + 0.255 * t), (r, low + 0.255 * t + 0.012)], segments=16)
+    return k
+
+
+def pail_water():
+    k = Kit('pail_water', 306)
+    k.lathe('water', [(0.13, -0.235), (0.01, -0.235)], segments=16)
+    return k
+
+
+def basket():
+    """枝を編んだ手籠。餌や菜を入れる"""
+    k = Kit('basket', 307)
+    handle_arc(k, 0.19, 0.27, 'timber', 0.011)
+    k.lathe('straw', [(0.01, -0.43), (0.15, -0.43), (0.19, -0.35), (0.2, -0.27), (0.183, -0.27), (0.17, -0.34)], segments=18, rough=0.05)
+    for z, r in ((-0.41, 0.166), (-0.36, 0.193), (-0.31, 0.203), (-0.27, 0.202)):
+        a = np.linspace(0, 2 * np.pi, 25)
+        k.tube('timber', np.stack([np.sin(a) * r, -np.cos(a) * r, z + np.sin(a * 9) * 0.004], 1), np.full(25, 0.009), 5)
+    k.lathe('grain', [(0.178, -0.315), (0.1, -0.295), (0.01, -0.285)], segments=16, rough=0.06)
+    return k
+
+
+def hay():
+    """胸の前に抱える、ひと抱えの干し草"""
+    k = Kit('hay', 309)
+    k.lathe('hay', [(0.02, -0.36), (0.16, -0.34), (0.205, -0.15), (0.17, 0.0), (0.21, 0.17), (0.17, 0.35), (0.02, 0.37)], segments=14, rough=0.2, turn=rotation('Y', 90))
+    for i in range(230):
+        a, x = k.rng.uniform(0, 6.28), k.rng.uniform(-0.38, 0.38)
+        out = np.array([0, math.cos(a), math.sin(a)])
+        start = np.array([x, 0, 0]) + out * 0.17
+        blade(k, ('straw', 'grain', 'sawdust')[i % 3], [start, start + out * 0.04 + [k.rng.uniform(-0.1, 0.1), 0, 0], start + out * k.rng.uniform(0.05, 0.1) + [k.rng.uniform(-0.2, 0.2), 0, -0.02]], 0.008, (0, -math.sin(a), math.cos(a)))
+    a = np.linspace(0, 2 * np.pi, 19)
+    k.tube('cloth', np.stack([a * 0, np.sin(a) * 0.178, np.cos(a) * 0.178], 1), np.full(19, 0.01), 5, up=(1, 0, 0))
+    return k
+
+
+def blanket():
+    """横になった人に掛ける毛布。原点は寝台の面の中央で、頭は +Y の側"""
+    k = Kit('blanket', 311)
+    u, v = np.meshgrid(np.linspace(-1, 1, 19), np.linspace(0, 1, 21))
+    # 肩から腰、膝、つま先へと低くなる山
+    ridge = np.interp(v, [0, 0.12, 0.45, 0.8, 0.95, 1], [0.27, 0.32, 0.29, 0.22, 0.26, 0.06])
+    side = np.clip(1 - np.abs(u) ** 2.6, 0, 1) ** 0.7
+    grid = np.stack([u * (0.5 - 0.03 * v), 0.42 - v * 1.36, 0.01 + ridge * side], -1)
+    grid[..., 2] += noise3(grid, 3.2, 7) * 0.02 * side
+    k.surface('cloth', grid, np.stack([u * 0.5, v * 1.36], -1) / 1.6, True)
     return k
 
 
@@ -486,6 +588,7 @@ def herbs():
 BUILDERS = {
     'clothesline': clothesline, 'washtub': washtub, 'trough': trough, 'manger': lambda: trough('manger', True), 'coop': coop, 'shed': shed,
     'oven': oven, 'kiln': kiln, 'outhouse': outhouse, 'skeps': skeps, 'dryrack': dryrack, 'dungheap': dungheap, 'sawbuck': sawbuck,
-    'chopblock': chopblock, 'scarecrow': scarecrow, 'wheels': wheels, 'grindstone': grindstone, 'barrow': barrow, 'hurdle': hurdle, 'tools': tools,
+    'chopblock': chopblock, 'scarecrow': scarecrow, 'wheels': wheels, 'grindstone': grindstone, 'barrow': barrow, 'pen_gate': pen_gate, 'gate_leaf': gate_leaf, 'tools': tools,
+    'hoe': hoe, 'axe': axe, 'pail': pail, 'pail_water': pail_water, 'well_pail': lambda: pail('well_pail', 0.24), 'basket': basket, 'hay': hay, 'blanket': blanket,
     'furrow': furrow, 'crop_barley': barley, 'crop_cabbage': cabbage, 'crop_turnip': turnips, 'crop_herb': herbs
 }

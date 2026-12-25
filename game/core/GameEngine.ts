@@ -2,6 +2,7 @@ import { AUDIO } from '../../data/audio'
 import { BALANCE } from '../../data/balance'
 import { CAMERA } from '../../data/camera'
 import { ROOM } from '../../data/dwellings'
+import { CLOCK } from '../../data/daylight'
 import { EFFECTS } from '../../data/effects'
 import type { ItemId } from '../../data/items'
 import type { QuestId } from '../../data/quests'
@@ -38,7 +39,7 @@ import { FixedStepLoop } from './FixedStepLoop'
 import { damp, wrapAngle } from './math'
 import { SaveStore } from './SaveStore'
 import { Simulation } from './Simulation'
-import { describeJournal, describePlay, describeSave, LEANING_NOTICES, noticesFor, progressNotice, questCounts } from './snapshots'
+import { dayNotices, describeJournal, describePlay, describeSave, LEANING_NOTICES, noticesFor, progressNotice, questCounts } from './snapshots'
 
 /** 読み込みの進み具合のうち、ファイルの取得が占める割合。残りは描画の準備 */
 const DOWNLOAD_SHARE = 0.5
@@ -88,6 +89,8 @@ export class GameEngine {
   private indoors = 0
   /** 最後に知らせた、均衡の傾きと依頼の進み具合 */
   private leaning: Leaning = 'even'
+  /** 日暮れと夜明けを最後に確かめた時刻 */
+  private noticedHour: number = CLOCK.start
   private questCounts = new Map<QuestId, number>()
   private target: Enemy | null = null
   private shake = 0
@@ -130,7 +133,7 @@ export class GameEngine {
     const footing: Footing = { groundHeight: (x, z, fromY) => physics.groundHeight(x, z, fromY), onStep: this.handleFootfall }
     this.playerView = new AdventurerView(assets.heroMotions, assets, footing)
     this.enemyViews = new EnemyViews(enemies, assets, footing)
-    this.villagerViews = new VillagerViews(villagers, assets, footing, (position) => this.sound.hammer(position))
+    this.villagerViews = new VillagerViews(villagers, assets, this.world.materials, layout.wells, footing, (work, position) => this.sound.work(work, position))
     this.livestockViews = new LivestockViews(livestock, assets, footing)
     this.renderer.scene.add(
       this.world.object, this.playerView.object, this.enemyViews.object, this.villagerViews.object, this.livestockViews.object,
@@ -343,12 +346,13 @@ export class GameEngine {
 
   /** 進行を入れ替えた後、表示の側に残っている前の旅の状態を捨てる */
   private settle (yaw: number): void {
-    const { adventure, player } = this.simulation
+    const { adventure, clock, player } = this.simulation
     this.dialogue = null
     this.target = null
     this.defeatedFor = 0
     this.shownBalance = adventure.balance.value
     this.leaning = adventure.balance.leaning
+    this.noticedHour = clock.hour
     this.indoors = roomAt(this.simulation.layout.rooms, player.body.position) ? 1 : 0
     this.questCounts = questCounts(this.simulation)
     this.loop.reset()
@@ -595,7 +599,9 @@ export class GameEngine {
     const flying = {
       orbs: projectiles.active.map((orb) => orb.positionAt(this.alpha)), bolts: bolts.active.map((bolt) => bolt.positionAt(this.alpha))
     }
+    this.renderer.setHour(this.simulation.clock.hour)
     this.showBalance(dt)
+    this.world.setDaylight(this.renderer.daylight)
     this.effects.update(dt, {
       player: pose,
       foes: this.simulation.enemies,
@@ -624,9 +630,11 @@ export class GameEngine {
     this.renderer.setBalance(this.shownBalance)
   }
 
-  /** 均衡の傾きと依頼の進み具合が変わったら知らせる */
+  /** 均衡の傾き、時刻、依頼の進み具合が変わったら知らせる */
   private noticeProgress (): void {
-    const { leaning } = this.simulation.adventure.balance
+    const { adventure: { balance: { leaning } }, clock: { hour } } = this.simulation
+    dayNotices(this.noticedHour, hour).forEach((notice) => this.events.emit('noticed', notice))
+    this.noticedHour = hour
     if (leaning !== this.leaning) this.events.emit('noticed', { tone: 'balance', text: LEANING_NOTICES[leaning] })
     this.leaning = leaning
     const counts = questCounts(this.simulation)

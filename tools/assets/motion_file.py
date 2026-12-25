@@ -9,9 +9,9 @@ from gltf_motion import matrix_to_quat
 ROOT_RANGE = 4.0
 
 
-def write(path, names, parents, rest_position, rest_rotation, clips):
-    """rest_* は基準姿勢のモデル座標。clips の各要素は name, rotation (時刻, 骨, 3, 3), root (時刻, 3), duration など"""
-    header = {'rootRange': ROOT_RANGE, 'bones': [], 'clips': []}
+def write(path, names, parents, rest_position, rest_rotation, clips, more=None):
+    """rest_* は基準姿勢のモデル座標。clips の各要素は name, rotation (時刻, 骨, 3, 3), root (時刻, 3), duration など。more は見出しに添える値"""
+    header = {'rootRange': ROOT_RANGE, **(more or {}), 'bones': [], 'clips': []}
     for i, name in enumerate(names):
         header['bones'].append({
             'name': name, 'parent': parents[i],

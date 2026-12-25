@@ -4,7 +4,6 @@ import {
 import { PALETTE } from '../../data/rendering'
 import { WORLD } from '../../data/world'
 import type { GameAssets, Surface } from '../rendering/AssetLibrary'
-import { SUN_DIRECTION } from '../rendering/atmosphere'
 import { PACKED_NORMAL, patch } from '../rendering/shaderPatch'
 
 type Shader = WebGLProgramParametersWithUniforms
@@ -307,8 +306,7 @@ export function createFoliageMaterial (options: FoliageOptions): MeshStandardMat
     shader.fragmentShader = patch(shader.fragmentShader, '#include <lights_fragment_end>', `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
       {
-        vec3 sunView = normalize((viewMatrix * vec4(${SUN_DIRECTION.x.toFixed(4)}, ${SUN_DIRECTION.y.toFixed(4)}, ${SUN_DIRECTION.z.toFixed(4)}, 0.0)).xyz);
-        float through = pow(clamp(dot(-geometryViewDir, sunView), 0.0, 1.0), 3.0) + 0.18;
+        float through = pow(clamp(dot(-geometryViewDir, directionalLights[0].direction), 0.0, 1.0), 3.0) + 0.18;
         float lit = 1.0;
         #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
           lit = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity,

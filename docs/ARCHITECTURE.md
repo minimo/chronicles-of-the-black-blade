@@ -9,14 +9,14 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 | --- | --- |
 | `game/core` | 進行 (`Simulation`)、エンジン本体、画面へ渡す内容 (`snapshots`)、ブラウザへの保存 (旅は `SaveStore`、設定は `SettingsStore`)、固定ステップ、イベント、数学関数 |
 | `game/input` | 入力機器をアクションへ変換。機器ごとに `InputSource` を実装し (`KeyboardMouseInput`, `GamepadInput`)、`CombinedInput` で1つにまとめる |
-| `game/systems` | 物理ワールド、追従カメラ、攻撃の軌道、命中判定、魔力の弾 (敵は `Projectiles`、主人公は `Bolts`)、音の入口 (`SoundSystem`)、コントローラーの震え (`rumble`)。旅の進み (`Adventure`) と、その部品の所持品 (`Inventory`)、依頼 (`QuestLog`)、均衡 (`CosmicBalance`)、会話と商店 (`conversation`)、触れられる物 (`interactions`)、保存の形式 (`saveData`) |
-| `game/ai` | 敵の知覚と障害物回避 |
+| `game/systems` | 物理ワールド、追従カメラ、攻撃の軌道、命中判定、魔力の弾 (敵は `Projectiles`、主人公は `Bolts`)、音の入口 (`SoundSystem`)、コントローラーの震え (`rumble`)。旅の進み (`Adventure`) と、その部品の所持品 (`Inventory`)、依頼 (`QuestLog`)、均衡 (`CosmicBalance`)、会話と商店 (`conversation`)、触れられる物 (`interactions`)、保存の形式 (`saveData`)。世界の時刻 (`Clock`) |
+| `game/ai` | 敵の知覚と障害物回避、住人の道を探す `PathFinder` |
 | `game/audio` | 音の出口と残響 (`SoundStage`)、録音の再生 (`SoundBank`)、合成音 (`Synth`)、風と焚き火 (`Ambience`)、曲 (`Music`) |
 | `game/animation` | 動きのファイルの再生 (`MotionSet`)、姿勢の混合 (`Pose`)、歩行 (`Locomotion`)、向きを保った歩行 (`DirectionalWalk`)、足の踏み替え (`StanceStep`、向き直るときは `StanceTurn`)、切り替え (`Inertia`)、骨の計算と IK (`Skeleton`)、接地の検出 (`FootSensor`)、坂への足の合わせ (`GroundFit`)、モデルへの書き込み (`SkinnedModel`)。主人公とすべての敵で共用する |
-| `game/entities` | 主人公 (`Player`)、敵に共通の状態機械 (`EnemyBase`) と種類ごとの戦い方 (`Hound`, `Marauder`, `Wraith`, `Beast`)、共通の体 (`CharacterBody`)、見た目 (`AdventurerView`, `HeroMotion`, `ClothCape`、敵は `EnemyViews` がまとめる)、村人 (`Villager`、`VillagerViews`)、家畜 (`Livestock`、`LivestockViews`)、戸 (`Door`) |
+| `game/entities` | 主人公 (`Player`)、敵に共通の状態機械 (`EnemyBase`) と種類ごとの戦い方 (`Hound`, `Marauder`, `Wraith`, `Beast`)、共通の体 (`CharacterBody`)、見た目 (`AdventurerView`, `HeroMotion`, `ClothCape`、敵は `EnemyViews` がまとめる)、住人 (`Villager`、`VillagerViews`。手に持つ道具 (`HandTools`)、揺れる物 (`Pendulum`)、井戸の釣瓶 (`WellView`)、まく餌と水 (`Crumbs`))、家畜 (`Livestock`、`LivestockViews`)、戸 (`Door`) |
 | `game/world` | 地形、道、配置の決定 (`worldLayout`)、コライダー、世界の描画 (`WorldView`。構造物、建物の中 (`DwellingView`)、畑 (`FieldView`)、煙突の煙 (`SmokeView`)、遺跡、宝箱と石板、均衡で育つ結晶と草、森、下草、炎、遠景、材質)、手帳の地図 (`mapImage`) |
-| `game/rendering` | 素材の読み込み、レンダラー、空、霧、太陽光と影、画面効果、解像度の自動調整、リソース解放 |
-| `data` | 調整値、世界の配置 (`world.ts`)、暮らしの設備と畑と囲い (`homesteads.ts`)、部屋と戸 (`dwellings.ts`)、家畜 (`livestock.ts`)、素材と一緒に書き出した当たり判定と軌道 (`*.json`) |
+| `game/rendering` | 素材の読み込み、レンダラー、空、霧、時刻ごとの光 (`daylight`)、太陽と月の光と影、画面効果、解像度の自動調整、リソース解放 |
+| `data` | 調整値、世界の配置 (`world.ts`)、暮らしの設備と畑と囲い (`homesteads.ts`)、部屋と戸 (`dwellings.ts`)、家畜 (`livestock.ts`)、住人の人となり (`people.ts`) と1日 (`routines.ts`)、時刻と光 (`daylight.ts`)、素材と一緒に書き出した当たり判定と軌道 (`*.json`) |
 | `public/assets`, `tools/assets` | 加工済みの素材と、その生成スクリプト ([ASSETS.md](ASSETS.md)) |
 | `app` | タイトル、序文、HUD、会話と商店、手帳 (所持品、依頼、地図)、ポーズ。エンジンの起動と破棄は `useGameEngine` |
 
@@ -53,6 +53,14 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 - **戸口の段は、当たり判定だけを細かく刻む**: Rapier の段差登りは、登る前に体を段の高さの上限まで持ち上げて確かめる。まぐさの下では頭がつかえ、20cm ほどの段でも登れないことがある。見た目は2段のまま、7cm の段に分けて坂のように歩かせる
 - **無地の材質は1つにまとめる**: パン、藁、薬草などは色を頂点に移し、同じ材質で描く (`mergeParts`)。種類を増やしても描画の回数は増えない
 - **家畜は敵とは別に作る**: 戦わず、倒せないため `EnemyBase` を継承しない。体は同じ `CharacterBody` で動かし、見た目は野犬と同じ `QuadrupedView` を使う。居場所の範囲から外へは出ない
+- **住人の1日は居場所の並びで書く**: `data/routines.ts` に、家、寝台、席、起きる時刻と帰る時刻、昼に巡る居場所を書く。居場所は、井戸や窯などの設備から見た位置で決めるので、設備を動かせば一緒に動く。何をするかは居場所が持ち、`Villager` は歩いて着いてその仕事をするだけ
+- **住人の道は、当たり判定から探す**: 道の点を手で置かず、25cm の升目を A* で探す。升目が歩けるかは Rapier に尋ねて一度だけ調べ、覚えておく。探索は全員で1つの待ち行列に並べ、1刻みに調べる升目の数を限るので、大勢が同時に歩き出しても重くならない。畑と段の縁は、通れるが遠回りとして扱う
+- **遠い住人は時刻から置く**: 動かさない距離にいる住人は、時刻が次の段階へ移ったときに、いるべき場所へ直に移す。近づいたときには、夜なら家の中にいる
+- **仕事の手応えは演技の一打から出す**: 動きのファイルに、刃や桶が届く瞬間 (`beat`) を書いておき、音、土や水の粒、桶の中身はその瞬間に合わせる
+- **道具は握りの位置に合わせる**: 手首から見た握りの中心と軸を動きのファイルに添え、柄をその2点に通す。4つの体で手の大きさが違っても、道具ごとの調整は要らない
+- **光は時刻と均衡と屋内の3つから決める**: `daylightAt` が時刻の値を返し、`SceneRenderer.applyLight` が均衡と屋内の倍率を掛ける。15.5時は `data/rendering.ts` の値と一致し、時刻を加える前の景色が変わらない
+- **霧の色と光の向きは、すべての材質で1つの値を共有する**: three.js は材質ごとに uniform を複製するが、`Vector3` や `Color` でない物はそのまま渡る。`ATMOSPHERE` はそれを使い、1か所を書き換えるだけで、地面、葉、空、煙に伝える
+- **太陽と月は1つの光を使い回す**: 光源の数を変えないため、日の出と日の入りに強さを 0 まで落とし、その間に向きを入れ替える。影が伸び過ぎないよう、向きは低くなり過ぎない所で止める
 - **住人のモデルは使い回す**: 人物 (`PersonId`) とモデル (`PersonModel`) を分け、同じモデルの別人は、描画のときに布と革と髪の色を染め替える (`clothDye`)。画像は共用するので、読み込む量は増えない
 - **敵の追加**: `EnemyBase` を継承し、戦い方 (`fight`)、当たる部位 (`hurtboxes`)、攻撃の判定 (`strikes`) を書けば、索敵、巡回、ひるみ、再出現、命中判定に加わる。部位は複数のカプセルと倍率で表す
 - **敵の攻撃も演技から書き出す**: 略奪者の刃 (`data/marauderPaths.json`) と獣の体の各部 (`data/beastParts.json`) は、動きのファイルと同じスクリプトが同時に作る。獣は攻撃だけでなく、攻撃を受ける部位も今の姿勢に従う

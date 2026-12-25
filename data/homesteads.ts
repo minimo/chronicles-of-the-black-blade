@@ -35,6 +35,8 @@ export interface Homestead {
   paths: (readonly [number, number])[][]
 }
 
+/** 囲いの辺ごとの、外を向く水平角 */
+const OUTWARD: Record<Side, number> = { north: Math.PI, south: 0, east: Math.PI / 2, west: -Math.PI / 2 }
 /** 柵1枚の長さ (m) */
 const BAY = 3.15
 
@@ -47,16 +49,14 @@ const at = (origin: { x: number, z: number }) => ({
 
 const areaOf = ({ x, z, bays }: PenSpec): Area => ({ x, z, width: bays[0] * BAY, depth: bays[1] * BAY, yaw: 0 })
 
-/** 囲いの四辺に柵を並べ、gate の1枚だけを編んだ戸に替える */
+/** 囲いの四辺に柵を並べ、gate の1枚だけを、内側へ開く編み戸に替える */
 function enclose ({ x, z, bays: [across, along], gate: [side, index] }: PenSpec): Placement[] {
   const [width, depth] = [across * BAY, along * BAY]
   const edge = (name: Side, count: number, place: (offset: number) => Pick<Placement, 'x' | 'z' | 'yaw'>) =>
-    Array.from({ length: count }, (_, i) => {
-      const offset = (i - (count - 1) / 2) * BAY
-      // 戸は柵より短いため、2枚を重ねて幅をふさぐ
-      if (name === side && i === index) return [-0.6, 0.6].map((shift) => ({ model: 'hurdle', ...place(offset + shift) }))
-      return [{ model: 'fence', ...place(offset) }]
-    }).flat()
+    Array.from({ length: count }, (_, i): Placement => {
+      const spot = place((i - (count - 1) / 2) * BAY)
+      return name === side && i === index ? { model: 'pen_gate', ...spot, yaw: OUTWARD[name] } : { model: 'fence', ...spot }
+    })
   return [
     ...edge('north', across, (offset) => ({ x: x + offset, z: z - depth / 2, yaw: 0 })),
     ...edge('south', across, (offset) => ({ x: x + offset, z: z + depth / 2, yaw: 0 })),

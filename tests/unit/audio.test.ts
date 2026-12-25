@@ -78,16 +78,18 @@ describe('足音のきっかけ', () => {
     }
   })
 
-  it('鍛冶屋の槌は、振り下ろすたびに1回鳴る', () => {
+  it.each(['work', 'till', 'chop', 'scatter', 'draw'] as const)('%s は、打ち込むたびに1回鳴る', (work) => {
     const motions = loadMotions('smith')
     const strikes: number[] = []
-    let time = 0
     const flat = { groundHeight: () => 0, onStep: () => {} }
-    const view = new VillagerView(motions, undefined, flat, () => strikes.push(time))
-    for (; time < 14; time += DT) {
-      view.update(DT, { position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0, activity: 'work', look: null })
+    const view = new VillagerView(motions, undefined, flat)
+    for (let time = 0; time < 14; time += DT) {
+      view.update(DT, {
+        position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0, activity: work, errand: work, time, tool: null, bedside: null, look: null
+      })
+      if (view.struck) strikes.push(time)
     }
-    const { duration } = motions.clip('work')
+    const { duration } = motions.clip(work)
     const gaps = strikes.slice(1).map((strike, i) => strike - strikes[i]!)
     expect(strikes.length).toBeGreaterThan(2)
     for (const gap of gaps) expect(Math.abs(gap / duration - Math.round(gap / duration))).toBeLessThan(0.08)

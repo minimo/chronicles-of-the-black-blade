@@ -1,27 +1,30 @@
-import { Group, Quaternion, Vector3 } from 'three'
+import { Group, Mesh, Quaternion, Vector3, type Material, type Object3D } from 'three'
 import { FOOT_HEIGHTS, GROUND_FIT } from '../../data/heroAnimation'
-import { VILLAGER } from '../../data/people'
-import { VILLAGER_ANIMATION as ANIMATION } from '../../data/villagerAnimation'
+import { VILLAGER } from '../../data/routines'
+import { HAND_TOOLS, VILLAGER_ANIMATION as ANIMATION } from '../../data/villagerAnimation'
 import { GroundFit } from '../animation/GroundFit'
 import { Inertia } from '../animation/Inertia'
 import { Locomotion, type Gait } from '../animation/Locomotion'
 import type { MotionSet } from '../animation/MotionSet'
-import { Pose } from '../animation/Pose'
+import { Pose, type BoneMask } from '../animation/Pose'
 import { Skeleton, type Chain } from '../animation/Skeleton'
 import { SkinnedModel } from '../animation/SkinnedModel'
 import { StanceStep } from '../animation/StanceStep'
 import { StanceTurn } from '../animation/StanceTurn'
-import { clamp, damp, wrapAngle } from '../core/math'
+import { clamp, damp, smoothstep, wrapAngle } from '../core/math'
 import type { Vec3 } from '../types'
+import { BODY_MATERIAL } from './clothDye'
 import { Footsteps, type Footing } from './Footing'
 import type { VillagerPose } from './Villager'
 
 type Key = keyof typeof ANIMATION.blend
+/** 一打ごとに音や粒を出す仕事 */
+export type Work = 'work' | 'till' | 'chop' | 'scatter' | 'draw'
 
 const UP = new Vector3(0, 1, 0)
 const SIDE = new Vector3(1, 0, 0)
 
-/** 集落の住人の見た目。立ち姿、歩き、仕事、会話の身振りをつなぎ、近くの相手へ顔を向ける */
+/** 集落の住人の見た目。立ち姿、歩き、仕事、休む姿をつなぎ、近くの相手へ顔を向ける */
 export class VillagerView {
   readonly object = new Group()
   readonly skeleton: Skeleton
@@ -45,18 +48,34 @@ export class VillagerView {
   private readonly shown: Pose
   private readonly fit: GroundFit | null = null
   private readonly footsteps: Footsteps | null = null
+  /** このコマで打ち込んだ仕事 */
+  struck: Work | null = null
+  /** 荷を両腕に抱えているか */
+  bearing = false
+  private bearingWeight = 0
+  private readonly bearingPose: Pose
+  private readonly arms: BoneMask
+  /** 腰掛けや寝台へ移る前の位置と向きから、残っている差 */
+  private readonly slide = new Vector3()
+  private slideYaw = 0
+  private slideLeft = 0
+  private readonly shownAt = new Vector3()
+  private shownYaw = 0
+  private resting: boolean | null = null
+  /** 体に作り付けの道具 */
+  private readonly fixtures: Object3D[] = []
   private key: Key | null = null
   private keyTime = 0
   private lastYaw: number | null = null
   /** 槌を持つ手の高さと、下がり始めてから下がった距離 (m) */
-  private readonly hand: number
+  private readonly fists: [number, number]
   private handHeight = 0
   private handFell = 0
   private lookYaw = 0
   private lookPitch = 0
 
   /** モデルを渡さなければ、姿勢の計算だけを行う */
-  constructor (private readonly motions: MotionSet, source?: Group, footing?: Footing, private readonly onHammer?: (position: Vec3) => void) {
+  constructor (private readonly motions: MotionSet, source?: Group, footing?: Footing, private readonly size = 1) {
     const count = motions.bones.length
     this.skeleton = new Skeleton(motions)
     this.pose = new Pose(count)
@@ -64,8 +83,12 @@ export class VillagerView {
     this.inertia = new Inertia(count)
     this.neck = motions.indexOf('neck')
     this.head = motions.indexOf('Head')
-    this.hand = motions.indexOf('RightHand')
+    this.fists = [motions.indexOf('LeftHand'), motions.indexOf('RightHand')]
     const { skeleton } = this
+    const { shoulder, arm } = HAND_TOOLS.bearing
+    this.bearingPose = motions.sample('bear', 0, new Pose(count))
+    this.arms = skeleton.mask(Object.fromEntries(['Left', 'Right'].flatMap((side) =>
+      [[`${side}Shoulder`, shoulder], [`${side}Arm`, arm], [`${side}ForeArm`, arm], [`${side}Hand`, arm]])))
     this.legs = ['Left', 'Right'].map((side) => skeleton.chain(`${side}UpLeg`, `${side}Leg`, `${side}Foot`))
     this.feet = this.legs.map(() => new Vector3())
     // 演技より少しゆっくり歩かせる。歩幅と足の運びの両方を、同じ割合で落とす
@@ -83,6 +106,8 @@ export class VillagerView {
     if (!source) return
     this.model = new SkinnedModel(source, motions)
     this.object.add(this.model.object)
+    this.object.scale.setScalar(size)
+    this.object.traverse((node) => { if (node instanceof Mesh && (node.material as Material).name !== BODY_MATERIAL) this.fixtures.push(node) })
   }
 
   update (dt: number, villager: VillagerPose): void {
@@ -91,32 +116,37 @@ export class VillagerView {
     this.legs.forEach(({ end }, i) => this.feet[i]!.copy(skeleton.positions[end]!))
     const turned = wrapAngle(villager.yaw - (this.lastYaw ?? villager.yaw))
     this.lastYaw = villager.yaw
-    locomotion.advance(dt, villager.speed)
+    // 背の高さに合わせて歩幅が変わる分、足の運びを変える
+    locomotion.advance(dt, villager.speed / this.size)
 
     const key = this.choose(villager)
+    const before = this.keyTime
     this.keyTime = key === this.key ? this.keyTime + dt : 0
+    this.struck = this.beatBetween(key, before, this.keyTime)
+    const resting = villager.bedside !== null
     if (key === 'walk') locomotion.sample(dt, this.gaits, pose)
     else this.motions.sample(key, key === 'idle' ? locomotion.idleTime : this.keyTime, pose)
     if (key !== this.key) {
       this.inertia.begin(pose, this.key === null ? 0 : ANIMATION.blend[key], ANIMATION.maxCarrySpeed)
       this.turn.cancel()
-      if (key === 'walk' || this.key === null) this.step.cancel()
+      if (key === 'walk' || resting || this.key === null) this.step.cancel()
       else this.step.begin(this.feet)
       this.key = key
     }
     this.inertia.apply(pose, dt)
-    if (key !== 'walk') {
+    if (key !== 'walk' && !resting) {
       const placed = this.step.apply(dt, pose, this.stanceOf(key), turned) || this.turn.apply(dt, pose, turned)
       if (placed) this.inertia.correct(pose)
     }
-    if (key === 'work') this.strike(villager.position)
+    if (key === 'work' && this.hammered()) this.struck = 'work'
+    this.embrace(dt)
     this.lookAt(dt, villager, key)
 
-    this.object.position.set(villager.position.x, villager.position.y, villager.position.z)
-    this.object.rotation.y = villager.yaw
+    this.settle(dt, villager, resting)
+    for (const fixture of this.fixtures) fixture.visible = villager.tool === 'hammer' && !resting
     skeleton.update(pose)
-    this.footsteps?.update(villager.position, villager.yaw, 0.2)
-    this.fit?.apply(dt, this.shown.copy(pose), villager.position, villager.yaw, 1)
+    if (!resting) this.footsteps?.update(villager.position, villager.yaw, 0.2)
+    this.fit?.apply(dt, this.shown.copy(pose), villager.position, villager.yaw, resting ? 0 : 1)
     this.model?.apply(this.shown)
   }
 
@@ -126,15 +156,57 @@ export class VillagerView {
     return activity === 'walk' ? 'idle' : activity
   }
 
-  /** 槌を振り下ろしきった瞬間を知らせる。振り上げてから、手の下がる向きが変わった時とみなす */
-  private strike (position: Vec3): void {
+  /** 両手のワールド座標。update の後に呼ぶ */
+  hands (): [Vector3, Vector3] {
+    this.object.updateMatrixWorld()
+    const [left, right] = this.fists
+    return [this.object.localToWorld(this.skeleton.positions[left]!.clone()), this.object.localToWorld(this.skeleton.positions[right]!.clone())]
+  }
+
+  /** 腰掛けや寝台との間では、体を滑らかに移す */
+  private settle (dt: number, { position, yaw }: VillagerPose, resting: boolean): void {
+    const { object, shownAt, slide } = this
+    if (this.resting !== null && this.resting !== resting && shownAt.distanceTo(slide.set(position.x, position.y, position.z)) < 4) {
+      slide.subVectors(shownAt, slide)
+      this.slideYaw = wrapAngle(this.shownYaw - yaw)
+      this.slideLeft = 1
+    }
+    this.resting = resting
+    this.slideLeft = Math.max(0, this.slideLeft - dt / ANIMATION.settle)
+    const remain = smoothstep(0, 1, this.slideLeft)
+    object.position.set(position.x, position.y, position.z)
+    if (remain > 0) object.position.addScaledVector(slide, remain)
+    object.rotation.y = yaw + this.slideYaw * remain
+    shownAt.copy(object.position)
+    this.shownYaw = object.rotation.y
+  }
+
+  /** 荷を抱える腕の形を、歩きに重ねる */
+  private embrace (dt: number): void {
+    this.bearingWeight = damp(this.bearingWeight, this.bearing ? 1 : 0, HAND_TOOLS.bearing.easing, dt)
+    if (this.bearingWeight < 0.01) return
+    const { x, y, z } = this.pose.root
+    this.pose.blend(this.bearingPose, this.bearingWeight, this.arms)
+    this.pose.root.set(x, y, z)
+  }
+
+  /** 前のコマからの間に、道具の当たる時刻を過ぎたか。縄は、手を引き下ろすたびに数える */
+  private beatBetween (key: Key, from: number, to: number): Work | null {
+    if (key !== 'till' && key !== 'chop' && key !== 'scatter' && key !== 'draw') return null
+    const { duration, beat = 0.3 } = this.motions.clip(key)
+    const count = (time: number) => Math.floor((time - beat) / duration)
+    return to > from && count(to) > count(from) ? key : null
+  }
+
+  /** 槌を振り下ろしきったか。振り上げてから、手の下がる向きが変わった時とみなす */
+  private hammered (): boolean {
     this.skeleton.update(this.pose)
-    const height = this.skeleton.positions[this.hand]!.y
-    if (height > this.handHeight + 0.0005) {
-      if (this.handFell > ANIMATION.hammer.fall) this.onHammer?.(position)
-      this.handFell = 0
-    } else this.handFell += this.handHeight - height
+    const height = this.skeleton.positions[this.fists[1]]!.y
+    const landed = height > this.handHeight + 0.0005 && this.handFell > ANIMATION.hammer.fall
+    if (height > this.handHeight + 0.0005) this.handFell = 0
+    else this.handFell += this.handHeight - height
     this.handHeight = height
+    return landed
   }
 
   private stanceOf (key: Key): Vector3[] {
@@ -147,12 +219,12 @@ export class VillagerView {
     return stance
   }
 
-  /** 相手の顔へ、首と頭を分けて向ける。手元を見る仕事の間は向けない */
+  /** 相手の顔へ、首と頭を分けて向ける。手元を見る仕事の間と、眠る間は向けない */
   private lookAt (dt: number, { position, yaw, look }: VillagerPose, key: Key): void {
     const { maxYaw, giveUp, maxPitch, neck, damping } = ANIMATION.look
     let wantedYaw = 0
     let wantedPitch = 0
-    if (look && key !== 'work') {
+    if (look && !ANIMATION.absorbed.includes(key)) {
       const dx = look.x - position.x
       const dz = look.z - position.z
       const angle = wrapAngle(Math.atan2(dx, dz) - yaw)
