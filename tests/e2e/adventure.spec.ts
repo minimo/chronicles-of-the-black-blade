@@ -127,6 +127,8 @@ test('戸口から家に入るとカメラが寄り、戻ると外へ出られ�
   await page.keyboard.up('KeyW')
   await expect.poll(() => metric('camera'), { timeout: 15_000 }).toBeLessThan(ROOM.cameraDistance + 0.6)
 
+  // 走る勢いが残ったまま逆を向くと、弧を描いて横へずれ、戸の脇の壁に当たる。止まってから戻る
+  await expect.poll(() => metric('speed')).toBe(0)
   await page.keyboard.down('KeyS')
   await expect.poll(outside, { timeout: 15_000 }).toBeGreaterThan(1.6)
   await page.keyboard.up('KeyS')

@@ -46,6 +46,19 @@ const tilt = (page: Page, ...axes: number[]) => page.evaluate((axes) => {
   (window as unknown as PadWindow).pad!.axes = axes
 }, axes)
 
+/** 右スティックを右へ ms の間だけ倒す。画面とのやり取りが遅れて回り過ぎないよう、時間は画面の側で計る */
+const turnRight = (page: Page, ms: number) => page.evaluate((ms) => new Promise<void>((resolve) => {
+  const pad = (window as unknown as PadWindow).pad!
+  const start = performance.now()
+  pad.axes = [0, 0, 1, 0]
+  const wait = () => {
+    if (performance.now() - start < ms) return void requestAnimationFrame(wait)
+    pad.axes = [0, 0, 0, 0]
+    resolve()
+  }
+  requestAnimationFrame(wait)
+}), ms)
+
 /** 描画が2回進むのを待ち、押下と解放を確実に読み取らせる */
 const settle = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => {
   requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
@@ -113,8 +126,7 @@ test('PS4 のコントローラーだけで、開始、移動、戦闘ができ�
 
   // 右へ約90度旋回してから前へ進むと、東へ動く
   const before = await metric(page, 'x')
-  await tilt(page, 0, 0, 1, 0)
-  await page.waitForTimeout(530)
+  await turnRight(page, 530)
   await tilt(page, 0, -1, 0, 0)
   await expect.poll(async () => await metric(page, 'x') - before).toBeGreaterThan(2)
   await tilt(page, 0, 0, 0, 0)
