@@ -2,11 +2,13 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { loadSettings, saveSettings } from '~~/game/core/SettingsStore'
 import type { DialogueView } from '~~/game/systems/conversation'
-import type { GameSettings, GameSnapshot, GameState, InputDevice, JournalView, Notice, SaveList } from '~~/game/types'
+import type { GameSettings, GameSnapshot, GameState, InputDevice, JournalView, Notice, Reward, SaveList } from '~~/game/types'
 
 /** 知らせを出しておく時間 (ミリ秒) と、同時に出す数 */
 const NOTICE_TIME = 4600
 const NOTICE_LIMIT = 5
+/** 受け取った物を画面の中央に出しておく時間 (ミリ秒) */
+const REWARD_TIME = 4200
 
 /** エンジンから受け取った状態のうち、UIの表示に必要なものだけを持つ */
 export const useGameStore = defineStore('game', () => {
@@ -35,8 +37,18 @@ export const useGameStore = defineStore('game', () => {
     setTimeout(() => { notices.value = notices.value.filter((item) => item.key !== key) }, NOTICE_TIME)
   }
 
+  const reward = shallowRef<Reward & { key: number } | null>(null)
+  let rewardKey = 0
+
+  /** 続けて受け取ったら、新しい方に替える */
+  function showReward (received: Reward): void {
+    const key = rewardKey++
+    reward.value = { ...received, key }
+    setTimeout(() => { if (reward.value?.key === key) reward.value = null }, REWARD_TIME)
+  }
+
   const settings = reactive<GameSettings>(loadSettings())
   watch(settings, saveSettings)
 
-  return { state, device, ready, progress, error, debug, snapshot, dialogue, journal, saves, save, notices, notify, settings }
+  return { state, device, ready, progress, error, debug, snapshot, dialogue, journal, saves, save, notices, notify, reward, showReward, settings }
 })

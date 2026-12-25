@@ -5,7 +5,7 @@ import { BOUNTY, QUESTS, type QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
 import { lerp } from '../core/math'
 import type { Vec3 } from '../types'
-import type { CombatEvent } from './combatEvents'
+import type { CombatEvent, GainSource } from './combatEvents'
 import { CosmicBalance } from './CosmicBalance'
 import { Inventory, type ItemCounts } from './Inventory'
 import { QuestLog, type QuestFacts } from './QuestLog'
@@ -64,7 +64,7 @@ export class Adventure {
   slay (kind: EnemyKind): void {
     const { min, max } = BOUNTY[kind]
     if (kind === 'beast') this.beastSlain = true
-    this.gain(Math.round(lerp(min, max, this.random())))
+    this.gain('foe', Math.round(lerp(min, max, this.random())))
     this.quests.countSlain(kind)
     this.settleQuests()
   }
@@ -73,7 +73,7 @@ export class Adventure {
     if (this.openedChests.has(id)) return false
     this.openedChests.add(id)
     const { gold = 0, items = {} } = CHESTS[id]
-    this.gain(gold, items)
+    this.gain('chest', gold, items)
     this.settleQuests()
     return true
   }
@@ -101,7 +101,7 @@ export class Adventure {
     const { goal, reward } = QUESTS[id]
     if (goal.type === 'bring') this.inventory.remove(goal.item)
     this.emit({ type: 'quest', id, stage: 'done', position: this.where() })
-    this.gain(reward.gold, reward.items)
+    this.gain({ quest: id }, reward.gold, reward.items)
     return true
   }
 
@@ -126,14 +126,14 @@ export class Adventure {
     return true
   }
 
-  private gain (gold: number, items: ItemCounts = {}): void {
+  private gain (source: GainSource, gold: number, items: ItemCounts = {}): void {
     this.inventory.gold += gold
     const received: ItemCounts = {}
     for (const [id, count] of Object.entries(items) as [ItemId, number][]) {
       const added = this.inventory.add(id, count)
       if (added > 0) received[id] = added
     }
-    this.emit({ type: 'gain', gold, items: received, position: this.where() })
+    this.emit({ type: 'gain', source, gold, items: received, position: this.where() })
   }
 
   private settleQuests (): void {

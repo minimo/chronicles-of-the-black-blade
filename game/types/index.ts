@@ -164,6 +164,13 @@ export interface Notice {
   detail?: string
 }
 
+/** 宝箱か依頼の礼で受け取った物。画面の中央に出す */
+export interface Reward {
+  title: string
+  gold: number
+  items: { id: ItemId, count: number }[]
+}
+
 /** 記録の概要 */
 export interface SaveSummary {
   name: string
@@ -188,5 +195,6 @@ export type GameEvents = {
   dialogueChanged: DialogueView & { gold: number } | null
   journalChanged: JournalView
   noticed: Notice
+  rewarded: Reward
   savesChanged: SaveList
 }

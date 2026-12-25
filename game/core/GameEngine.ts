@@ -40,7 +40,7 @@ import { FixedStepLoop } from './FixedStepLoop'
 import { damp, wrapAngle } from './math'
 import { SaveStore } from './SaveStore'
 import { Simulation } from './Simulation'
-import { dayNotices, describeJournal, describePlay, describeSaves, LEANING_NOTICES, noticesFor, progressNotice, questCounts } from './snapshots'
+import { dayNotices, describeJournal, describePlay, describeSaves, LEANING_NOTICES, noticesFor, progressNotice, questCounts, rewardFor } from './snapshots'
 
 /** 読み込みの進み具合のうち、ファイルの取得が占める割合。残りは描画の準備 */
 const DOWNLOAD_SHARE = 0.5
@@ -460,6 +460,8 @@ export class GameEngine {
     this.sound.handle(event)
     this.rumble(event)
     noticesFor(event).forEach((notice) => this.events.emit('noticed', notice))
+    const reward = rewardFor(event)
+    if (reward) this.events.emit('rewarded', reward)
     const { hit, heavyHit, guard, deflect, hurt, roar, stomp, range } = EFFECTS.shake
     if (event.type === 'hit') this.shake = Math.max(this.shake, event.heavy ? heavyHit : hit)
     if (event.type === 'guard') this.shake = Math.max(this.shake, guard)

@@ -5,6 +5,9 @@ import type { EnemyKind } from '../../data/world'
 import type { Vec3 } from '../types'
 import type { ItemCounts } from './Inventory'
 
+/** 品物や金貨の出どころ。倒した敵、宝箱、依頼の礼 */
+export type GainSource = 'foe' | 'chest' | { quest: QuestId }
+
 /** 演出と音のきっかけになる出来事。ロジックは発生を知らせるだけで、結果を待たない */
 export type CombatEvent =
   | { type: 'draw' | 'sheathe' | 'dodge' | 'heal' | 'death', position: Vec3 }
@@ -34,5 +37,5 @@ export type CombatEvent =
   | { type: 'rest' | 'openChest' | 'read' | 'trade' | 'equip', position: Vec3 }
   /** 家の戸が開く、閉じる */
   | { type: 'openDoor' | 'closeDoor', position: Vec3 }
-  | { type: 'gain', position: Vec3, gold: number, items: ItemCounts }
+  | { type: 'gain', position: Vec3, source: GainSource, gold: number, items: ItemCounts }
   | { type: 'quest', position: Vec3, id: QuestId, stage: 'active' | 'ready' | 'done' }

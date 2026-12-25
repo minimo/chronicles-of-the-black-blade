@@ -40,6 +40,7 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
       engine.events.on('journalChanged', (journal) => { store.journal = journal })
       engine.events.on('savesChanged', (saves) => { store.saves = saves })
       engine.events.on('noticed', store.notify)
+      engine.events.on('rewarded', store.showReward)
       engine.announceSaves()
       store.ready = true
     } catch (cause) {
@@ -62,6 +63,7 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
     store.dialogue = null
     store.journal = null
     store.notices = []
+    store.reward = null
   })
 
   return {

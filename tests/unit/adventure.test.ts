@@ -164,10 +164,10 @@ describe('宝箱と報酬', () => {
       return { rewards: gains.map(rewardFor), notices: gains.flatMap(noticesFor) }
     }
     adventure.open('hunter')
-    expect(shown()).toEqual({ rewards: [{ title: '宝箱の中身', gold: 15, items: [{ id: 'woodenBird', count: 1 }] }], notices: [] })
+    expect(shown()).toEqual({ rewards: [{ title: '宝箱から手に入れた', gold: 15, items: [{ id: 'woodenBird', count: 1 }] }], notices: [] })
     adventure.quests.records.set('hounds', { stage: 'ready', count: 5 })
     adventure.turnIn('hounds')
-    expect(shown()).toEqual({ rewards: [{ title: '「門の外の野犬」の報酬', gold: 60, items: [{ id: 'potion', count: 2 }] }], notices: [] })
+    expect(shown()).toEqual({ rewards: [{ title: '「門の外の野犬」の報酬を受け取った', gold: 60, items: [{ id: 'potion', count: 2 }] }], notices: [] })
     adventure.slay('hound')
     const { rewards, notices } = shown()
     expect(rewards).toEqual([null])
@@ -178,7 +178,7 @@ describe('宝箱と報酬', () => {
   it('持ち切れなかった薬は、受け取った物として出さない', () => {
     adventure.inventory.add('potion', MAX_POTIONS)
     adventure.open('field')
-    expect(events.map(rewardFor).filter(Boolean)).toEqual([{ title: '宝箱の中身', gold: 0, items: [{ id: 'bronzeShard', count: 1 }] }])
+    expect(events.map(rewardFor).filter(Boolean)).toEqual([{ title: '宝箱から手に入れた', gold: 0, items: [{ id: 'bronzeShard', count: 1 }] }])
   })
 
   it('序盤の依頼と敵だけで、最初の装備が買える', () => {
