@@ -25,8 +25,8 @@ test.afterEach(async ({ page }) => {
   expect((page as Page & { problems: string[] }).problems).toEqual([])
 })
 
-const resume = async (page: Page) => {
-  await page.getByTestId('continue').click({ timeout: 90_000 })
+const resume = async (page: Page, slot = 1) => {
+  await page.getByTestId(`continue-${slot}`).click({ timeout: 90_000 })
   await expect(page.getByTestId('title-screen')).toBeHidden()
 }
 const gauge = async (page: Page, name: string) => Number(await page.getByRole('meter', { name }).getAttribute('aria-valuenow'))
@@ -47,12 +47,52 @@ test('名前を付けて旅を始め、記録があれば続きからも始め�
 
   await page.keyboard.press('Escape')
   await page.getByTestId('to-title').click()
-  await expect(page.getByTestId('save-summary')).toContainText('アルド')
+  await expect(page.getByTestId('continue-1')).toContainText('アルド')
   await page.getByTestId('new-game').click()
   await expect(page.getByTestId('hero-name')).toBeFocused()
   await page.getByTestId('cancel-new').click()
   await resume(page)
   await expect(page.getByTestId('prologue')).toBeHidden()
+})
+
+test('3つの旅を別々に残し、選んだ旅の続きから始められる', async ({ page }) => {
+  await placeSave(page, { ...facing(SHRINES[0]!, 1.7), gold: 77 })
+  await page.goto('/')
+  const start = async (name: string) => {
+    await page.getByTestId('hero-name').fill(name)
+    await page.getByTestId('start').click()
+    await skipPrologue(page)
+    await page.keyboard.press('Escape')
+    await page.getByTestId('to-title').click()
+  }
+  // 空いている番号が先に選ばれ、前の旅は消えない
+  await page.getByTestId('new-game').click({ timeout: 90_000 })
+  await expect(page.getByTestId('slot-2')).toBeChecked()
+  await expect(page.getByTestId('overwrite-warning')).toBeHidden()
+  await start('アルド')
+  await page.getByTestId('new-game').click()
+  await expect(page.getByTestId('slot-3')).toBeChecked()
+  await start('ノエル')
+  await expect(page.getByTestId('continue-1')).toContainText('ミラ')
+  await expect(page.getByTestId('continue-2')).toContainText('アルド')
+  await expect(page.getByTestId('continue-3')).toContainText('ノエル')
+  await page.screenshot({ path: 'test-results/slots.png' })
+
+  // 空きがなければ最後に遊んだ番号が選ばれ、選んだ番号の記録だけが置き換わる
+  await page.getByTestId('new-game').click()
+  await expect(page.getByTestId('slot-3')).toBeChecked()
+  await page.getByTestId('slot-2').check()
+  await expect(page.getByTestId('overwrite-warning')).toContainText('アルド')
+  await page.screenshot({ path: 'test-results/slots-new.png' })
+  await start('セナ')
+  await page.reload()
+  await expect(page.getByTestId('continue-2')).toContainText('セナ', { timeout: 90_000 })
+  await expect(page.getByTestId('continue-3')).toContainText('ノエル')
+
+  await resume(page)
+  await expect(page.getByTestId('hud-gold')).toHaveText('77')
+  await page.keyboard.press('KeyI')
+  await expect(page.getByTestId('journal-name')).toHaveText('ミラ')
 })
 
 test('旅を始めると、名前の入った序文が1文字ずつ現れ、読み終えると旅に出る', async ({ page }) => {
@@ -187,7 +227,7 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
   await expect(page.getByTestId('dialogue')).toBeHidden()
   await page.keyboard.press('Escape')
   await page.getByTestId('to-title').click()
-  await expect(page.getByTestId('save-summary')).toContainText('105')
+  await expect(page.getByTestId('continue-1')).toContainText('105')
   await page.reload()
   await resume(page)
   await expect(page.getByTestId('hud-gold')).toHaveText('105')

@@ -3,6 +3,7 @@ import { CLOCK } from '../../data/daylight'
 import { STARTING_GEAR } from '../../data/items'
 import type { SaveData } from '../../game/systems/saveData'
 
+/** 1つ目の記録の置き場所。記録が1つだけだった頃から変わらない */
 export const SAVE_KEY = 'chronicles-of-the-black-blade/save'
 
 /** 離れた場所まで歩かずに確かめられるよう、旅の途中の記録を用意してから開く。読み直したときは上書きしない */

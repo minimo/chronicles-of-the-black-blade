@@ -28,7 +28,7 @@ import { Conversation, Epilogue, type Dialogue } from '../systems/conversation'
 import type { Leaning } from '../systems/CosmicBalance'
 import { FollowCamera } from '../systems/FollowCamera'
 import { rumbleFor } from '../systems/rumble'
-import { DEFAULT_NAME, toHeroName, withEquipment } from '../systems/saveData'
+import { DEFAULT_NAME, toHeroName, withEquipment, type SaveSlot } from '../systems/saveData'
 import { SoundSystem, type Footfall } from '../systems/SoundSystem'
 import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, JournalPage, MenuCommand, Vec3 } from '../types'
 import { paintMap } from '../world/mapImage'
@@ -39,7 +39,7 @@ import { FixedStepLoop } from './FixedStepLoop'
 import { damp, wrapAngle } from './math'
 import { SaveStore } from './SaveStore'
 import { Simulation } from './Simulation'
-import { dayNotices, describeJournal, describePlay, describeSave, LEANING_NOTICES, noticesFor, progressNotice, questCounts } from './snapshots'
+import { dayNotices, describeJournal, describePlay, describeSaves, LEANING_NOTICES, noticesFor, progressNotice, questCounts } from './snapshots'
 
 /** 読み込みの進み具合のうち、ファイルの取得が占める割合。残りは描画の準備 */
 const DOWNLOAD_SHARE = 0.5
@@ -170,14 +170,14 @@ export class GameEngine {
     this.frameRequest = requestAnimationFrame(this.frame)
   }
 
-  /** 続きから始められる記録があるか。画面をつないだ後に呼ぶ */
-  announceSave (): void {
-    const data = this.store.load()
-    this.events.emit('saveChanged', data && describeSave(data))
+  /** 続きから始められる記録を知らせる。画面をつないだ後に呼ぶ */
+  announceSaves (): void {
+    this.events.emit('savesChanged', describeSaves(this.store))
   }
 
-  /** 新しい旅を始め、まず序文を見せる。前の記録は、始めた時点の内容に置き換わる。ユーザー操作の中で呼ぶ */
-  startNew (name: string): void {
+  /** 新しい旅を始め、まず序文を見せる。同じ番号の前の記録は、始めた時点の内容に置き換わる。ユーザー操作の中で呼ぶ */
+  startNew (name: string, slot: SaveSlot = this.store.current): void {
+    this.store.select(slot)
     this.name = toHeroName(name)
     this.reset()
     this.save(false)
@@ -185,8 +185,9 @@ export class GameEngine {
     this.setState('prologue')
   }
 
-  /** 最後の記録から再開する。ユーザー操作の中で呼ぶ */
-  continueSaved (): void {
+  /** 記録から再開する。番号を省くと、最後に遊んだ旅を続ける。ユーザー操作の中で呼ぶ */
+  continueSaved (slot: SaveSlot = this.store.current): void {
+    this.store.select(slot)
     const data = this.store.load()
     if (!data) return this.startNew(this.name)
     this.name = data.name
@@ -308,9 +309,8 @@ export class GameEngine {
   // ---- 記録 ----
 
   private save (announce = true): void {
-    const data = this.simulation.save(this.name)
-    const saved = this.store.save(data)
-    this.events.emit('saveChanged', describeSave(data))
+    const saved = this.store.save(this.simulation.save(this.name))
+    this.announceSaves()
     if (!saved) this.events.emit('noticed', { tone: 'warning', text: 'ブラウザに記録を残せなかった', detail: 'この画面を閉じると、旅の記録は失われる' })
     else if (announce) this.events.emit('noticed', { tone: 'record', text: '旅を記録した', detail: '体力と魔力が戻った' })
   }

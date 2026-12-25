@@ -217,7 +217,18 @@ test('Xbox のコントローラーだけで、ポーズ画面の設定変更、
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('title-screen')).toBeVisible()
   // 始めた時点で記録ができているため、続きからが選ばれる
-  await expect(page.getByTestId('continue')).toBeFocused()
+  await expect(page.getByTestId('continue-1')).toBeFocused()
+
+  // 新しい旅を記録する番号も、コントローラーで選べる
+  await tap(page, BUTTON.down)
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('hero-name')).toBeFocused()
+  await expect(page.getByTestId('slot-2')).toBeChecked()
+  await tap(page, BUTTON.down)
+  await expect(page.getByTestId('slot-1')).toBeFocused()
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('slot-1')).toBeChecked()
+  await expect(page.getByTestId('overwrite-warning')).toBeVisible()
 })
 
 test('コントローラーからマウスへ持ち替えると、案内とマウスの固定が戻る', async ({ page }) => {
@@ -238,9 +249,9 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
     ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 200,
     items: { ironSword: 1, steelSword: 1, kiteShield: 1, leatherArmor: 1, mailArmor: 1, plateArmor: 1, potion: 2, woodenBird: 1, bronzeFinger: 1 }
   })
-  await open(page, 'continue')
+  await open(page, 'continue-1')
   await connect(page, PS4, BUTTON.south)
-  await expect(page.getByTestId('continue')).toBeFocused()
+  await expect(page.getByTestId('continue-1')).toBeFocused()
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('hint')).toContainText('✕話す')
   await tap(page, BUTTON.south)

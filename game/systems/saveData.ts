@@ -14,6 +14,10 @@ import type { QuestRecord } from './QuestLog'
 
 export const SAVE_VERSION = 5
 
+/** 旅の記録の番号。この数だけ別々に残せる */
+export const SAVE_SLOTS = [1, 2, 3] as const
+export type SaveSlot = typeof SAVE_SLOTS[number]
+
 /** 前の版の記録で使っていた、依頼と所持品の名前 */
 const RENAMED: Record<string, QuestId | ItemId> = {
   // 版1

@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
-import { reactive, ref, shallowRef, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { loadSettings, saveSettings } from '~~/game/core/SettingsStore'
 import type { DialogueView } from '~~/game/systems/conversation'
-import type { GameSettings, GameSnapshot, GameState, InputDevice, JournalView, Notice, SaveSummary } from '~~/game/types'
+import type { GameSettings, GameSnapshot, GameState, InputDevice, JournalView, Notice, SaveList } from '~~/game/types'
 
 /** 知らせを出しておく時間 (ミリ秒) と、同時に出す数 */
 const NOTICE_TIME = 4600
@@ -21,7 +21,9 @@ export const useGameStore = defineStore('game', () => {
   const snapshot = shallowRef<GameSnapshot | null>(null)
   const dialogue = shallowRef<DialogueView & { gold: number } | null>(null)
   const journal = shallowRef<JournalView | null>(null)
-  const save = shallowRef<SaveSummary | null>(null)
+  const saves = shallowRef<SaveList>({ current: 1, records: { 1: null, 2: null, 3: null } })
+  /** 遊んでいる旅の、最後の記録 */
+  const save = computed(() => saves.value.records[saves.value.current])
   const notices = ref<(Notice & { key: number })[]>([])
   let noticeKey = 0
 
@@ -36,5 +38,5 @@ export const useGameStore = defineStore('game', () => {
   const settings = reactive<GameSettings>(loadSettings())
   watch(settings, saveSettings)
 
-  return { state, device, ready, progress, error, debug, snapshot, dialogue, journal, save, notices, notify, settings }
+  return { state, device, ready, progress, error, debug, snapshot, dialogue, journal, saves, save, notices, notify, settings }
 })

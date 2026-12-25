@@ -9,8 +9,9 @@ import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
 import { isWithin, periodOf } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Leaning } from '../systems/CosmicBalance'
-import type { SaveData } from '../systems/saveData'
-import type { JournalPage, JournalQuest, JournalView, MapMark, Notice, PlaySnapshot, SaveSummary } from '../types'
+import type { SaveData, SaveSlot } from '../systems/saveData'
+import type { JournalPage, JournalQuest, JournalView, MapMark, Notice, PlaySnapshot, SaveList, SaveSummary } from '../types'
+import type { SaveStore } from './SaveStore'
 import type { Simulation } from './Simulation'
 
 /** 進行の状態から、操作中の画面に出す分を取り出す */
@@ -75,12 +76,20 @@ export function describeJournal (simulation: Simulation, name: string, page: Jou
 }
 
 /** 記録の、続きを選ぶ画面に出す分 */
-export function describeSave ({ name, position, gold }: SaveData): SaveSummary {
+function describeSave ({ name, position, gold }: SaveData): SaveSummary {
   const nearest = PLACE_NAMES.reduce((best, place) => {
     const distance = Math.hypot(place.x - position.x, place.z - position.z)
     return distance < best.distance ? { name: place.name, distance } : best
   }, { name: '', distance: Infinity })
   return { name, gold, place: nearest.name }
+}
+
+export function describeSaves (store: SaveStore): SaveList {
+  const summarize = (slot: SaveSlot) => {
+    const data = store.load(slot)
+    return data && describeSave(data)
+  }
+  return { current: store.current, records: { 1: summarize(1), 2: summarize(2), 3: summarize(3) } }
 }
 
 /** 進行中の依頼の、進み具合。変わったことを知らせるために比べる */

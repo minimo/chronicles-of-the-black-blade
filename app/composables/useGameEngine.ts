@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
 import type { GameEngine } from '~~/game/core/GameEngine'
 import type { ItemId } from '~~/data/items'
+import type { SaveSlot } from '~~/game/systems/saveData'
 import type { JournalPage, MenuCommand } from '~~/game/types'
 import { useGameStore } from '~/stores/game'
 
@@ -37,9 +38,9 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
       engine.events.on('menuCommand', onMenuCommand)
       engine.events.on('dialogueChanged', (dialogue) => { store.dialogue = dialogue })
       engine.events.on('journalChanged', (journal) => { store.journal = journal })
-      engine.events.on('saveChanged', (save) => { store.save = save })
+      engine.events.on('savesChanged', (saves) => { store.saves = saves })
       engine.events.on('noticed', store.notify)
-      engine.announceSave()
+      engine.announceSaves()
       store.ready = true
     } catch (cause) {
       console.error(cause)
@@ -65,8 +66,8 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
 
   return {
     play: () => engine?.play(),
-    startNew: (name: string) => engine?.startNew(name),
-    continueSaved: () => engine?.continueSaved(),
+    startNew: (name: string, slot: SaveSlot) => engine?.startNew(name, slot),
+    continueSaved: (slot?: SaveSlot) => engine?.continueSaved(slot),
     returnToTitle: () => engine?.returnToTitle(),
     choose: (index: number) => engine?.choose(index),
     buy: (id: ItemId) => engine?.buy(id),

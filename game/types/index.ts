@@ -3,6 +3,7 @@ import type { ItemId } from '../../data/items'
 import type { SpellId } from '../../data/magic'
 import type { QuestId } from '../../data/quests'
 import type { DialogueView } from '../systems/conversation'
+import type { SaveSlot } from '../systems/saveData'
 
 export interface Vec3 {
   x: number
@@ -169,6 +170,13 @@ export interface SaveSummary {
   place: string
 }
 
+export interface SaveList {
+  /** 遊んでいる旅の記録の番号。タイトルでは、最後に遊んだ物 */
+  current: SaveSlot
+  /** まだ記録のない番号は null */
+  records: Record<SaveSlot, SaveSummary | null>
+}
+
 export type GameEvents = {
   stateChanged: GameState
   snapshot: GameSnapshot
@@ -178,6 +186,5 @@ export type GameEvents = {
   dialogueChanged: DialogueView & { gold: number } | null
   journalChanged: JournalView
   noticed: Notice
-  /** 続きから始められる記録。なければ null */
-  saveChanged: SaveSummary | null
+  savesChanged: SaveList
 }
