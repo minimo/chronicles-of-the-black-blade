@@ -9,7 +9,12 @@ from mathutils import Matrix, Vector
 import shapes as s
 
 # 画像1枚が覆う長さ (m)
-TILE = {'timber': 1.5, 'planks': 2.1, 'thatch': 2.2, 'plaster': 3.2, 'masonry': 2.4, 'cloth': 1.6, 'bronze': 1.8, 'bone': 1.6, 'iron': 0.8, 'rock': 2.6, 'pale': 2.6, 'black': 2.6}
+TILE = {
+    'timber': 1.5, 'planks': 2.1, 'thatch': 2.2, 'plaster': 3.2, 'masonry': 2.4, 'cloth': 1.6, 'linen': 1.6, 'bronze': 1.8, 'bone': 1.6, 'iron': 0.8,
+    'rock': 2.6, 'pale': 2.6, 'black': 2.6, 'soil': 1.7, 'clay': 1.2, 'glaze': 1.2, 'hide': 1.6
+}
+# 部屋の中の物に残す明るさ。外の光が届かない分を、頂点の色で暗くする
+INDOOR_SHADE = 0.62
 
 
 def noise3(p, scale, seed=0):
@@ -26,6 +31,10 @@ class Kit:
         self.rng = np.random.default_rng(seed)
         self.parts = []
         self.solid = {'boxes': [], 'cylinders': [], 'hulls': []}
+        # 描画と進行へ渡す、煙突や炉の位置、戸、部屋の広さ
+        self.points, self.doors, self.room = {}, [], None
+        # 部屋の中にあるか。inside は、頂点ごとに部屋の内側の面かどうかを返す関数。shell は一緒に陰を計算する家の名前
+        self.indoor, self.inside, self.shell = False, None, None
 
     def add(self, material, vertices, faces, uvs):
         self.parts.append((material, np.asarray(vertices, float), [tuple(f) for f in faces], np.asarray(uvs, float)))
@@ -186,6 +195,20 @@ class Kit:
     def solid_hull(self, points):
         self.solid['hulls'].append([[round(float(x), 3), round(float(z), 3), round(float(-y), 3)] for x, y, z in points])
 
+    # ---- 描画と進行へ渡す位置 ----
+
+    def mark(self, name, point):
+        x, y, z = point
+        self.points[name] = [round(float(v), 3) for v in (x, z, -y)]
+
+    def door(self, model, hinge, turn, swing, width, height):
+        """hinge は蝶番の足元。turn は閉じたときの向き (度)、swing は開く向き"""
+        x, y, z = hinge
+        self.doors.append({
+            'model': model, 'x': round(float(x), 3), 'y': round(float(z), 3), 'z': round(float(-y), 3),
+            'yaw': round(math.radians(turn), 4), 'swing': swing, 'width': width, 'height': height
+        })
+
     # ---- 書き出し ----
 
     def build(self):
@@ -221,8 +244,8 @@ class Kit:
         return obj
 
 
-def bake_shade(obj, samples=48, distance=1.6, floor=True):
-    """周りの物に遮られて暗くなる度合いを、頂点の色に焼き込む"""
+def bake_shade(obj, kit=None, shell=None, samples=48, distance=1.6):
+    """周りの物に遮られて暗くなる度合いを、頂点の色に焼き込む。shell を渡すと、その家の壁と屋根も陰を落とす"""
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
@@ -230,12 +253,10 @@ def bake_shade(obj, samples=48, distance=1.6, floor=True):
     if scene.world is None:
         scene.world = bpy.data.worlds.new('World')
     scene.world.light_settings.distance = distance
-    ground = None
-    if floor:
-        bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0.0))
-        ground = bpy.context.object
+    bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0.0))
+    ground = bpy.context.object
     for other in scene.objects:
-        other.hide_render = other not in (obj, ground)
+        other.hide_render = other not in (obj, ground, shell)
     mesh = obj.data
     layer = mesh.color_attributes.new(name='Color', type='BYTE_COLOR', domain='CORNER')
     mesh.color_attributes.active_color = layer
@@ -244,11 +265,37 @@ def bake_shade(obj, samples=48, distance=1.6, floor=True):
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
-    if ground:
-        bpy.data.objects.remove(ground)
+    bpy.data.objects.remove(ground)
     for other in scene.objects:
         other.hide_render = False
+    if kit and (kit.indoor or kit.inside):
+        dim_indoors(mesh, layer, kit)
+
+
+def dim_indoors(mesh, layer, kit):
+    colors = np.empty(len(mesh.loops) * 4, np.float32)
+    layer.data.foreach_get('color', colors)
+    colors = colors.reshape(-1, 4)
+    if kit.indoor:
+        chosen = np.ones(len(colors), bool)
+    else:
+        place, index = np.empty(len(mesh.vertices) * 3, np.float32), np.empty(len(mesh.loops), np.int32)
+        mesh.vertices.foreach_get('co', place)
+        mesh.loops.foreach_get('vertex_index', index)
+        chosen = kit.inside(place.reshape(-1, 3))[index]
+    colors[chosen, :3] *= INDOOR_SHADE
+    layer.data.foreach_set('color', colors.ravel())
 
 
 def save_solids(path, kits):
     json.dump({k.name: {key: value for key, value in k.solid.items() if value} for k in kits}, open(path, 'w'), separators=(',', ':'))
+
+
+def save_parts(path, kits):
+    """戸、部屋、炉、煙突の位置を書き出す"""
+    table = {}
+    for k in kits:
+        entry = {**({'doors': k.doors} if k.doors else {}), **({'room': k.room} if k.room else {}), **k.points}
+        if entry:
+            table[k.name] = entry
+    json.dump(table, open(path, 'w'), separators=(',', ':'))

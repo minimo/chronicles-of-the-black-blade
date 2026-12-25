@@ -1,4 +1,5 @@
 import { CAMERA } from '../../data/camera'
+import { ROOM } from '../../data/dwellings'
 import { clamp, damp, smoothstep, wrapAngle } from '../core/math'
 import type { GameSettings, Vec3 } from '../types'
 import type { PhysicsWorld } from './PhysicsWorld'
@@ -120,7 +121,8 @@ export class FollowCamera {
     this.focus.y += CAMERA.focusHeight
   }
 
-  update (dt: number, playerPosition: Vec3): void {
+  /** indoors の間は、壁に押し込まれないよう距離を詰める */
+  update (dt: number, playerPosition: Vec3, indoors = false): void {
     this.coast(dt)
     const { horizontal, vertical } = CAMERA.followDamping
     const head = { x: playerPosition.x, y: playerPosition.y + CAMERA.focusHeight, z: playerPosition.z }
@@ -129,7 +131,7 @@ export class FollowCamera {
     this.focus.z = damp(this.focus.z, head.z, horizontal, dt)
     this.distance = this.close
       ? damp(this.distance, Math.min(this.targetDistance, CAMERA.talk.distance), CAMERA.talk.damping, dt)
-      : damp(this.distance, this.targetDistance, CAMERA.distance.damping, dt)
+      : damp(this.distance, indoors ? Math.min(this.targetDistance, ROOM.cameraDistance) : this.targetDistance, CAMERA.distance.damping, dt)
 
     const flat = Math.cos(this.pitch) * this.distance
     const desired = {

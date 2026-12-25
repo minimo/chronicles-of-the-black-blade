@@ -1,6 +1,6 @@
-"""村、祭壇、野営地、獣のねぐらの構造物を作り、当たり判定を JSON に書き出す。
-使い方: blender -b -P build_structures.py -- 出力glb 当たり判定json [作る物の名前...]
-材質は名前だけを持たせ、画像は描画側で割り当てる。"""
+"""村、祭壇、野営地、獣のねぐらの構造物を作り、当たり判定と、戸や炉の位置を JSON に書き出す。
+使い方: blender -b -P build_structures.py -- 出力glb 当たり判定json 戸と部屋json [作る物の名前...]
+家は homes.py、家の外の暮らしの道具は homestead.py で作る。材質は名前だけを持たせ、画像は描画側で割り当てる。"""
 import math
 import os
 import sys
@@ -8,190 +8,17 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
-from mathutils import Matrix
 import common as c
+import homes
+import homestead
 import shapes as s
-from kit import Kit, bake_shade, noise3, save_solids
+from carpentry import SUNK, rotation, thatch, wheel
+from kit import Kit, bake_shade, noise3, save_parts, save_solids
 
-output, solids, *wanted = sys.argv[sys.argv.index('--') + 1:]
-FOOTING = 0.42
-# 斜面に置いても隙間が出ないよう、土台を地面へ埋める深さ
-SUNK = 0.7
+output, solids, places, *wanted = sys.argv[sys.argv.index('--') + 1:]
 
 
-def rotation(axis, degrees):
-    return np.array(Matrix.Rotation(math.radians(degrees), 3, axis))
-
-
-# ---- 家 ----
-
-def thatch(k, x0, x1, y0, y1, ridge_y, eave_z, ridge_z, thick=0.34, sag=0.12):
-    """茅葺きの屋根。棟は x に沿う。上面はたわみ、軒先は不揃いに垂れる"""
-    length = x1 - x0
-    columns = int(length / 0.3) + 2
-    u = np.linspace(0, 1, columns)
-    droop = -sag * np.sin(u * np.pi)
-    for edge, sign in ((y0, -1), (y1, 1)):
-        run = abs(edge - ridge_y)
-        slope = math.hypot(run, ridge_z - eave_z)
-        rows = int(slope / 0.3) + 3
-        v = np.linspace(0, 1, rows)
-        out = np.array([0, sign * (ridge_z - eave_z) / slope, run / slope])
-
-        def layer(lift, ragged):
-            grid = np.zeros((rows, columns, 3))
-            for j, t in enumerate(v):
-                grid[j, :, 0] = x0 + u * length
-                grid[j, :, 1] = ridge_y + sign * run * t
-                grid[j, :, 2] = ridge_z + (eave_z - ridge_z) * t + droop * (1 - t * 0.4)
-            bumps = noise3(grid, 1.1, 3) * 0.05 + noise3(grid, 4.5, 8) * 0.025
-            grid += out * (lift + bumps * (lift > 0))[..., None]
-            fringe = (noise3(np.stack([u * length * 3, u * 0, u * 0 + sign], 1), 1.0, 5) * 0.07 + noise3(np.stack([u * length * 9, u * 0, u * 0 + sign], 1), 1.0, 6) * 0.04) * ragged
-            grid[-1, :, 1] += sign * fringe
-            grid[-1, :, 2] -= fringe * 0.6
-            return grid
-
-        swell = np.interp(v, [0, 0.08, 0.85, 1], [1.12, 1, 1, 0.82])[:, None] * np.interp(u, [0, 0.03, 0.97, 1], [0.86, 1, 1, 0.86])[None]
-        top, under = layer(thick * swell, 1), layer(np.zeros((rows, columns)), 0.5)
-        uv = np.stack(np.broadcast_arrays(u[None] * length, (1 - v[:, None]) * slope), -1) / 2.2
-        k.surface('thatch', top, uv, flip=sign < 0)
-        k.surface('thatch', under, uv + 0.37, flip=sign > 0)
-        # 軒先と妻側の小口
-        rim = np.stack([top[-1], under[-1]])
-        k.surface('thatch', rim, np.stack([np.stack([u * length, u * 0], 1), np.stack([u * length, u * 0 + thick], 1)]) / 2.2, flip=sign < 0)
-        for i, flip in ((0, sign > 0), (columns - 1, sign < 0)):
-            side = np.stack([top[:, i], under[:, i]])
-            k.surface('thatch', side, np.stack([np.stack([v * slope, v * 0], 1), np.stack([v * slope, v * 0 + thick], 1)]) / 2.2, flip=flip)
-    # 棟を押さえる茅の束と、組んだ木
-    for i in range(3):
-        a, b = x0 - 0.02 + length * i / 3, x0 + 0.02 + length * (i + 1) / 3
-        z = ridge_z + thick * 1.02 - sag * math.sin((i + 0.5) / 3 * math.pi)
-        k.log((a, ridge_y, z + (sag * 0.25 if i != 1 else 0)), (b, ridge_y, z + (sag * 0.25 if i != 1 else 0)), 0.17, 'thatch', 12, rough=0.12)
-    for x in np.arange(x0 + 0.5, x1 - 0.3, 1.15):
-        z = ridge_z + thick + 0.1 - sag * math.sin((x - x0) / length * math.pi)
-        for sign in (-1, 1):
-            k.beam((x + k.rng.uniform(-0.04, 0.04), ridge_y - sign * 0.16, z + 0.2), (x, ridge_y + sign * 0.5, z - 0.34), 0.07, 0.06)
-
-
-def door(k, x, y, width, height, base, facing=-1, double=False):
-    """板戸。facing は -1 が正面、1 が裏"""
-    f = facing
-    leafs = 2 if double else 1
-    for i in range(leafs):
-        w = width / leafs
-        at = x + (i - (leafs - 1) / 2) * w
-        k.box('planks', (at, y + f * 0.05, base + height / 2), (w - 0.02, 0.07, height), bevel=0.008, wobble=0.003, grain=2)
-        for z in (0.24, 0.78):
-            k.box('iron', (at, y + f * 0.095, base + height * z), (w * 0.86, 0.02, 0.055), bevel=0.004, wobble=0)
-        k.box('iron', (at + (w * 0.34 if i == 0 else -w * 0.34), y + f * 0.11, base + height * 0.48), (0.035, 0.05, 0.16), bevel=0.01, wobble=0)
-    for sign in (-1, 1):
-        k.box('timber', (x + sign * (width / 2 + 0.08), y + f * 0.05, base + height / 2), (0.17, 0.2, height + 0.04))
-    k.box('timber', (x, y + f * 0.06, base + height + 0.1), (width + 0.5, 0.22, 0.2))
-    k.box('masonry', (x, y + f * 0.42, base - 0.24), (width + 0.5, 0.62, 0.34), bevel=0.05, wobble=0.02)
-
-
-def window(k, x, y, z, facing, lit, open_=True, width=0.62, height=0.72, side=False):
-    """小窓。side なら x 方向を向いた壁に付ける"""
-    f = facing
-    start = len(k.parts)
-    k.box('glow' if lit else 'dark', (0, f * 0.02, 0), (width, 0.02, height), bevel=0, wobble=0, step=9)
-    for sign in (-1, 1):
-        k.box('timber', (sign * (width / 2 + 0.05), f * 0.05, 0), (0.1, 0.13, height + 0.2), wobble=0.003)
-        k.box('timber', (0, f * 0.05, sign * (height / 2 + 0.05)), (width + 0.3, 0.14, 0.1), wobble=0.003)
-    k.box('timber', (0, f * 0.05, 0), (0.045, 0.06, height), wobble=0)
-    k.box('timber', (0, f * 0.05, 0.02), (width, 0.05, 0.045), wobble=0)
-    for sign in (-1, 1):
-        if open_:
-            turn = rotation('Z', sign * f * -18)
-            k.box('planks', (sign * (width / 2 + 0.1 + width * 0.24), f * 0.13, 0), (width * 0.5, 0.035, height + 0.06), turn, bevel=0.006, wobble=0.003, grain=2)
-    turn = rotation('Z', 90) if side else np.eye(3)
-    for i in range(start, len(k.parts)):
-        material, vertices, faces, uvs = k.parts[i]
-        k.parts[i] = (material, vertices @ turn.T + [x, y, z], faces, uvs)
-
-
-def house(name, width, depth, wall, rise, seed, siding='plaster', big_door=False, chimney=True, lit=(True, False), loft=False):
-    k = Kit(name, seed)
-    x, y, base = width / 2, depth / 2, FOOTING
-    top = base + wall
-    for a, b in (((-x, -y), (x, -y)), ((x, -y), (x, y)), ((x, y), (-x, y)), ((-x, y), (-x, -y))):
-        along = np.array(b) - a
-        length = np.linalg.norm(along)
-        middle = (np.array(a) + b) / 2
-        horizontal = abs(along[0]) > 0
-        k.box('masonry', (*middle, (FOOTING - SUNK) / 2), (length + 0.34, 0.34, FOOTING + SUNK) if horizontal else (0.34, length + 0.34, FOOTING + SUNK), bevel=0.05, wobble=0.035, step=0.4, grain=2)
-    gable = lambda t: wall + rise * (1 - abs(t - 0.5) * 2)
-    k.wall(siding, (-x, -y), (x, -y), wall, base)
-    k.wall(siding, (x, y), (-x, y), wall, base)
-    k.wall(siding, (x, -y), (x, y), wall, base, gable)
-    k.wall(siding, (-x, y), (-x, -y), wall, base, gable)
-
-    # 骨組み。柱、梁、筋交いを壁の面から少し出す
-    post = 0.2 if siding == 'plaster' else 0.17
-    bays = max(2, round(width / 1.7))
-    door_x = 0.0 if big_door else (-x + (math.floor(bays / 2) + 0.5) * width / bays)
-    for sign in (-1, 1):
-        k.box('timber', (0, sign * y, base + 0.09), (width + 0.26, post, 0.2))
-        k.box('timber', (0, sign * y, top - 0.08), (width + 0.3, post + 0.02, 0.22))
-        for i in range(bays + 1):
-            px = -x + i * width / bays
-            if big_door and sign < 0 and abs(px) < 1.5:
-                continue
-            k.box('timber', (px, sign * y, base + wall / 2), (post, post, wall))
-        if siding == 'plaster':
-            for i in range(bays):
-                a, b = -x + i * width / bays, -x + (i + 1) * width / bays
-                blocked = sign < 0 and a < door_x < b
-                if not blocked:
-                    k.box('timber', ((a + b) / 2, sign * y, base + wall * 0.52), (b - a, post * 0.8, 0.14))
-                if i in (0, bays - 1) and not blocked:
-                    inner, outer = (b, a) if i == 0 else (a, b)
-                    k.beam((outer, sign * y, base + wall * 0.95), (inner, sign * y, base + wall * 0.55), post * 0.75, 0.13, roll=(0, 1, 0))
-                    k.beam((outer, sign * y, base + wall * 0.08), (inner, sign * y, base + wall * 0.47), post * 0.75, 0.13, roll=(0, 1, 0))
-        k.box('timber', (sign * x, 0, base + 0.09), (post, depth + 0.24, 0.2))
-        k.box('timber', (sign * x, 0, top - 0.02), (post + 0.02, depth + 0.24, 0.22))
-        rows = max(2, round(depth / 1.7))
-        for i in range(1, rows):
-            k.box('timber', (sign * x, -y + i * depth / rows, base + wall / 2), (post, post, wall))
-        if siding == 'plaster':
-            k.box('timber', (sign * x, 0, base + wall * 0.52), (post * 0.8, depth, 0.14))
-        k.box('timber', (sign * x, 0, top + rise / 2), (post, post, rise))
-        k.box('timber', (sign * x, 0, top + rise * 0.46), (post * 0.9, depth * 0.52, 0.16))
-        for side in (-1, 1):
-            k.beam((sign * x, side * y * 1.02, top - 0.05), (sign * x, 0, top + rise - 0.06), post, 0.2, roll=(1, 0, 0))
-            k.beam((sign * x, side * y * 0.5, top + 0.02), (sign * x, side * 0.05, top + rise * 0.42), post * 0.7, 0.12, roll=(1, 0, 0))
-
-    overhang, pitch = 0.62, rise / y
-    thatch(k, -x - 0.62, x + 0.62, -y - overhang, y + overhang, 0, top - overhang * pitch + 0.06, top + rise + 0.06)
-    # 軒下に見える垂木
-    for px in np.arange(-x + 0.3, x, 0.75):
-        for sign in (-1, 1):
-            k.beam((px, sign * (y - 0.5), top + 0.5 * pitch - 0.04), (px, sign * (y + overhang - 0.1), top - (overhang - 0.1) * pitch - 0.04), 0.09, 0.11, step=2)
-
-    if big_door:
-        door(k, 0, -y, 2.5, min(2.6, wall - 0.25), base, double=True)
-    else:
-        door(k, door_x, -y, 1.02, min(2.0, wall - 0.3), base)
-    for i in range(bays):
-        px = -x + (i + 0.5) * width / bays
-        if siding != 'plaster' or abs(px - door_x) < 0.4:
-            continue
-        window(k, px, -y - 0.03, base + wall * 0.7, -1, lit[i % len(lit)])
-        if i % 2 == 0:
-            window(k, px, y + 0.03, base + wall * 0.7, 1, lit[(i + 1) % len(lit)], open_=False)
-    window(k, x + 0.03, 0.0 if loft else -y * 0.42, (top + rise * 0.2) if loft else base + wall * 0.7, -1, lit[0], side=True)
-    if chimney:
-        cx = -x * 0.52
-        height = top + rise + 0.95
-        k.box('masonry', (cx, y * 0.42, height / 2 + 1), (0.86, 0.74, height - 2), bevel=0.05, wobble=0.03, step=0.35, grain=2)
-        k.box('masonry', (cx, y * 0.42, height + 0.04), (1.0, 0.88, 0.16), bevel=0.04, wobble=0.02, grain=2)
-        k.box('dark', (cx, y * 0.42, height + 0.13), (0.5, 0.4, 0.02), bevel=0, wobble=0)
-
-    k.solid_box((0, 0, (top - SUNK) / 2), (width + 0.3, depth + 0.3, top + SUNK))
-    ex, ey, low = x + 0.62, y + overhang, top - overhang * pitch
-    k.solid_hull([(a * ex, b * ey, low) for a in (-1, 1) for b in (-1, 1)] + [(a * ex, b * 0.12, top + rise + 0.42) for a in (-1, 1) for b in (-1, 1)])
-    return k
-
+# ---- 村 ----
 
 def smithy():
     """正面の開いた鍛冶場。石の炉、金床、道具掛け"""
@@ -235,6 +62,7 @@ def smithy():
     k.box('masonry', (-1.5, 0.98, 1.95), (1.5, 1.0, 0.24), bevel=0.05, wobble=0.02, grain=2)
     k.solid_box((-1.5, 1.05, 0.35), (1.9, 1.4, 0.95))
     k.solid_box((-1.5, 1.6, 2.2), (1.35, 0.8, 4))
+    k.mark('chimney', (-1.5, 1.62, 4.2))
     # 金床
     k.log((0.7, -0.2, -0.15), (0.7, -0.2, 0.55), 0.3, segments=12)
     k.box('iron', (0.7, -0.2, 0.62), (0.34, 0.24, 0.14), bevel=0.03, wobble=0)
@@ -302,20 +130,6 @@ def stall():
         k.solid_cylinder((a * w / 2, d / 2, -0.2), 0.08, 2.7)
     return k
 
-
-def wheel(k, center, radius, turn=None):
-    turn = np.eye(3) if turn is None else np.asarray(turn)
-    start = len(k.parts)
-    angle = np.linspace(0, 2 * np.pi, 25)
-    k.tube('timber', np.stack([angle * 0, np.sin(angle) * radius, np.cos(angle) * radius], 1), 0.05, 7, up=(1, 0, 0), flatten=1.15)
-    k.tube('iron', np.stack([angle * 0, np.sin(angle) * (radius + 0.045), np.cos(angle) * (radius + 0.045)], 1), 0.02, 5, up=(1, 0, 0), flatten=2.0)
-    for i in range(10):
-        a = i / 10 * 2 * np.pi
-        k.log((0, 0, 0), (0, np.sin(a) * radius, np.cos(a) * radius), 0.028, segments=6, rows=3)
-    k.log((-0.14, 0, 0), (0.14, 0, 0), 0.1, segments=10, rows=3)
-    for i in range(start, len(k.parts)):
-        material, vertices, faces, uvs = k.parts[i]
-        k.parts[i] = (material, vertices @ turn.T + np.asarray(center), faces, uvs)
 
 
 def cart(name='cart', broken=False):
@@ -547,7 +361,10 @@ def tent():
         flap = np.stack([x, -d / 2 + 0.05 - 0.12 * np.sin(u * 7) * (1 - v), v * h], -1)
         k.surface('hide', flap, np.stack([u * 0.5, v * 1.5], -1), flip=sign > 0)
         k.surface('hide', flap + [0, 0.02, 0], np.stack([u * 0.5, v * 1.5], -1), flip=sign < 0)
-    k.solid_hull([(a * w / 2, b * d / 2, 0) for a in (-1, 1) for b in (-1, 1)] + [(0, b * d / 2, h) for b in (-1, 1)])
+    # 左右の幕と奥の幕を分け、中へ入れるようにする
+    for sign in (-1, 1):
+        k.solid_hull([(sign * (w / 2 + shift), b * d / 2, 0) for b in (-1, 1) for shift in (-0.05, 0.1)] + [(sign * shift, b * d / 2, h) for b in (-1, 1) for shift in (0.0, 0.12)])
+    k.solid_hull([(a * w / 2, y, 0) for a in (-1, 1) for y in (d / 2 - 0.1, d / 2)] + [(0, y, h) for y in (d / 2 - 0.1, d / 2)])
     return k
 
 
@@ -842,10 +659,7 @@ def shrine():
 
 
 BUILDERS = {
-    'house_a': lambda: house('house_a', 7.4, 5.2, 2.55, 2.75, 3),
-    'house_b': lambda: house('house_b', 9.4, 6.0, 2.75, 3.2, 4, lit=(False, True, True), loft=True),
-    'house_c': lambda: house('house_c', 5.4, 4.4, 2.3, 2.4, 6, lit=(True,)),
-    'barn': lambda: house('barn', 10.4, 6.8, 3.0, 3.3, 7, siding='planks', big_door=True, chimney=False, loft=True),
+    **homes.BUILDERS, **homestead.BUILDERS,
     'smithy': smithy, 'well': well, 'stall': stall, 'cart': cart, 'cart_broken': lambda: cart('cart_broken', True),
     'fence': fence, 'palisade': palisade, 'palisade_broken': lambda: palisade('palisade_broken', True), 'gate_wood': gate, 'goddess_base': goddess_base,
     'haystack': haystack, 'woodpile': woodpile, 'signpost': signpost, 'tent': tent, 'lookout': lookout, 'stakes': stakes, 'standard': standard,
@@ -857,19 +671,20 @@ BUILDERS = {
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    kits = []
+    kits, built = [], {}
     for name, builder in BUILDERS.items():
         if wanted and name not in wanted:
             continue
         kit = builder()
-        obj = kit.build()
-        bake_shade(obj)
+        obj = built[name] = kit.build()
+        bake_shade(obj, kit, built.get(kit.shell))
         kits.append(kit)
         low, high = c.coordinates(obj.data).min(0), c.coordinates(obj.data).max(0)
         triangles = sum(len(p.vertices) - 2 for p in obj.data.polygons)
         print('built', name, triangles, 'tris', [round(float(v), 2) for v in high - low], {key: len(v) for key, v in kit.solid.items() if v}, flush=True)
     bpy.ops.export_scene.gltf(filepath=output, export_format='GLB', export_animations=False, export_vertex_color='ACTIVE', export_yup=True)
     save_solids(solids, kits)
+    save_parts(places, kits)
     print('built all', os.path.getsize(output) // 1024, 'KB')
 
 

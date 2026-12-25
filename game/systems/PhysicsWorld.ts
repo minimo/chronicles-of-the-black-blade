@@ -25,12 +25,12 @@ export class PhysicsWorld {
     return new PhysicsWorld(world)
   }
 
-  addBox (center: Vec3, size: Vec3, yaw = 0, thin = false): void {
+  addBox (center: Vec3, size: Vec3, yaw = 0, thin = false): RAPIER.Collider {
     const desc = RAPIER.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
       .setTranslation(center.x, center.y, center.z)
       .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
     if (thin) desc.setCollisionGroups(THIN_FILTER)
-    this.raw.createCollider(desc)
+    return this.raw.createCollider(desc)
   }
 
   addCylinder (center: Vec3, radius: number, height: number, thin = false): void {

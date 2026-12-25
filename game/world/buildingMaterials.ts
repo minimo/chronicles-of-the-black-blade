@@ -1,6 +1,7 @@
-import { Color, DoubleSide, MeshStandardMaterial, Vector2, type IUniform } from 'three'
+import { Color, DoubleSide, Mesh, MeshStandardMaterial, Vector2, type BufferGeometry, type IUniform, type Material } from 'three'
 import type { GameAssets, Surface } from '../rendering/AssetLibrary'
 import { PACKED_NORMAL, patch } from '../rendering/shaderPatch'
+import { merge } from './instancing'
 import { NOISE } from './surfaceMaterials'
 
 interface SurfaceOptions {
@@ -83,6 +84,39 @@ function createGlow (color: number, strength: number): MeshStandardMaterial {
 const RUNE_GLOW = 1.6
 const CRYSTAL_GLOW = 0.55
 
+/** 画像を貼らない、色だけの材質。陰は頂点の色に焼き込んである */
+function createPlain (color: number, roughness = 0.9, twoSided = false): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color, roughness, vertexColors: true, ...(twoSided && { side: DoubleSide }) })
+}
+
+/** 艶のない無地の材質。色を頂点に移し、plain の1つにまとめて描く */
+const FLAT = new Set(['bread', 'meat', 'coal', 'sawdust', 'straw', 'herb', 'leaf', 'turnip', 'grain', 'flower'])
+/** 影を落とさなくてよい材質。光る面と、壁や穴の奥に張った面 */
+const SHADOWLESS = new Set(['glow', 'rune', 'ember', 'dark', 'pane'])
+
+/** 部品を材質ごとに1つの形へまとめ、描画の回数を抑える。形は置く場所へ動かしたものを渡し、まとめた後に解放する */
+export function mergeParts (parts: readonly { name: string, geometry: BufferGeometry }[], materials: Record<string, Material>): Mesh[] {
+  const groups = new Map<string, BufferGeometry[]>()
+  for (const { name, geometry } of parts) {
+    const material = materials[name]
+    if (!material) throw new Error(`構造物の材質がありません: ${name}`)
+    const key = FLAT.has(name) ? 'plain' : name
+    if (key !== name) tint(geometry, (material as MeshStandardMaterial).color)
+    groups.set(key, [...groups.get(key) ?? [], geometry])
+  }
+  return [...groups].map(([name, geometries]) => {
+    const mesh = new Mesh(merge(geometries), materials[name])
+    mesh.castShadow = !SHADOWLESS.has(name)
+    mesh.receiveShadow = true
+    return mesh
+  })
+}
+
+function tint (geometry: BufferGeometry, { r, g, b }: Color): void {
+  const color = geometry.getAttribute('color')
+  for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * r, color.getY(i) * g, color.getZ(i) * b)
+}
+
 export type BuildingMaterials = ReturnType<typeof createBuildingMaterials>
 
 /** 部品に付けた材質の名前から、実際の材質を引く表。構造物と、手に入る武具や均衡で育つ物で共有する */
@@ -117,7 +151,27 @@ export function createBuildingMaterials (assets: GameAssets, time: IUniform<numb
     spore: createGlow(0xb35cff, 2.4),
     glow: createGlow(0xff9a45, 1.5),
     ember: createGlow(0xff4d12, 3.2),
-    dark: new MeshStandardMaterial({ color: 0x080706, roughness: 1 })
+    dark: new MeshStandardMaterial({ color: 0x080706, roughness: 1 }),
+    // 暮らしの道具と食べ物
+    linen: createSurfaceMaterial(cloth, { color: 0xc9bda6, fade: 0.92, roughness: 0.96, stain: 0.25, twoSided: true }),
+    soil: createSurfaceMaterial(surfaces.plaster, { color: 0x4a3524, fade: 0.7, roughness: 1, normalScale: 1.5, stain: 0.4 }),
+    clay: createSurfaceMaterial(surfaces.plaster, { color: 0x8f5a3c, fade: 0.8, roughness: 0.88, normalScale: 0.6, stain: 0.3 }),
+    plain: createPlain(0xffffff, 0.88, true),
+    glaze: createPlain(0x4c5a4e, 0.35),
+    bread: createPlain(0x9a6532, 0.85),
+    water: createPlain(0x2a3638, 0.08),
+    meat: createPlain(0x6e2f26, 0.6),
+    fish: createPlain(0x8b8f8c, 0.42),
+    coal: createPlain(0x17161a, 0.8),
+    sawdust: createPlain(0xb58f5c, 1),
+    straw: createPlain(0xa38a55, 0.95, true),
+    herb: createPlain(0x5c663c, 0.85, true),
+    leaf: createPlain(0x587238, 0.72, true),
+    turnip: createPlain(0xb9a2b0, 0.6),
+    grain: createPlain(0xb8954e, 0.85, true),
+    flower: createPlain(0xa98cc0, 0.8, true),
+    // 油紙を張った窓。外の明るさが透ける
+    pane: new MeshStandardMaterial({ color: 0x8a7a5a, emissive: 0xffd9a0, emissiveIntensity: 0.55, roughness: 0.9 })
   }
 }
 

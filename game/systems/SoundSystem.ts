@@ -121,7 +121,7 @@ export class SoundSystem {
     if (walker === 'hero') this.bank.play(stage.context, out, wear, { gain: level * steps.wear[wear] * (0.4 + force * 0.6), delay: 0.03 })
   }
 
-  /** 鍛冶屋の槌が金床を打つ音 */
+  /** 槌が鉄を打つ音 */
   hammer (position: Vec3): void {
     const out = this.open(position, AUDIO.range.near)
     if (!out) return
@@ -252,6 +252,16 @@ export class SoundSystem {
         this.play('latch', { gain: 0.6 })
         this.play('leather', { gain: 0.5, rate: 0.5, delay: 0.12 })
         synth.tone(0.35, 0.16, 110, 62, 'triangle', 0.55)
+        break
+      case 'openDoor':
+        // 掛け金が外れ、革の蝶番がきしむ
+        this.play('latch', { gain: 0.3, rate: 1.15 })
+        this.play('leather', { gain: 0.42, rate: 0.42 * vary, delay: 0.08 })
+        break
+      case 'closeDoor':
+        this.play('leather', { gain: 0.3, rate: 0.46 * vary })
+        synth.tone(0.3, 0.14, 128 * vary, 70, 'triangle', 0.72)
+        this.play('latch', { gain: 0.24, rate: 0.95, delay: 0.76 })
         break
       case 'read':
         this.play('paper', { gain: 0.3 })

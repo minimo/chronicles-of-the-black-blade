@@ -21,7 +21,7 @@ type Key = keyof typeof ANIMATION.blend
 const UP = new Vector3(0, 1, 0)
 const SIDE = new Vector3(1, 0, 0)
 
-/** 村の住人の見た目。立ち姿、歩き、仕事、会話の身振りをつなぎ、近くの相手へ顔を向ける */
+/** 集落の住人の見た目。立ち姿、歩き、仕事、会話の身振りをつなぎ、近くの相手へ顔を向ける */
 export class VillagerView {
   readonly object = new Group()
   readonly skeleton: Skeleton

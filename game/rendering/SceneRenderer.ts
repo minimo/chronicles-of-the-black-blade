@@ -4,6 +4,7 @@ import {
 } from 'three'
 import { BALANCE, BALANCE_LIGHT } from '../../data/balance'
 import { CAMERA } from '../../data/camera'
+import { ROOM } from '../../data/dwellings'
 import { RENDERING } from '../../data/rendering'
 import { lerp } from '../core/math'
 import type { GraphicsQuality, Vec3 } from '../types'
@@ -61,6 +62,8 @@ export class SceneRenderer {
   private readonly adaptive = new AdaptiveResolution()
   private samples = 0
   private balance = 0
+  private indoors = 0
+  private skyLight: number = RENDERING.sky.lightIntensity
 
   constructor (private readonly canvas: HTMLCanvasElement, assets: GameAssets, private quality: GraphicsQuality) {
     installAtmosphere()
@@ -73,11 +76,11 @@ export class SceneRenderer {
     this.post = new PostProcess(this.renderer, settings)
     this.samples = settings.samples
 
-    const { fog, sun, shadow, sky } = RENDERING
+    const { fog, sun, shadow } = RENDERING
     this.scene.fog = new FogExp2(fog.color, fog.density)
     this.environment = this.createEnvironment(assets.skyLight)
     this.scene.environment = this.environment.texture
-    this.scene.environmentIntensity = sky.lightIntensity
+    this.scene.environmentIntensity = this.skyLight
 
     this.sun = new DirectionalLight(sun.color, sun.intensity)
     this.sun.castShadow = true
@@ -138,8 +141,20 @@ export class SceneRenderer {
     const amount = Math.abs(balance) / BALANCE.limit
     this.sun.color.set(sun.color).lerp(new Color(mood.sun), amount)
     this.sun.intensity = sun.intensity * lerp(1, mood.sunIntensity, amount)
-    this.scene.environmentIntensity = sky.lightIntensity * lerp(1, mood.sky, amount)
+    this.skyLight = sky.lightIntensity * lerp(1, mood.sky, amount)
+    this.applySkyLight()
     this.post.setMood(mood, amount)
+  }
+
+  /** 屋内では、空からの光を弱める。0 で屋外、1 で部屋の中 */
+  setIndoors (indoors: number): void {
+    if (indoors === this.indoors) return
+    this.indoors = indoors
+    this.applySkyLight()
+  }
+
+  private applySkyLight (): void {
+    this.scene.environmentIntensity = this.skyLight * lerp(1, ROOM.light, this.indoors)
   }
 
   /** 影の範囲を主人公に追従させる。影のちらつきを防ぐためテクセル単位で動かす */

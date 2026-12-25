@@ -1,4 +1,5 @@
 import { AUDIO } from '../../data/audio'
+import { ROOM } from '../../data/dwellings'
 import { clamp, smoothstep, valueNoise } from '../core/math'
 import type { Vec3 } from '../types'
 import type { SoundBank } from './SoundBank'
@@ -14,6 +15,8 @@ export interface Surroundings {
   /** 風の強さに使う、足元の高さ (m) と、林の中か (0 から 1) */
   height: number
   woods: number
+  /** 屋内にいるか (0 から 1) */
+  indoors: number
   fires: readonly FireSound[]
 }
 
@@ -53,14 +56,15 @@ export class Ambience {
     })
   }
 
-  update (dt: number, { height, woods, fires }: Surroundings): void {
+  update (dt: number, { height, woods, indoors, fires }: Surroundings): void {
     this.time += dt
     const { stage } = this
     const { wind, whistle } = AUDIO
     const gust = valueNoise(this.time / wind.gustPeriod, 3) * 0.7 + valueNoise(this.time / (wind.gustPeriod * 0.23), 9) * 0.3
-    const strength = (wind.base + clamp(height * wind.height, 0, wind.maxHeight)) * (1 - woods * (1 - wind.woods)) * (1 - wind.gust + wind.gust * 2 * gust)
+    const shelter = 1 - indoors * (1 - ROOM.wind)
+    const strength = shelter * (wind.base + clamp(height * wind.height, 0, wind.maxHeight)) * (1 - woods * (1 - wind.woods)) * (1 - wind.gust + wind.gust * 2 * gust)
     stage.approach(this.wind.gain, strength)
-    stage.approach(this.whistle.gain, whistle.gain * smoothstep(0.45, 0.8, gust) * clamp((height - whistle.from) * whistle.high * 8, 0.25, 1))
+    stage.approach(this.whistle.gain, shelter * whistle.gain * smoothstep(0.45, 0.8, gust) * clamp((height - whistle.from) * whistle.high * 8, 0.25, 1))
     this.updateFires(fires)
   }
 

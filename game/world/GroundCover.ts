@@ -1,5 +1,6 @@
 import { Color } from 'three'
 import type { Ground } from '../../data/audio'
+import { depthInside, distanceToPath, PATHS, PEN_AREAS, PLOTS, type Area } from '../../data/homesteads'
 import { RUINS, WORLD } from '../../data/world'
 import { clamp, smoothstep, valueNoise } from '../core/math'
 import { grassToneAt } from './grassTone'
@@ -84,6 +85,8 @@ export class GroundCover {
       if (area.kind === 'paved') paved = Math.max(paved, share * smoothstep(0.1, 0.45, valueNoise(x * 0.45 + 31, z * 0.45 + 31) + 0.12))
       else dirt = Math.max(dirt, share * 0.95)
     }
+    const yard = this.yardAt(x, z, broad)
+    dirt = Math.max(dirt, yard)
     const slope = this.terrain.slopeAt(x, z)
     const stone = smoothstep(0.52, 0.82, slope + (detail - 0.5) * 0.3)
     paved *= 1 - stone
@@ -95,7 +98,20 @@ export class GroundCover {
     this.layers[index * 4 + 1] = rest * dirt * 255
     this.layers[index * 4 + 2] = stone * 255
     this.layers[index * 4 + 3] = paved * 255
-    if (paved * 255 > PAVED_LIMIT || road < roads.width * 0.62 + broad * 0.5) this.bare[index] = 1
+    if (paved * 255 > PAVED_LIMIT || road < roads.width * 0.62 + broad * 0.5 || yard > 0.96) this.bare[index] = 1
+  }
+
+  /** 畑、囲い、小道で土が見える割合。畑は草を生やさず、囲いは踏み荒らされてまだらになる */
+  private yardAt (x: number, z: number, broad: number): number {
+    const near = (area: Area) => Math.abs(area.x - x) < 16 && Math.abs(area.z - z) < 16
+    let dirt = 0
+    for (const plot of PLOTS) if (near(plot)) dirt = Math.max(dirt, smoothstep(-0.9, 0.1, depthInside(plot, x, z)))
+    for (const pen of PEN_AREAS) if (near(pen)) dirt = Math.max(dirt, smoothstep(-0.6, 1, depthInside(pen, x, z)) * (0.35 + broad * 0.6))
+    for (const path of PATHS) {
+      if (Math.abs(path[0]![0] - x) > 40 || Math.abs(path[0]![1] - z) > 40) continue
+      dirt = Math.max(dirt, smoothstep(1.7, 0.5, distanceToPath(path, x, z) + (broad - 0.5) * 0.9) * 0.88)
+    }
+    return dirt
   }
 
   private paintGrass (): void {

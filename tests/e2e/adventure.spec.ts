@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import { ROOM } from '../../data/dwellings'
 import { PEOPLE } from '../../data/people'
 import { CHESTS, SHRINES } from '../../data/places'
+import structureParts from '../../data/structureParts.json' with { type: 'json' }
+import { WORLD } from '../../data/world'
+import { localToWorld } from '../../game/core/math'
 import { skipPrologue } from './prologue'
 import { facing, placeSave, SAVE_KEY } from './savedGame'
 
@@ -84,6 +88,47 @@ test('序文は、画面のクリックで残りがすべて現れ、Esc で飛�
   await page.keyboard.press('Escape')
   await expect(text).toBeHidden()
   await expect(page.getByTestId('hud-gold')).toBeVisible()
+})
+
+test('街道沿いの集落で住人と話せ、地図に名前が載る', async ({ page }) => {
+  // 前は直している荷車でふさがっているので、背中の側から話しかける
+  const { x, z, yaw } = PEOPLE.wheelwright.stops[0]!
+  await placeSave(page, facing({ x, z, yaw: yaw + Math.PI }, 1.9))
+  await page.goto('/')
+  await resume(page)
+  await expect(page.getByTestId('hint')).toContainText('ラーデ')
+  await page.keyboard.press('KeyE')
+  await expect(page.getByTestId('dialogue')).toContainText(PEOPLE.wheelwright.greeting.even)
+  await page.getByText('集落の名前について').click()
+  await expect(page.getByTestId('dialogue')).toContainText('轍')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('dialogue')).toBeHidden()
+  await page.keyboard.press('KeyM')
+  await expect(page.getByTestId('map')).toContainText('轍の集落')
+  await expect(page.getByTestId('map')).toContainText('斧置きの集落')
+})
+
+test('戸口から家に入るとカメラが寄り、戻ると外へ出られる', async ({ page }) => {
+  const { x, z, yaw = 0 } = WORLD.sites.village!.find(({ model }) => model === 'house_a')!
+  const door = structureParts.house_a.doors[0]!
+  const front = localToWorld([door.x + door.width / 2, 0, door.z + 2.4], { x, y: 0, z }, yaw)
+  await placeSave(page, { position: { ...front, y: 0 }, yaw: yaw + Math.PI })
+  await page.goto('/')
+  await resume(page)
+  await page.keyboard.press('KeyL')
+  const metric = async (name: string) => Number(await page.locator(`[data-metric="${name}"]`).textContent())
+  /** 戸口から測った、家の外へ向かう距離 */
+  const outside = async () => ((await metric('x')) - x) * Math.sin(yaw) + ((await metric('z')) - z) * Math.cos(yaw) - door.z
+  await expect.poll(outside).toBeGreaterThan(2)
+
+  await page.keyboard.down('KeyW')
+  await expect.poll(outside, { timeout: 15_000 }).toBeLessThan(-1)
+  await page.keyboard.up('KeyW')
+  await expect.poll(() => metric('camera'), { timeout: 15_000 }).toBeLessThan(ROOM.cameraDistance + 0.6)
+
+  await page.keyboard.down('KeyS')
+  await expect.poll(outside, { timeout: 15_000 }).toBeGreaterThan(1.6)
+  await page.keyboard.up('KeyS')
 })
 
 test('商人と売り買いし、装備を替え、読み直しても続きから始められる', async ({ page }) => {

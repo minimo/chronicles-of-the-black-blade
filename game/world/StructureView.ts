@@ -5,7 +5,8 @@ import { RENDERING } from '../../data/rendering'
 import type { GameAssets, ModelPart } from '../rendering/AssetLibrary'
 import { createClothMaterial } from '../rendering/clothMaterial'
 import type { Vec3 } from '../types'
-import { merge, transform } from './instancing'
+import { mergeParts } from './buildingMaterials'
+import { transform } from './instancing'
 import { createBannerGeometry } from './RuinsView'
 import type { PlacedObject, WorldLayout } from './worldLayout'
 
@@ -40,27 +41,15 @@ export class StructureView {
 
   /** 近くにある物同士を材質ごとに1つの形へまとめ、描画の回数を抑える */
   private addStructures (list: readonly PlacedObject[]): void {
-    const groups = new Map<string, BufferGeometry[]>()
+    const cells = new Map<string, { name: string, geometry: BufferGeometry }[]>()
     for (const { model, position, yaw, scale } of list) {
       const matrix = transform(position, yaw, scale)
       const cell = `${Math.floor(position.x / CELL)},${Math.floor(position.z / CELL)}`
-      for (const { geometry, material } of this.partsOf(this.assets.structures, model)) {
-        const key = `${material.name}|${cell}`
-        const placed = geometry.clone().applyMatrix4(matrix)
-        const group = groups.get(key)
-        if (group) group.push(placed)
-        else groups.set(key, [placed])
-      }
+      const parts = this.partsOf(this.assets.structures, model)
+        .map(({ geometry, material: { name } }) => ({ name, geometry: geometry.clone().applyMatrix4(matrix) }))
+      cells.set(cell, [...cells.get(cell) ?? [], ...parts])
     }
-    for (const [key, geometries] of groups) {
-      const name = key.split('|')[0]!
-      const material = this.materials[name]
-      if (!material) throw new Error(`構造物の材質がありません: ${name}`)
-      const mesh = new Mesh(merge(geometries), material)
-      mesh.castShadow = name !== 'glow' && name !== 'rune'
-      mesh.receiveShadow = true
-      this.object.add(mesh)
-    }
+    for (const parts of cells.values()) this.object.add(...mergeParts(parts, this.materials))
   }
 
   private partsOf (parts: Record<string, ModelPart[]>, model: string): ModelPart[] {

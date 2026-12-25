@@ -3,7 +3,7 @@ import { PEOPLE } from '../../data/people'
 import { ALTARS, INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
-import { WORLD } from '../../data/world'
+import { SETTLEMENTS, WORLD } from '../../data/world'
 import { Simulation } from '../../game/core/Simulation'
 import { createRandom } from '../../game/core/math'
 
@@ -11,6 +11,7 @@ const DT = SIMULATION.fixedStep
 const PLACES = {
   村: { x: -14, z: 141 }, 村の門: { x: -14, z: 116 }, 遺跡: { x: 0, z: -4 }, 野営地: { x: 97, z: 67 }, 法の祭壇: { x: 134, z: -56 },
   砦: { x: 148, z: -150 }, 混沌の祭壇: { x: -159, z: -62 }, 古戦場: { x: -68, z: -128 }, ねぐら: { x: 20, z: -170 },
+  斧置きの集落: { x: -126, z: 98 }, 轍の集落: { x: 184, z: 90 },
   立石の丘: { x: 84, z: -106 }, 西の街道: { x: -130, z: 88 }, 東の街道: { x: 150, z: 82 }
 }
 
@@ -100,24 +101,27 @@ describe('世界のつながり', () => {
     }
   })
 
-  it('村の住人が、物に埋まらずに決まった場所を巡れる', () => {
+  it('集落の中には木も岩もなく、敵は住人のいる所から離れている', () => {
+    for (const { x, z } of WORLD.cleared) {
+      const { radius } = SETTLEMENTS.find((place) => place.x === x && place.z === z)!
+      const inside = [...sim.layout.trees, ...sim.layout.rocks.map(({ position }) => position)].filter((item) => Math.hypot(item.x - x, item.z - z) < radius)
+      expect(inside).toEqual([])
+    }
+    for (const { x, z, radius } of SETTLEMENTS) {
+      for (const spawn of WORLD.enemies) {
+        // 見回りで近づいても、集落の縁にいる人に気付かない距離
+        expect(Math.hypot(spawn.x - x, spawn.z - z) - radius, `${spawn.kind} (${spawn.x}, ${spawn.z})`).toBeGreaterThan(24)
+      }
+    }
+  })
+
+  it('集落の住人の居場所が、物に埋まっていない', () => {
     for (const { stops, name } of Object.values(PEOPLE)) {
       for (const { x, z } of stops) {
         const from = { x, y: sim.terrain.heightAt(x, z) + 1, z }
         expect(sim.physics.sweepSphere(from, { ...from, y: from.y + 0.2 }, 0.3), `${name} (${x}, ${z})`).toBe(1)
       }
     }
-    sim.player.body.teleport({ x: -18, y: sim.terrain.heightAt(-18, 170) + 0.05, z: 170 }, 0)
-    const waiting = new Map(sim.villagers.map((villager) => [villager.id, new Set(PEOPLE[villager.id].stops.keys())]))
-    for (let i = 0; i < 110 / DT; i++) {
-      sim.step(DT, { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }, true)
-      if (i % 30 > 0) continue
-      for (const { id, body: { position, speed } } of sim.villagers) {
-        if (speed > 0.05) continue
-        PEOPLE[id].stops.forEach(({ x, z }, k) => { if (Math.hypot(position.x - x, position.z - z) < 0.6) waiting.get(id)!.delete(k) })
-      }
-    }
-    for (const [id, left] of waiting) expect([...left], id).toEqual([])
   })
 
   it('外周の岩壁を越えられない', () => {

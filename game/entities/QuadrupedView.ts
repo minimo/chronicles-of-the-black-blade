@@ -1,4 +1,5 @@
 import { Group, Quaternion, Vector3, type MeshStandardMaterial } from 'three'
+import type { Walker } from '../../data/audio'
 import { Inertia } from '../animation/Inertia'
 import { Locomotion, type Gait, type Leg } from '../animation/Locomotion'
 import type { MotionSet } from '../animation/MotionSet'
@@ -37,7 +38,7 @@ export interface QuadrupedRig {
   neck: string
   head: string
   /** 足音を立てるつま先の骨と、着いたとみなす高さ、足音が最も強くなる速さ (m/s) */
-  steps: { walker: 'hound' | 'beast', toes: readonly string[], heights: FootHeights, fullStride: number }
+  steps: { walker: Walker, toes: readonly string[], heights: FootHeights, fullStride: number }
 }
 
 /** 移動ではない演技。blend は、姿勢の差を消す時間の種類 */

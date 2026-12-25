@@ -40,6 +40,8 @@ export interface Placement {
   scale?: number
   /** 地面へ余分に沈める深さ (m) */
   sink?: number
+  /** 部屋に置く家具。渡さなければ建物ごとの物 (data/dwellings.ts) */
+  room?: string
 }
 
 export type EnemyKind = 'hound' | 'marauder' | 'wraith' | 'beast'
@@ -160,34 +162,42 @@ const village: Placement[] = [
   around('stall', 9, -8, 0.2),
   around('stall', -6, -10, -0.15),
   inVillage('cart', 11, 4, 1.1),
-  inVillage('haystack', 32, 7),
-  inVillage('haystack', 35, 11),
-  inVillage('haystack', -30, 30),
+  inVillage('haystack', -32.6, 20.6),
   inVillage('woodpile', -26, -10.5, 1.3),
   inVillage('woodpile', 0.5, 27.4, 0.3),
   ...Array.from({ length: 11 }, (_, i) => inVillage('fence', -34 + i * 3.15, 40 + Math.sin(i * 0.9) * 0.4, 0.05)),
-  ...Array.from({ length: 6 }, (_, i) => inVillage('fence', -35.8 - i * 0.2, 38 - i * 3.15, Math.PI / 2 + 0.06)),
-  ...Array.from({ length: 5 }, (_, i) => inVillage('fence', 34 + i * 0.7, 22 - i * 3.1, Math.PI / 2 - 0.2))
+  ...Array.from({ length: 6 }, (_, i) => inVillage('fence', -35.8 - i * 0.2, 38 - i * 3.15, Math.PI / 2 + 0.06))
 ]
 
 // ---- そのほかの場所 ----
 
+/** 斧置きの集落。黒枝の森の入口にあり、木こりと炭焼きが暮らす */
+const AXE_REST = { x: -126, z: 101 }
+/** 轍の集落。東の街道沿いで、行き交う荷車を直し、泊める */
+const WHEEL_RUTS = { x: 184, z: 92 }
 const CAMP = { x: 97, z: 62 }
 const FORT = { x: 150, z: -165 }
 const LAIR = { x: 20, z: -188 }
 const LAW = { x: 140, z: -60 }
 const CHAOS = { x: -165, z: -70 }
 const FIELD = { x: -72, z: -138 }
-const at = (origin: { x: number, z: number }) => (model: string, dx: number, dz: number, yaw = 0, scale = 1): Placement => ({
-  model, x: origin.x + dx, z: origin.z + dz, yaw, scale
+const at = (origin: { x: number, z: number }) => (model: string, dx: number, dz: number, yaw = 0, scale = 1, room?: string): Placement => ({
+  model, x: origin.x + dx, z: origin.z + dz, yaw, scale, ...(room && { room })
 })
+const axeRest = at(AXE_REST)
+const wheelRuts = at(WHEEL_RUTS)
 const camp = at(CAMP)
 const fort = at(FORT)
 const lair = at(LAIR)
 const field = at(FIELD)
 
 /** 主な場所の中心 */
-export const SITES = { village: VILLAGE, camp: CAMP, fort: FORT, lair: LAIR, law: LAW, chaos: CHAOS, field: FIELD } as const
+export const SITES = {
+  village: VILLAGE, axeRest: AXE_REST, wheelRuts: WHEEL_RUTS, camp: CAMP, fort: FORT, lair: LAIR, law: LAW, chaos: CHAOS, field: FIELD
+} as const
+
+/** 人の住む所と、その広さ (m) */
+export const SETTLEMENTS = [{ ...VILLAGE, radius: 41 }, { ...AXE_REST, radius: 17 }, { ...WHEEL_RUTS, radius: 19 }] as const
 
 export const WORLD = {
   seed: 7319,
@@ -225,7 +235,9 @@ export const WORLD = {
       { ...CHAOS, radius: 9, blend: 15, height: -7.5 },
       { ...CAMP, radius: 15, blend: 14, height: 3 },
       { ...FORT, radius: 19, blend: 18, height: 9 },
-      { ...LAIR, radius: 29, blend: 12, height: 1 }
+      { ...LAIR, radius: 29, blend: 12, height: 1 },
+      { ...AXE_REST, radius: 14, blend: 17, height: -1.9 },
+      { ...WHEEL_RUTS, radius: 16, blend: 17, height: 2.3 }
     ],
     /** ならした後に盛り上げる、遺跡のそばの丘 */
     hills: [
@@ -270,6 +282,8 @@ export const WORLD = {
   /** 踏み荒らされて土が見える所と、石を敷いた所 */
   clearings: [
     { ...VILLAGE, radius: 13, kind: 'dirt' },
+    { ...AXE_REST, radius: 7.5, kind: 'dirt' },
+    { ...WHEEL_RUTS, radius: 9, kind: 'dirt' },
     { ...CAMP, radius: 9, kind: 'dirt' },
     { ...LAIR, radius: 25, kind: 'dirt' },
     { ...CHAOS, radius: 14, kind: 'dirt' },
@@ -287,6 +301,17 @@ export const WORLD = {
   /** まとめて描く場所ごとの構造物。structures.glb にある物 */
   sites: {
     village,
+    axeRest: [
+      axeRest('house_a', -10.5, 3, 1.8), axeRest('house_c', 0.5, 11.5, Math.PI - 0.1), axeRest('house_c', 11, 3.5, -1.75),
+      axeRest('woodpile', -6.2, -5.6, 1.2), axeRest('woodpile', -8, -6.4, 1.2), axeRest('woodpile', 5.4, 12.6, 0.1), axeRest('woodpile', 11.6, -2.6, -1.4),
+      axeRest('fence', -12.6, -3.4, 1.3), axeRest('fence', 13.6, 8.8, 0.9), axeRest('signpost', 4.6, -10.4, -0.3)
+    ],
+    wheelRuts: [
+      wheelRuts('house_b', 0.5, 13, Math.PI + 0.06, 1, 'inn_room'), wheelRuts('house_c', -13, 3, 1.75), wheelRuts('barn', 14, 4.5, -1.8),
+      wheelRuts('well', -6.4, 8.4, 0.5), wheelRuts('cart', 7.6, 0.2, 0.25), wheelRuts('cart_broken', 3.4, -4.6, 1.75),
+      wheelRuts('haystack', 14.6, 13.4), wheelRuts('woodpile', -8.6, 13.4, 0.2), wheelRuts('signpost', -6.4, -11.2, 0.35),
+      wheelRuts('fence', -14.4, -3.6, 1.45), wheelRuts('fence', -14, 8.8, 1.6), wheelRuts('fence', 9.4, 16.6, 0.1)
+    ],
     road: [
       { model: 'signpost', x: -9.5, z: 80, yaw: 0.4 },
       { model: 'menhir_b', x: -2.5, z: 45, yaw: 0.6 },
@@ -309,9 +334,9 @@ export const WORLD = {
         model: `menhir_${'abc'[i % 3]}`, x: 84 + Math.sin(angle) * 6.5, z: -112 + Math.cos(angle) * 6.5, yaw: angle, sink: 0.2
       }
     }),
-    /** 捨てられた狩人の小屋 */
+    /** 捨てられた狩人の小屋。斜面にあるため、戸口の前が高くならない向きに置く */
     hunter: [
-      { model: 'house_c', x: -112, z: 55, yaw: 2.4 },
+      { model: 'hut', x: -112, z: 55, yaw: 1.45 },
       { model: 'woodpile', x: -106.5, z: 58.5, yaw: 1 },
       { model: 'fence', x: -104, z: 51, yaw: 1.9 }
     ],
@@ -358,12 +383,19 @@ export const WORLD = {
     inVillage('barrel', -15, 13.6), inVillage('barrel', -14.7, 14.5), inVillage('crate', -17.5, 17.2, 0.3), inVillage('table', -2.5, 11, 0.4),
     inVillage('barrel', 14.6, 9), inVillage('crate', 15.6, 16.2, 1.2), inVillage('crate', 15.4, 16.7, 1.35), inVillage('bucket', 13.8, 9.6),
     inVillage('stump', -24.2, -12.6, 0.4), inVillage('crate', 8.3, 18.6, 0.2), inVillage('barrel', 0.6, 19.8),
+    // 斧置きの集落と、轍の集落
+    axeRest('firepit', 0, 0), axeRest('log', -2.3, 0.9, 1.2, 0.8), axeRest('stool', 1.5, -0.9, 2), axeRest('stool', 1.2, 1.3, 0.4),
+    axeRest('stump', -3.4, -6.6, 0.4, 1.1), axeRest('stump', -1.2, -7.4, 1.7), axeRest('log', -11, -8.4, 1.3, 1.2), axeRest('log', 8.6, -7.4, 1.1, 1.3),
+    axeRest('barrel', -6.6, 6.2), axeRest('bucket', -6.8, 5.2), axeRest('basket', 3.6, 8.2, 0.7), axeRest('crate', 7.6, 6.4, 0.5),
+    wheelRuts('table', -2.6, 7.6, 1.5), wheelRuts('stool', -3.9, 7.2, 1), wheelRuts('stool', -1.4, 8, 2.2), wheelRuts('stool', -2.8, 5.9, 0.4),
+    wheelRuts('barrel', 4.8, 8.6), wheelRuts('barrel', 5.6, 8.9), wheelRuts('crate', 9.2, 9.8, 0.4), wheelRuts('crate', 9.1, 9.1, 0.55),
+    wheelRuts('crate', 1, -7.4, 1.9), wheelRuts('basket', -9.2, 6.4, 0.6), wheelRuts('bucket', -5, 7.6), wheelRuts('barrel', -10.2, -0.4),
     // 街道の荷車、野営地、小屋
     { model: 'crate', x: 49.6, z: 92, yaw: 0.6 }, { model: 'crate', x: 44.6, z: 88.6, yaw: 2 }, { model: 'barrel', x: 50.6, z: 89.2 },
     camp('firepit', 0, 0), camp('stool', 1.6, 0.8, 1), camp('log', -2.4, -1.6, 0.9), camp('crate', -8.6, -5.4, 0.3), camp('crate', -8.2, -6.1, 0.5),
     camp('barrel', 6.6, -9), camp('barrel', 7.4, -9.6), camp('crate', 7.6, 6.4, 1.5), camp('table', 3.6, -4.6, 0.3), camp('barrel', -5, 3.6),
     fort('firepit', 0.5, 6), fort('crate', 4, 2.4, 0.7), fort('barrel', 9.4, 1.2), fort('log', -2.6, 5.2, 1.7),
-    { model: 'stump', x: -104, z: 61.5, yaw: 1 }, { model: 'barrel', x: -108.6, z: 53.2 },
+    { model: 'stump', x: -104, z: 61.5, yaw: 1 }, { model: 'barrel', x: -109.55, z: 57.2 },
     // 倒木と切り株
     { model: 'log', x: -92, z: 40, yaw: 0.4, scale: 1.4 }, { model: 'log', x: -137, z: -6, yaw: 2.1, scale: 1.3 }, { model: 'log', x: 30, z: 60, yaw: 1.2 },
     { model: 'stump', x: -84, z: 62, scale: 1.3 }, { model: 'stump', x: -122, z: 36, scale: 1.2 }, { model: 'log', x: -56, z: -96, yaw: 0.8, scale: 1.2 },
@@ -384,7 +416,10 @@ export const WORLD = {
   ] satisfies Placement[] as Placement[],
 
   /** 人は止まるが、カメラと視線は遮らない細い物 */
-  thinModels: ['standard', 'signpost', 'fence', 'stakes'] as readonly string[],
+  thinModels: [
+    'standard', 'signpost', 'fence', 'stakes', 'hurdle', 'clothesline', 'dryrack', 'scarecrow', 'tools', 'washtub', 'trough', 'manger', 'sawbuck', 'chopblock',
+    'wheels', 'grindstone', 'barrow', 'skeps'
+  ] as readonly string[],
   /** 物ごとの当たり判定。構造物の分は structureSolids.json にある */
   solids: {
     statue: { boxes: [[0, 0.8, 0, 1.1, 1.6, 1.1, 0]] },
@@ -406,6 +441,9 @@ export const WORLD = {
     { x: -1.9, z: -7.9 }, { x: 1.9, z: -7.9 }, { x: 13, z: 4.6 }, { x: -14.6, z: 3 },
     // 村の門と広場
     { x: -17.6, z: 114.4 }, { x: -10.2, z: 114 }, { x: -9, z: 141 }, { x: -29, z: 144 }, { x: -27, z: 166 }, { x: -8, z: 168 },
+    // 斧置きの集落と、轍の集落
+    { x: AXE_REST.x - 3.2, z: AXE_REST.z - 10.6 }, { x: AXE_REST.x + 7.6, z: AXE_REST.z + 9.4 },
+    { x: WHEEL_RUTS.x + 3.2, z: WHEEL_RUTS.z - 10.8 }, { x: WHEEL_RUTS.x - 8.8, z: WHEEL_RUTS.z - 1.6 },
     // 街道、野営地、砦、ねぐらの入口
     { x: -9.8, z: 78 }, { x: 85, z: 71.5 }, { x: 102, z: 71.5 }, { x: 139, z: -148 }, { x: 155, z: -153 }, { x: 14.5, z: -157 }, { x: 25.5, z: -157 }
   ],
@@ -414,6 +452,7 @@ export const WORLD = {
   campfires: [
     { x: VILLAGE.x + 5, z: VILLAGE.z + 6, height: 0.12, size: 1.25 },
     { ...CAMP, height: 0.12, size: 1.2 },
+    { ...AXE_REST, height: 0.12, size: 1.1 },
     { x: FORT.x + 0.5, z: FORT.z + 6, height: 0.12, size: 1 }
   ],
   /** 広場の女神に供えた灯。side は女神から見た左右、front は前への距離、height は地面からの高さ (m) */
@@ -483,6 +522,9 @@ export const WORLD = {
     ]
   },
 
+  /** 並びが決まった後で、木と岩を取り除く所。初めから避けて並べると、離れた森や岩の並びまで変わってしまう */
+  cleared: [{ ...AXE_REST, radius: 17 }, { ...WHEEL_RUTS, radius: 20 }],
+
   /** 当たり判定のない下草。数は 1m² あたりの試行回数 */
   plants: {
     seed: 11,
@@ -525,7 +567,7 @@ export const WORLD = {
     // 混沌へ傾くほど、街道や森にも亡霊が迷い出る
     { kind: 'wraith', x: 13, z: 71, balance: { from: 22 } }, { kind: 'wraith', x: -94, z: 68, balance: { from: 30 } },
     { kind: 'wraith', x: -36, z: -66, balance: { from: 38 } }, { kind: 'wraith', x: 112, z: -88, balance: { from: 46 } },
-    { kind: 'wraith', x: -128, z: 82, balance: { from: 54 } }, { kind: 'wraith', x: 70, z: 94, balance: { from: 62 } },
+    { kind: 'wraith', x: -182, z: 96, balance: { from: 54 } }, { kind: 'wraith', x: 70, z: 94, balance: { from: 62 } },
     // 法へ傾くほど、街道に兵くずれの見張りが立つ
     { kind: 'marauder', x: 10, z: 54, yaw: 0.3, balance: { to: -26 } }, { kind: 'marauder', x: 54, z: -4, yaw: -1, balance: { to: -38 } },
     { kind: 'marauder', x: -52, z: 80, yaw: 1.3, balance: { to: -50 } }, { kind: 'marauder', x: 116, z: 76, yaw: -1.5, balance: { to: -62 } },

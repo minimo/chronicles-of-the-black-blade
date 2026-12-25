@@ -2,7 +2,7 @@ import { ALTARS } from './places'
 import { SITES } from './world'
 
 /** 足音を立てる者。敵は種類の名前をそのまま使う */
-export type Walker = 'hero' | 'villager' | 'hound' | 'marauder' | 'beast'
+export type Walker = 'hero' | 'villager' | 'hound' | 'marauder' | 'beast' | 'cattle' | 'flock' | 'fowl'
 /** 足元の地面の種類 */
 export type Ground = 'grass' | 'leaves' | 'dirt' | 'stone'
 
@@ -26,7 +26,10 @@ export const AUDIO = {
       villager: { cue: null, gain: 0.18, effort: 0.4, rate: 1.04 },
       marauder: { cue: null, gain: 0.28, effort: 0.8, rate: 0.92 },
       hound: { cue: 'stepPaw', gain: 0.13, effort: 0.9, rate: 1.1 },
-      beast: { cue: 'stepHuge', gain: 0.7, effort: 0.6, rate: 1 }
+      beast: { cue: 'stepHuge', gain: 0.7, effort: 0.6, rate: 1 },
+      cattle: { cue: null, gain: 0.2, effort: 0.8, rate: 0.68 },
+      flock: { cue: null, gain: 0.09, effort: 0.9, rate: 1.25 },
+      fowl: { cue: 'stepPaw', gain: 0.03, effort: 0.8, rate: 1.7 }
     },
     /** 地面ごとの音。under は下に薄く重ねる音 */
     grounds: {
@@ -43,8 +46,8 @@ export const AUDIO = {
   wind: { base: 0.17, height: 0.012, maxHeight: 0.18, woods: 0.55, gust: 0.45, gustPeriod: 17 },
   /** 隙間を抜ける風の音。広さの内側で聞こえる */
   whistle: { gain: 0.16, high: 0.012, from: 9 },
-  /** 火の音。同時に鳴らす数、届く距離 (m)、焚き火とたいまつの大きさ */
-  fire: { voices: 3, range: 17, campfire: 0.62, torch: 0.2 },
+  /** 火の音。同時に鳴らす数、届く距離 (m)、焚き火、たいまつ、家の炉の大きさ */
+  fire: { voices: 3, range: 17, campfire: 0.62, torch: 0.2, hearth: 0.24 },
 
   /** 石に囲まれた場所。残響を足し、低い持続音の曲に替える */
   halls: [

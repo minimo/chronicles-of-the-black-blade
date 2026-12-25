@@ -20,7 +20,7 @@ export const CHESTS: Record<ChestId, ChestData> = {
   /** 遺跡の広間の奥。王国の兵が残した剣 */
   hall: { x: 0, z: -19.9, yaw: 0, items: { soldierSword: 1 } },
   /** 狩人の小屋の軒下。リウが兄に贈った木彫りの小鳥 */
-  hunter: { x: -107.4, z: 55.4, yaw: 1.1, gold: 15, items: { woodenBird: 1 } },
+  hunter: { x: -109.05, z: 53.55, yaw: 1.45, gold: 15, items: { woodenBird: 1 } },
   camp: { ...near(SITES.camp, -1.6, -10.4), yaw: 0.2, gold: 60, items: { potion: 1 } },
   field: { ...near(SITES.field, 11.2, -4.2), yaw: -1.2, items: { bronzeShard: 1, potion: 1 } },
   circle: { x: 84, z: -112, yaw: 2.4, items: { plumbBob: 1, potion: 1 } },
@@ -73,7 +73,9 @@ export const PLACE_NAMES: readonly { name: string, x: number, z: number, major?:
   { name: '狩人の小屋', x: -112, z: 55 },
   { name: '立石の丘', x: 84, z: -112 },
   { name: '黒枝の森', x: -150, z: 14 },
-  { name: '灰街道', x: 170, z: 92 }
+  { name: '斧置きの集落', ...SITES.axeRest },
+  { name: '轍の集落', ...SITES.wheelRuts },
+  { name: '灰街道', x: -48, z: 85 }
 ]
 
 /** 手を触れられる物の配置。見た目と当たり判定の両方に使う */

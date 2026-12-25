@@ -15,7 +15,7 @@ export interface VillagerPose {
   look: Vec3 | null
 }
 
-/** 村の住人。決まった場所を巡り、主人公が話しかけるとそちらを向く */
+/** 集落の住人。決まった場所を巡り、主人公が話しかけるとそちらを向く */
 export class Villager {
   readonly body: CharacterBody
   private stop = 0
@@ -95,13 +95,14 @@ export class Villager {
     const { probe, angles } = VILLAGER.avoidance
     this.elapsed += dt
     const { away } = this
-    if (away < VILLAGER.arriveDistance || this.elapsed > VILLAGER.patience) return this.arrive()
+    const { through } = this.current
+    if (away < (through ? VILLAGER.passDistance : VILLAGER.arriveDistance) || this.elapsed > VILLAGER.patience) return through ? this.depart() : this.arrive()
     const heading = Math.atan2(this.current.x - body.position.x, this.current.z - body.position.z)
     const yaw = avoidObstacles(this.physics, body.position, heading, Math.min(probe, away), angles)
     body.turnToward(yaw, VILLAGER.turnRate * dt)
     const alignment = Math.max(0.1, Math.cos(wrapAngle(yaw - body.yaw)))
     // 着く手前で歩みを緩める
-    const wanted = VILLAGER.walkSpeed * alignment * Math.min(1, away / 0.8 + 0.25)
+    const wanted = VILLAGER.walkSpeed * alignment * (through ? 1 : Math.min(1, away / 0.8 + 0.25))
     this.advance(dt, wanted)
   }
 

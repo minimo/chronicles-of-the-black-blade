@@ -19,7 +19,7 @@
 - 主人公と敵の移動は必ず `KinematicCharacterController` を通す
 - 見た目と当たり判定は同じ配置データから作る
 - 攻撃の軌道は演技から書き出した JSON (主人公は `data/attackPaths.json`、略奪者は `data/marauderPaths.json`、獣は `data/beastParts.json`) だけを使う。手で直さず、`tools/assets/build_*_motions.py` を変えて `.bin` と一緒に作り直す。判定と見た目を別々に作らない
-- 構造物の当たり判定 `data/structureSolids.json` は `tools/assets/build_structures.py` が `structures.glb` と一緒に書き出す。片方だけを直さない
+- 構造物の当たり判定 `data/structureSolids.json` と、戸、部屋、炉、煙突の位置 `data/structureParts.json` は `tools/assets/build_structures.py` が `structures.glb` と一緒に書き出す。片方だけを直さない
 - 敵は `EnemyBase` を継承して作る。配置は `data/world.ts` に書き、開始地点から歩いて届くことを `tests/unit/world.test.ts` で確かめる
 - 演出、音、画面の知らせは `CombatEvent` を受けて動かす。ロジックから直接呼ばない
 - 旅の進み (所持品、依頼、均衡、開けた宝箱) は `Adventure` だけが持つ。保存する項目を変えたら `SAVE_VERSION` を上げ、`parseSave` で確かめて読む

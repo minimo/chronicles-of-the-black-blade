@@ -1,5 +1,8 @@
+import { ROOM_MODELS } from '../../data/dwellings'
+import { depthInside, distanceToPath, HOMESTEADS, PATHS, PEN_AREAS, PLOTS } from '../../data/homesteads'
 import { RELICS } from '../../data/places'
 import rockHulls from '../../data/rockHulls.json'
+import structureParts from '../../data/structureParts.json'
 import structureSolids from '../../data/structureSolids.json'
 import { RUINS, WORLD, type BlockSpec, type Placement, type RampSpec, type Solid } from '../../data/world'
 import { createRandom, lerp, localToWorld, wrapAngle } from '../core/math'
@@ -43,6 +46,36 @@ export interface Footprint {
   yaw: number
 }
 
+/** 戸板1枚。position は蝶番の足元、yaw は閉じたときの向き、swing は内側へ開くときに回る向き */
+export interface DoorLeaf {
+  model: string
+  position: Vec3
+  yaw: number
+  swing: number
+  width: number
+  height: number
+}
+
+/** 1つの戸口。納屋では2枚の戸板が一緒に開く */
+export interface Doorway {
+  center: Vec3
+  leaves: DoorLeaf[]
+}
+
+/** 入ることのできる建物の中。center は床の中央 */
+export interface Room {
+  center: Vec3
+  yaw: number
+  width: number
+  depth: number
+  height: number
+  furniture: PlacedObject
+  /** 炉の火の位置。炉のない建物では null */
+  hearth: Vec3 | null
+  /** 建物の模型の名前 */
+  house: string
+}
+
 export interface WorldLayout {
   blocks: BlockSpec[]
   trees: TreePlacement[]
@@ -56,6 +89,10 @@ export interface WorldLayout {
   /** 宝箱と石板。並びは data/places.ts の順 */
   chests: PlacedObject[]
   tablets: PlacedObject[]
+  rooms: Room[]
+  doorways: Doorway[]
+  /** 煙の出る所 */
+  chimneys: { model: string, position: Vec3 }[]
   footprints: Footprint[]
 }
 
@@ -64,12 +101,23 @@ export const TREE_VARIANTS = 3
 const OVERHEAD = 1.2
 const HULLS = rockHulls as unknown as Record<string, Vec3Tuple[]>
 const ROCK_MODELS = Object.keys(HULLS)
+/** 戸、部屋、炉、煙突の位置。座標は物の足元が原点 */
+interface Parts {
+  doors?: { model: string, x: number, y: number, z: number, yaw: number, swing: number, width: number, height: number }[]
+  room?: { width: number, depth: number, floor: number, height: number }
+  hearth?: Vec3Tuple
+  chimney?: Vec3Tuple
+}
+const PARTS = structureParts as unknown as Record<string, Parts | undefined>
+/** 後から足した物や畑の周りで、木と岩を取り除く幅 (m) */
+const YARD_MARGIN = 1.2
 const SOLIDS = { ...structureSolids, ...WORLD.solids } as unknown as Record<string, Solid | undefined>
 
 /** 乱数で決まる配置を含め、描画と物理の両方が参照する配置を確定する */
 export function createWorldLayout (terrain: Terrain): WorldLayout {
   const place = (list: readonly Placement[]) => list.map((item) => placeObject(terrain, item))
   const sites = Object.fromEntries(Object.entries({ ...WORLD.sites, shrines: RELICS.shrines }).map(([name, list]) => [name, place(list)]))
+  const yards = Object.fromEntries(Object.entries(HOMESTEADS).map(([name, { structures }]) => [`${name}Yard`, place(structures)]))
   const furnishings = place(WORLD.furnishings)
   const masonry = place(WORLD.masonry)
   // 像の当たり判定は、それを納める祠が兼ねる
@@ -78,17 +126,35 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
   const tablets = place(RELICS.tablets)
   const blocks = [...RUINS.walls, RUINS.platform, ...RUINS.stairs]
   const objects = [...Object.values(sites).flat(), ...furnishings, ...masonry, ...chests, ...tablets]
-  const isFree = createSpaceCheck(terrain, blocks, objects)
+  const isCleared = ({ x, z }: { x: number, z: number }) => WORLD.cleared.some((area) => Math.hypot(x - area.x, z - area.z) < area.radius)
+  const isFree = createSpaceCheck(
+    terrain, blocks, objects.filter(({ position }) => !isCleared(position)), WORLD.torches.filter((torch) => !isCleared(torch))
+  )
+  // 暮らしの設備は、木と岩の並びが決まった後で置く。初めから避けて並べると、離れた森や岩の並びまで変わってしまう
+  const late = Object.values(yards).flat()
+  const isOpen = (spot: { x: number, z: number }) => !isCleared(spot) &&
+    !late.some(({ position, reach }) => Math.hypot(position.x - spot.x, position.z - spot.z) < reach + YARD_MARGIN) &&
+    [...PLOTS, ...PEN_AREAS].every((area) => depthInside(area, spot.x, spot.z) < -YARD_MARGIN) &&
+    PATHS.every((path) => distanceToPath(path, spot.x, spot.z) > YARD_MARGIN)
+  const buildings = Object.entries({ ...WORLD.sites }).flatMap(([name, list]) => list.map((spec, i) => ({ spec, placed: sites[name]![i]! })))
+  const rooms = buildings.flatMap(({ spec, placed }) => createRoom(spec, placed))
   const random = createRandom(WORLD.rocks.seed)
   return {
-    blocks, sites, furnishings, idols, masonry, chests, tablets,
-    trees: placeTrees(terrain, isFree),
-    rocks: [...placeRocks(terrain, random, isFree), ...placeCrags(terrain, random), ...placeOutcrops(terrain, random)],
+    blocks, furnishings, idols, masonry, chests, tablets, rooms,
+    sites: { ...sites, ...yards },
+    doorways: buildings.flatMap(({ placed }) => createDoorway(placed)),
+    chimneys: [...buildings.map(({ placed }) => placed), ...late].flatMap(({ model, position, yaw, scale }) => {
+      const chimney = PARTS[model]?.chimney
+      return chimney ? [{ model, position: localToWorld(scaled(chimney, scale), position, yaw) }] : []
+    }),
+    trees: placeTrees(terrain, isFree).filter(isOpen),
+    rocks: [...placeRocks(terrain, random, isFree), ...placeCrags(terrain, random), ...placeOutcrops(terrain, random)]
+      .filter(({ position }) => isOpen(position)),
     footprints: [
       ...blocks.map(({ x, z, width, depth, yaw = 0 }) => ({ x, z, width, depth, yaw })),
       ...RUINS.pillars.map(({ x, z, radius }) => ({ x, z, width: radius * 2, depth: radius * 2, yaw: 0 })),
       { x: RUINS.ramp.x, z: RUINS.ramp.z, width: RUINS.ramp.width, depth: RUINS.ramp.length, yaw: 0 },
-      ...objects.flatMap(footprintsOf)
+      ...[...objects, ...late].flatMap(footprintsOf)
     ]
   }
 }
@@ -97,10 +163,46 @@ function placeObject (terrain: Terrain, { model, x, z, yaw = 0, scale = 1, sink 
   const solid = SOLIDS[model] ?? null
   const position = { x, y: terrain.heightAt(x, z) - sink, z }
   const placed = { model, position, yaw, scale, solid, reach: 0 }
-  placed.reach = footprintsOf(placed).reduce(
+  const footprints = footprintsOf(placed)
+  // 部屋のある建物は、壁や段ごとではなく、床の大きさで測る
+  const floor = PARTS[model]?.room && footprints.reduce((a, b) => (b.width * b.depth > a.width * a.depth ? b : a))
+  placed.reach = (floor ? [floor] : footprints).reduce(
     (reach, item) => Math.max(reach, Math.hypot(item.x - x, item.z - z) + Math.hypot(item.width, item.depth) / 2), 0.4
   )
   return placed
+}
+
+const scaled = ([x, y, z]: Vec3Tuple, scale: number): Vec3Tuple => [x * scale, y * scale, z * scale]
+
+function createRoom ({ room }: Placement, { model, position, yaw, scale }: PlacedObject): Room[] {
+  const parts = PARTS[model]
+  if (!parts?.room) return []
+  const { width, depth, floor, height } = parts.room
+  const furniture = room ?? ROOM_MODELS[model]
+  if (!furniture) throw new Error(`部屋の家具が決まっていません: ${model}`)
+  return [{
+    house: model, yaw, width: width * scale, depth: depth * scale, height: height * scale,
+    center: { ...position, y: position.y + floor * scale },
+    furniture: { model: furniture, position, yaw, scale, solid: SOLIDS[furniture] ?? null, reach: 0 },
+    hearth: parts.hearth ? localToWorld(scaled(parts.hearth, scale), position, yaw) : null
+  }]
+}
+
+function createDoorway ({ model, position, yaw, scale }: PlacedObject): Doorway[] {
+  const doors = PARTS[model]?.doors
+  if (!doors) return []
+  const leaves = doors.map(({ x, y, z, yaw: turn, width, height, ...door }): DoorLeaf => ({
+    ...door, position: localToWorld([x * scale, y * scale, z * scale], position, yaw), yaw: yaw + turn, width: width * scale, height: height * scale
+  }))
+  const middles = leaves.map((leaf) => localToWorld([leaf.width / 2, 0, 0], leaf.position, leaf.yaw))
+  const mean = (axis: 'x' | 'y' | 'z') => middles.reduce((sum, point) => sum + point[axis], 0) / middles.length
+  return [{ center: { x: mean('x'), y: mean('y'), z: mean('z') }, leaves }]
+}
+
+/** 位置が部屋の中にあれば、その部屋を返す */
+export function roomAt (rooms: readonly Room[], { x, y, z }: Vec3): Room | null {
+  return rooms.find(({ center, yaw, width, depth, height }) =>
+    depthInside({ x: center.x, z: center.z, width, depth, yaw }, x, z) > 0 && y > center.y - 0.3 && y < center.y + height) ?? null
 }
 
 function footprintsOf ({ position, yaw, scale, solid }: Omit<PlacedObject, 'reach'>): Footprint[] {
@@ -126,9 +228,11 @@ function footprintsOf ({ position, yaw, scale, solid }: Omit<PlacedObject, 'reac
 /** 道や構造物から離れているかを調べる関数を作る */
 type SpaceCheck = (x: number, z: number, road: number, structure: number) => boolean
 
-function createSpaceCheck (terrain: Terrain, blocks: readonly BlockSpec[], objects: readonly PlacedObject[]): SpaceCheck {
+function createSpaceCheck (
+  terrain: Terrain, blocks: readonly BlockSpec[], objects: readonly PlacedObject[], torches: readonly { x: number, z: number }[]
+): SpaceCheck {
   const { pillars, ramp } = RUINS
-  const points = [...pillars, ...WORLD.torches, WORLD.spawn]
+  const points = [...pillars, ...torches, WORLD.spawn]
   return (x, z, road, structure) => {
     if (terrain.roads.distanceTo(x, z) < road) return false
     if (objects.some(({ position, reach }) => Math.hypot(x - position.x, z - position.z) < reach + structure)) return false
@@ -277,6 +381,7 @@ export function buildWorldColliders (physics: PhysicsWorld, terrain: Terrain, la
   }
   const { sites, furnishings, masonry, chests, tablets } = layout
   for (const object of [...Object.values(sites).flat(), ...furnishings, ...masonry, ...chests, ...tablets]) addSolid(physics, object)
+  for (const { furniture } of layout.rooms) addSolid(physics, furniture, true)
   for (const tree of layout.trees) {
     const height = forests.colliderHeight * tree.scale
     physics.addCylinder({ x: tree.x, y: tree.y + height / 2, z: tree.z }, forests.trunkRadius * tree.scale, height)
@@ -292,9 +397,9 @@ export function buildWorldColliders (physics: PhysicsWorld, terrain: Terrain, la
   }
 }
 
-function addSolid (physics: PhysicsWorld, { model, position, yaw, scale, solid }: PlacedObject): void {
+/** thin の物は、人は止まるがカメラと視線は遮らない */
+function addSolid (physics: PhysicsWorld, { model, position, yaw, scale, solid }: PlacedObject, thin = WORLD.thinModels.includes(model)): void {
   if (!solid) return
-  const thin = WORLD.thinModels.includes(model)
   const at = (x: number, y: number, z: number) => localToWorld([x * scale, y * scale, z * scale], position, yaw)
   for (const [x, y, z, width, height, depth, turn] of solid.boxes ?? []) {
     physics.addBox(at(x!, y!, z!), { x: width! * scale, y: height! * scale, z: depth! * scale }, wrapAngle(yaw + turn!), thin)

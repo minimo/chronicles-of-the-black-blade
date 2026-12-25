@@ -32,5 +32,7 @@ export type CombatEvent =
   | { type: 'pray' | 'boonEnd', position: Vec3, altar: AltarId }
   /** 祠で休む、宝箱を開ける、刻文に触れる、売り買い、装備の変更 */
   | { type: 'rest' | 'openChest' | 'read' | 'trade' | 'equip', position: Vec3 }
+  /** 家の戸が開く、閉じる */
+  | { type: 'openDoor' | 'closeDoor', position: Vec3 }
   | { type: 'gain', position: Vec3, gold: number, items: ItemCounts }
   | { type: 'quest', position: Vec3, id: QuestId, stage: 'active' | 'ready' | 'done' }

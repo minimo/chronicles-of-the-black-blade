@@ -1,6 +1,7 @@
 import { AUDIO } from '../../data/audio'
 import { BALANCE } from '../../data/balance'
 import { CAMERA } from '../../data/camera'
+import { ROOM } from '../../data/dwellings'
 import { EFFECTS } from '../../data/effects'
 import type { ItemId } from '../../data/items'
 import type { QuestId } from '../../data/quests'
@@ -12,6 +13,7 @@ import type { CharacterView } from '../entities/CharacterView'
 import type { Enemy } from '../entities/Enemy'
 import type { Footing } from '../entities/Footing'
 import { EnemyViews } from '../entities/EnemyViews'
+import { LivestockViews } from '../entities/LivestockViews'
 import { VillagerViews } from '../entities/VillagerViews'
 import { CombinedInput } from '../input/CombinedInput'
 import { GamepadInput } from '../input/GamepadInput'
@@ -29,6 +31,7 @@ import { DEFAULT_NAME, toHeroName, withEquipment } from '../systems/saveData'
 import { SoundSystem, type Footfall } from '../systems/SoundSystem'
 import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, JournalPage, MenuCommand, Vec3 } from '../types'
 import { paintMap } from '../world/mapImage'
+import { roomAt } from '../world/worldLayout'
 import { WorldView } from '../world/WorldView'
 import { EventEmitter } from './EventEmitter'
 import { FixedStepLoop } from './FixedStepLoop'
@@ -65,6 +68,7 @@ export class GameEngine {
   private readonly playerView: CharacterView
   private readonly enemyViews: EnemyViews
   private readonly villagerViews: VillagerViews
+  private readonly livestockViews: LivestockViews
   private readonly effects = new CombatEffects()
   private readonly sound: SoundSystem
   private readonly camera: FollowCamera
@@ -80,6 +84,8 @@ export class GameEngine {
   private mapImage: HTMLCanvasElement | null = null
   /** 景色に映している均衡。実際の値を少し遅れて追う */
   private shownBalance = 0
+  /** 画面と音が、屋内のものに変わった割合 */
+  private indoors = 0
   /** 最後に知らせた、均衡の傾きと依頼の進み具合 */
   private leaning: Leaning = 'even'
   private questCounts = new Map<QuestId, number>()
@@ -115,18 +121,20 @@ export class GameEngine {
     this.settings = { ...settings }
     this.sound = new SoundSystem(assets.sounds, root)
     this.sound.setVolumes(settings)
-    const { terrain, layout, physics, enemies, villagers, player } = simulation
+    const { terrain, layout, physics, enemies, villagers, livestock, doors, player } = simulation
     simulation.host = { converse: (dialogue) => this.converse(dialogue), save: () => this.save() }
 
     this.renderer = new SceneRenderer(canvas, assets, settings.quality)
-    this.world = new WorldView(terrain, layout, assets)
+    this.world = new WorldView(terrain, layout, assets, doors)
     this.world.setPlantDensity(RENDERING.quality[settings.quality].plants)
     const footing: Footing = { groundHeight: (x, z, fromY) => physics.groundHeight(x, z, fromY), onStep: this.handleFootfall }
     this.playerView = new AdventurerView(assets.heroMotions, assets, footing)
     this.enemyViews = new EnemyViews(enemies, assets, footing)
     this.villagerViews = new VillagerViews(villagers, assets, footing, (position) => this.sound.hammer(position))
+    this.livestockViews = new LivestockViews(livestock, assets, footing)
     this.renderer.scene.add(
-      this.world.object, this.playerView.object, this.enemyViews.object, this.villagerViews.object, this.effects.object
+      this.world.object, this.playerView.object, this.enemyViews.object, this.villagerViews.object, this.livestockViews.object,
+      this.effects.object
     )
 
     this.camera = new FollowCamera(physics, (x, z) => terrain.heightAt(x, z))
@@ -322,6 +330,7 @@ export class GameEngine {
     this.playerView.dispose()
     this.enemyViews.dispose()
     this.villagerViews.dispose()
+    this.livestockViews.dispose()
     disposeAssets(this.assets)
     this.renderer.dispose()
     this.simulation.dispose()
@@ -340,6 +349,7 @@ export class GameEngine {
     this.defeatedFor = 0
     this.shownBalance = adventure.balance.value
     this.leaning = adventure.balance.leaning
+    this.indoors = roomAt(this.simulation.layout.rooms, player.body.position) ? 1 : 0
     this.questCounts = questCounts(this.simulation)
     this.loop.reset()
     this.camera.release()
@@ -459,6 +469,7 @@ export class GameEngine {
       paused: this.state === 'paused' || this.state === 'journal',
       height: position.y,
       woods: this.world.woodsAt(position.x, position.z),
+      indoors: this.indoors,
       fires: this.world.fireSounds
     })
   }
@@ -560,13 +571,18 @@ export class GameEngine {
       if (pose.action !== 'dodge') this.camera.follow(dt, pose.yaw, true)
     } else if (targetPosition) this.camera.track(dt, pose.position, targetPosition)
     else if (pose.action === 'guard' || pose.action === 'guardHit' || pose.action === 'deflect') this.camera.follow(dt, pose.yaw, false)
-    this.camera.update(dt, pose.position)
+    const room = roomAt(this.simulation.layout.rooms, pose.position)
+    const target = room ? 1 : 0
+    this.indoors = Math.abs(target - this.indoors) < 0.01 ? target : damp(this.indoors, target, ROOM.easing, dt)
+    this.renderer.setIndoors(this.indoors)
+    this.camera.update(dt, pose.position, room !== null)
 
     this.playerView.wear(adventure.inventory.equipment)
     this.playerView.update(dt, pose)
     this.playerView.object.visible = this.camera.distanceTo(pose.position) > CAMERA.hideCharacterDistance
     this.enemyViews.update(dt, this.alpha, this.renderer.camera, pose.position)
     this.villagerViews.update(dt, this.alpha, this.renderer.camera, pose.position)
+    this.livestockViews.update(dt, this.alpha, this.renderer.camera, pose.position)
 
     this.shake *= Math.exp(-EFFECTS.shake.damping * dt)
     const { frequency } = EFFECTS.shake
@@ -593,7 +609,8 @@ export class GameEngine {
     })
     const { camera } = this.renderer
     this.world.updateProgress(dt, camera.position, adventure.openedChests, this.shownBalance)
-    this.world.update(this.worldTime, camera, pose.position, [...this.effects.lights(flying), ...this.villagerViews.lights()])
+    const hearth = this.world.updateDwellings(this.alpha, camera.position, room, this.indoors)
+    this.world.update(this.worldTime, camera, pose.position, [...hearth, ...this.effects.lights(flying), ...this.villagerViews.lights()])
   }
 
   private partnerOf ({ person }: Conversation): Vec3 {

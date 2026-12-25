@@ -4,7 +4,8 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
-import type { PersonId } from '../../data/people'
+import type { LivestockKind } from '../../data/livestock'
+import type { PersonModel } from '../../data/people'
 import { MotionSet } from '../animation/MotionSet'
 import { SoundBank } from '../audio/SoundBank'
 import { toFloatAttributes } from '../world/instancing'
@@ -48,8 +49,9 @@ export interface GameAssets {
   marauderMotions: MotionSet
   wraithMotions: MotionSet
   beastMotions: MotionSet
-  /** 村の住人 */
-  people: Record<PersonId, { model: Group, motions: MotionSet }>
+  /** 集落の住人のモデルと動き。何人かで使い回す */
+  people: Record<PersonModel, { model: Group, motions: MotionSet }>
+  livestock: Record<LivestockKind, { model: Group, motions: MotionSet }>
   rocks: Record<string, ModelPart>
   plants: Record<string, ModelPart>
   arms: Record<string, ModelPart>
@@ -77,7 +79,8 @@ export interface GameAssets {
 
 /** 建物と祭壇の材料 */
 const SURFACES = ['plaster', 'timber', 'planks', 'thatch', 'masonry', 'rock', 'bronze'] as const
-const PEOPLE: readonly PersonId[] = ['merchant', 'smith', 'keeper', 'herbalist']
+const PEOPLE: readonly PersonModel[] = ['merchant', 'smith', 'keeper', 'herbalist']
+const LIVESTOCK: readonly LivestockKind[] = ['cow', 'sheep', 'goat', 'chicken']
 const HEIGHT_SAMPLE = 512
 const ANISOTROPY = 8
 
@@ -91,7 +94,8 @@ function collectParts (scene: Group): Record<string, ModelPart[]> {
   scene.updateMatrixWorld(true)
   scene.traverse((object) => {
     if (!(object instanceof Mesh)) return
-    const geometry = toFloatAttributes(object.geometry as BufferGeometry).applyMatrix4(object.matrixWorld)
+    // 同じ形の部品は、ファイルの中で頂点を共有している。複製しないと、倍率を重ねて掛けてしまう
+    const geometry = toFloatAttributes((object.geometry as BufferGeometry).clone()).applyMatrix4(object.matrixWorld)
     // 材質ごとに分割された部品は、名前の付いた親のグループに入る
     const name = object.parent && object.parent !== scene && object.parent.name ? object.parent.name : object.name
     const list = parts[name] ??= []
@@ -158,6 +162,11 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     const [color, detail] = await Promise.all([image(`${name}_color.webp`, true), image(`${name}_detail.jpg`)])
     return { color, detail }
   }
+  /** 骨の入ったモデルと、同じ名前の動きの組 */
+  const figures = async <K extends string>(names: readonly K[]) => Object.fromEntries(await Promise.all(names.map(async (name) => {
+    const [figure, moves] = await Promise.all([model(name), motions(name)])
+    return [name, { model: figure, motions: moves }] as const
+  }))) as Record<K, { model: Group, motions: MotionSet }>
   /** 木のモデルに貼る画像。glTF の uv は縦の向きが逆なので、読み込み時の反転を止める */
   const pair = async (name: string) => {
     const [color, normal] = await Promise.all([
@@ -169,7 +178,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
   const [
     sounds, hero, wolf, heroMotions, wolfMotions, rocks, plants, arms, ruins, trees, groundColor, groundDetail, wall, floor, cloth,
-    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, people
+    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, people, livestock
   ] = await Promise.all([
     SoundBank.load(root, track), model('hero'), model('wolf'), motions('hero'), motions('wolf'), model('rocks'), model('plants'), model('arms'), model('ruins'), model('trees'),
     image('ground_color.webp', true), image('ground_detail.jpg'), surface('wall'), surface('floor'), surface('cloth'),
@@ -178,10 +187,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     track(new HDRLoader().loadAsync(`${root}textures/sky_light.hdr`)),
     model('structures'), model('furnishings'), model('marauder'), model('wraith'), model('beast'),
     motions('marauder'), motions('wraith'), motions('beast'), Promise.all(SURFACES.map(surface)),
-    model('relics'), Promise.all(PEOPLE.map(async (id) => {
-      const [person, moves] = await Promise.all([model(id), motions(id)])
-      return [id, { model: person, motions: moves }] as const
-    }))
+    model('relics'), figures(PEOPLE), figures(LIVESTOCK)
   ])
   sky.wrapS = RepeatWrapping
   skyLight.wrapS = RepeatWrapping
@@ -193,7 +199,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     structures: collectParts(structures),
     furnishings: collectParts(furnishings),
     relics: collectParts(relics),
-    people: Object.fromEntries(people) as GameAssets['people'],
+    people, livestock,
     rocks: only(collectParts(rocks)),
     plants: only(collectParts(plants)),
     arms: only(collectParts(arms)),
@@ -208,8 +214,8 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
 /** 読み込んだ素材を、入れ子の構造をたどってすべて解放する */
 export function disposeAssets (assets: GameAssets): void {
-  const { hero, wolf, marauder, wraith, beast, people, ...rest } = assets
-  for (const model of [hero, wolf, marauder, wraith, beast, ...Object.values(people).map((person) => person.model)]) disposeObject(model)
+  const { hero, wolf, marauder, wraith, beast, people, livestock, ...rest } = assets
+  for (const model of [hero, wolf, marauder, wraith, beast, ...[...Object.values(people), ...Object.values(livestock)].map((figure) => figure.model)]) disposeObject(model)
   const visit = (value: unknown): void => {
     if (value instanceof Texture || value instanceof BufferGeometry) value.dispose()
     else if (value instanceof Material) {

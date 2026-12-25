@@ -39,6 +39,10 @@
 | 鍛冶屋 | https://grab3d.com/models/characters/leather-armor-warrior/ (骨入り) |
 | 灯守 | https://grab3d.com/models/characters/hooded-rogue/ (骨入り) |
 | 薬草摘み | https://grab3d.com/models/characters/witch/ (骨入り) |
+| 牛 | https://grab3d.com/models/animals/cow/ |
+| 羊 | https://grab3d.com/models/animals/sheep/ |
+| 山羊 | https://grab3d.com/models/animals/goat/ |
+| 鶏 | https://grab3d.com/models/animals/chicken/ |
 
 これらのモデルは「High Detail」に分類されたモデル。配布元は、AI (Meshy) で生成した下地を Blender で手直ししたものだと説明している。
 AI 生成物の申告を求める配信先で公開する場合は、申告の対象になりうる。
@@ -103,7 +107,9 @@ uv run --no-project --with numpy --with scipy --with soundfile python -I -B tool
 - 村人: 三角形を減らし、服、髪、革の色を塗り替えた。商人は鼻と顔の大きさ、薬草摘みはとんがり帽子の山を作り直した。鍛冶屋は槌を握った形に手を曲げた
 - 黒の剣、門番の丸盾、結晶、異形の草: 形も材質も計算で作った。刻文の石板と街道の祠は構造物と同じ手順で作った
 - 鎧の3種類は、同じモデルを描画のときに染め分けている
-- 建物、祭壇、柵、女神像の台座、落ちた大盾、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) も同じ寸法から書き出した。緑青の浮いた青銅の画像は計算で作った
+- 街道沿いの集落の4人は、村人4人のモデルと動きをそのまま使い、布と革と髪の色を描画のときに染め替えている
+- 牛、羊、山羊、鶏: 姿勢をまっすぐに直し、骨を入れ、毛の隙間から向こう側が透けないよう裏地を張った。牛は毛に茶の斑を付けた。立つ、草を食べる、歩く、走る動きは、元の素材になく、すべて計算で作った
+- 建物、祭壇、柵、女神像の台座、落ちた大盾、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) と、戸、部屋、炉、煙突の位置 (`data/structureParts.json`) も同じ寸法から書き出した。家と納屋は、床、壁、天井の梁、炉のある部屋まで作り、家具は別の部品にした。井戸、畑、作物、囲い、家畜小屋、炭窯、洗い場などの暮らしの道具も、同じ手順で作った。緑青の浮いた青銅の画像は計算で作った
 - 主人公と略奪者がジャストガードで盾を払う動きは、構えの演技に計算で重ねた。野犬が弾かれてのけぞる動きは、転倒の演技の出だしを使う
 - 野犬の動き: 2つの素材を1つの骨格へ移し替え、脚ごとの歩幅をそろえ、足が地面に埋まらないようにした
 - 樅の木: 枝を撮影した画像を板に貼って組み立て直した。遠景用の1枚絵も同じ木から作った
@@ -139,10 +145,12 @@ python tools/assets/build_people_motions.py merchant 変換/mixamo 変換/ual �
 blender -b -P tools/assets/build_relics.py -- 素材 変換/relics.glb
 blender -b -P tools/assets/build_beast.py -- grizzly-bear.glb 素材 変換/beast.glb
 python tools/assets/build_beast_motions.py grizzly-bear.glb 変換/beast.glb public/assets/motions/beast.bin data/beastParts.json
-blender -b -P tools/assets/build_structures.py -- 変換/structures.glb data/structureSolids.json
+blender -b -P tools/assets/build_structures.py -- 変換/structures.glb data/structureSolids.json data/structureParts.json   # 家は homes.py、暮らしの道具は homestead.py
+blender -b -P tools/assets/build_livestock.py -- cow cow.glb 変換/cow.glb   # sheep、goat、chicken も同じ
+python tools/assets/build_livestock_motions.py cow 変換/cow.glb public/assets/motions/cow.bin
 blender -b -P tools/assets/build_furnishings.py -- 素材 変換/furnishings.glb
-npx gltf-transform webp 変換/marauder.glb public/assets/models/marauder.glb --quality 86   # wraith、beast、relics も同じ。furnishings と村人は 84
-npx gltf-transform quantize 変換/merchant.webp.glb public/assets/models/merchant.glb   # 村人と relics は、webp の後に続けて行う
+npx gltf-transform webp 変換/marauder.glb public/assets/models/marauder.glb --quality 86   # wraith、beast、relics も同じ。furnishings、村人、家畜は 84
+npx gltf-transform quantize 変換/merchant.webp.glb public/assets/models/merchant.glb   # 村人、家畜、relics は、webp の後に続けて行う
 npx gltf-transform quantize 変換/structures.glb public/assets/models/structures.glb
 ```
 

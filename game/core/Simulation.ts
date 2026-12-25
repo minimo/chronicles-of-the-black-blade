@@ -1,5 +1,7 @@
 import { BALANCE, type AltarId } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { DOOR } from '../../data/dwellings'
+import { HERDING, HERDS } from '../../data/livestock'
 import { MAGIC } from '../../data/magic'
 import { PEOPLE, VILLAGER, type PersonId } from '../../data/people'
 import { ALTARS, CHESTS, INSCRIPTIONS, INTERACTION, SHRINES, type ChestId, type InscriptionId } from '../../data/places'
@@ -7,9 +9,11 @@ import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
 import { WORLD, type EnemySpawn } from '../../data/world'
 import { Beast } from '../entities/Beast'
+import { Door } from '../entities/Door'
 import type { Enemy } from '../entities/Enemy'
 import type { EnemyEnvironment } from '../entities/EnemyBase'
 import { Hound } from '../entities/Hound'
+import { createHerds, type Livestock } from '../entities/Livestock'
 import { Marauder } from '../entities/Marauder'
 import { Player, type Bearing, type PlayerIntent } from '../entities/Player'
 import { Villager } from '../entities/Villager'
@@ -48,6 +52,8 @@ export class Simulation {
   readonly bolts: Bolts
   readonly adventure: Adventure
   readonly villagers: Villager[]
+  readonly livestock: Livestock[]
+  readonly doors: Door[]
   host: SimulationHost | null = null
   /** 目の前にある、触れられる物と、その方角 */
   reachable: { spot: Spot, yaw: number } | null = null
@@ -89,6 +95,8 @@ export class Simulation {
       const { x, z } = PEOPLE[id].stops[0]!
       return new Villager(physics, id, this.onGround(x, z), chance)
     })
+    this.livestock = createHerds(physics, HERDS, createRandom(WORLD.seed + HERDING.seed), (x, z) => this.onGround(x, z))
+    this.doors = this.layout.doorways.map((doorway) => new Door(physics, doorway, report))
     this.spots = this.createSpots(report)
     const environment = { physics, random: createRandom(WORLD.seed + 2), emit: report }
     this.enemies = spawns.map((spawn) => this.createEnemy(spawn, environment))
@@ -213,6 +221,8 @@ export class Simulation {
       this.projectiles.hold()
       this.bolts.hold()
       this.villagers.forEach((villager) => villager.hold())
+      this.livestock.forEach((animal) => animal.hold())
+      this.doors.forEach((door) => door.hold())
       return
     }
 
@@ -232,6 +242,8 @@ export class Simulation {
     const target = hidden || !this.player.alive ? null : this.player.body.position
     this.updateEnemies(dt, target)
     this.updateVillagers(dt)
+    this.updateLivestock(dt)
+    this.updateDoors(dt)
     this.projectiles.update(dt, target)
     this.bolts.update(dt)
     this.separate()
@@ -265,6 +277,26 @@ export class Simulation {
       const { x, z } = villager.body.position
       if (Math.hypot(x - position.x, z - position.z) > VILLAGER.activeDistance) villager.hold()
       else villager.update(dt, position)
+    }
+  }
+
+  private updateLivestock (dt: number): void {
+    const { body: { position, speed }, action, alive } = this.player
+    const passerby = { position, startling: alive && (speed > HERDING.startleSpeed || action === 'attack') }
+    for (const animal of this.livestock) {
+      const { x, z } = animal.body.position
+      if (Math.hypot(x - position.x, z - position.z) > HERDING.activeDistance) animal.hold()
+      else animal.update(dt, passerby)
+    }
+  }
+
+  private updateDoors (dt: number): void {
+    const { position } = this.player.body
+    const visitors = [position, ...this.villagers.map(({ body }) => body.position)]
+    for (const door of this.doors) {
+      const { x, z } = door.doorway.center
+      if (Math.hypot(x - position.x, z - position.z) > DOOR.activeDistance) door.hold()
+      else door.update(dt, visitors)
     }
   }
 
@@ -357,6 +389,11 @@ export class Simulation {
       const { position: { x, z }, radius } = body
       bodies.push({ body, circles: [{ x, z, radius }], movable: false })
     }
+    const { position: here } = player.body
+    for (const animal of this.livestock) {
+      if (Math.hypot(animal.body.position.x - here.x, animal.body.position.z - here.z) > HERDING.activeDistance) continue
+      bodies.push({ body: animal.body, circles: animal.footprint(), movable: animal.movable })
+    }
     if (player.alive) {
       const { position: { x, z }, radius } = player.body
       const own = { body: player.body, circles: [{ x, z, radius }], movable: true }
@@ -421,12 +458,15 @@ export class Simulation {
     this.enemies.forEach((enemy) => enemy.respawn())
     this.banishStrangers()
     this.villagers.forEach((villager) => villager.reset())
+    this.livestock.forEach((animal) => animal.reset())
+    this.doors.forEach((door) => door.reset())
   }
 
   dispose (): void {
     this.player.dispose()
     this.enemies.forEach((enemy) => enemy.dispose())
     this.villagers.forEach((villager) => villager.dispose())
+    this.livestock.forEach((animal) => animal.dispose())
     this.physics.dispose()
   }
 }

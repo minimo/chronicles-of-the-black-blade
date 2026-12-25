@@ -3,10 +3,12 @@ import {
 } from 'three'
 import { AUDIO, type Ground } from '../../data/audio'
 import { ALTAR_GLOW } from '../../data/balance'
+import { ABANDONED } from '../../data/dwellings'
 import { ALTARS, SHRINES, type ChestId } from '../../data/places'
 import { PALETTE, RENDERING } from '../../data/rendering'
 import { WORLD } from '../../data/world'
 import { createRandom, lerp, localToWorld } from '../core/math'
+import type { Door } from '../entities/Door'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import { disposeObject } from '../rendering/disposeObject'
 import type { FireSound } from '../audio/Ambience'
@@ -14,6 +16,8 @@ import type { Vec3 } from '../types'
 import { Backdrop } from './Backdrop'
 import { createBuildingMaterials, setLawGlow, type BuildingMaterials } from './buildingMaterials'
 import { createMotes, Fire, LightPool, type LightSource } from './fire'
+import { DwellingView } from './DwellingView'
+import { FieldView } from './FieldView'
 import { ForestView } from './ForestView'
 import { GroundCover } from './GroundCover'
 import { GroundView } from './GroundView'
@@ -22,9 +26,10 @@ import { InstancePool, merge, transform, type PoolView } from './instancing'
 import { PlantField } from './PlantField'
 import { RelicsView } from './RelicsView'
 import { RuinsView } from './RuinsView'
+import { createSmoke } from './SmokeView'
 import { StructureView } from './StructureView'
 import type { Terrain } from './Terrain'
-import type { WorldLayout } from './worldLayout'
+import type { Room, WorldLayout } from './worldLayout'
 
 /** 炎を描く距離 (m) */
 const FIRE_RANGE = 150
@@ -42,6 +47,8 @@ export class WorldView {
   private readonly forest: ForestView
   private readonly plants: PlantField
   private readonly structures: StructureView
+  private readonly dwellings: DwellingView
+  private readonly fields: FieldView
   private readonly relics: RelicsView
   private readonly growth: GrowthView
   private readonly materials: BuildingMaterials
@@ -56,12 +63,15 @@ export class WorldView {
   private readonly lights: LightPool
   private readonly frustum = new Frustum()
 
-  constructor (private readonly terrain: Terrain, layout: WorldLayout, private readonly assets: GameAssets) {
+  constructor (private readonly terrain: Terrain, layout: WorldLayout, private readonly assets: GameAssets, doors: readonly Door[]) {
     const cover = this.cover = new GroundCover(terrain, layout.footprints)
     const backdrop = new Backdrop(terrain, assets)
     this.ground = new GroundView(terrain, cover, assets)
     this.materials = createBuildingMaterials(assets, this.time, this.chaosGlow)
     this.structures = new StructureView(layout, assets, this.time, this.materials)
+    this.dwellings = new DwellingView(layout, doors, assets.structures, this.materials, this.time)
+    this.fireSounds.push(...this.dwellings.fireSounds)
+    this.fields = new FieldView(terrain, assets.structures, this.materials, this.time)
     this.relics = new RelicsView(layout, assets, this.materials.pale, this.time)
     this.growth = new GrowthView(terrain, cover, assets, this.materials)
     this.forest = new ForestView(layout.trees, backdrop.trees, assets, this.time)
@@ -70,6 +80,7 @@ export class WorldView {
     this.lights = new LightPool([...this.addTorches(), ...this.addCampfires(), ...this.addVotiveLights(), ...this.addGlows()])
     this.object.add(
       this.ground.object, backdrop.object, new RuinsView(terrain, assets, this.time).object, this.structures.object,
+      this.dwellings.object, this.fields.object, createSmoke(layout.chimneys.filter(({ model }) => !ABANDONED.includes(model)), this.time),
       this.relics.object, this.growth.object, this.forest.object, this.plants.object, ...this.rocks.map((pool) => pool.mesh), this.lights.object
     )
   }
@@ -87,6 +98,12 @@ export class WorldView {
     this.chaosGlow.value = glowOf(1)
   }
 
+  /** 戸の開き具合と、中にいる部屋の灯り。share は屋内になじんだ割合 */
+  updateDwellings (alpha: number, eye: Vec3, inside: Room | null, share: number): LightSource[] {
+    this.dwellings.update(alpha, eye, inside)
+    return this.dwellings.lights(inside, share)
+  }
+
   /** focus は主人公の位置。影と灯りはカメラではなく主人公の周りに出す。moving は動き回る光 */
   update (time: number, camera: PerspectiveCamera, focus: Vec3, moving: readonly LightSource[] = []): void {
     this.time.value = time
@@ -97,6 +114,7 @@ export class WorldView {
     this.plants.update(view)
     this.rocks.forEach((pool) => pool.update(view))
     this.structures.update(eye)
+    this.fields.update(view)
     this.lights.update(time, focus, moving)
     for (const { object, x, z } of this.fires) object.visible = Math.hypot(x - eye.x, z - eye.z) < FIRE_RANGE
   }
