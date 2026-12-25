@@ -1,3 +1,4 @@
+import { SMALL_TUB } from './homesteads'
 import type { HerdId } from './livestock'
 import type { PersonId } from './people'
 import { SITES } from './world'
@@ -53,7 +54,7 @@ const from = ({ x, z }: { x: number, z: number }) => ({
 const BACK = Math.PI
 /** 井戸の縁と、洗い桶の前に立つ、中心からの距離 (m) */
 const RIM = 1.44
-const TUB = 0.88
+const TUB = 0.86
 
 const village = from(SITES.village)
 const STALL = { at: [9, -8], yaw: Math.atan2(-9, 8) + 0.2 } as const
@@ -184,7 +185,7 @@ export const ROUTINES: Record<PersonId, Routine> = {
     stops: [
       axeRest.stop([-0.5, 15.7], [-0.6, 18.4], 'scatter', [10, 15], { tool: 'basket', herd: 'axeRestHens' }),
       axeRest.stop([-4.3, 16.6], [-8, 16.4], 'lean', [14, 22]), drawInAxeRest,
-      axeRest.stop([-12.4, 15.6], [-13.4, 15.6], 'pour', [8, 12], { tool: 'pail', herd: 'axeRestGoats' }), axeRest.by([2.4, -5.6], 0.4, 0.05, TUB, BACK, 'scrub', [16, 24])
+      axeRest.stop([-12.4, 15.6], [-13.4, 15.6], 'pour', [8, 12], { tool: 'pail', herd: 'axeRestGoats' }), axeRest.by([2.4, -5.6], 0.4, 0.05, TUB * SMALL_TUB, BACK, 'scrub', [16, 24])
     ]
   },
 
@@ -211,7 +212,7 @@ export const ROUTINES: Record<PersonId, Routine> = {
     stops: [
       wheelRuts.by(WHEEL_WELL.at, WHEEL_WELL.yaw, 0, RIM, BACK, 'draw', [11, 15], { tool: 'pail' }), wheelRuts.stop([18.6, 13], [22, 13], 'pour', [9, 13], { tool: 'pail' }),
       wheelRuts.stop([18.6, 17.6], [22, 17.6], 'tend', [16, 24], { tool: 'basket' }),
-      wheelRuts.stop([12.2, 15.6], [12.2, 18], 'scatter', [10, 15], { tool: 'basket', herd: 'wheelRutsHens' }), wheelRuts.by([-8.9, 10.2], 1.1, 0.05, TUB, BACK, 'scrub', [16, 24])
+      wheelRuts.stop([12.2, 15.6], [12.2, 18], 'scatter', [10, 15], { tool: 'basket', herd: 'wheelRutsHens' }), wheelRuts.by([-8.9, 10.2], 1.1, 0.05, TUB * SMALL_TUB, BACK, 'scrub', [16, 24])
     ]
   },
   drover: {
@@ -236,7 +237,8 @@ export const VILLAGER = {
   yieldDistance: 1.9,
   /** 顔を向ける距離 (m) */
   lookDistance: 5.5,
-  arriveDistance: 0.35,
+  /** 着いたとみなす距離 (m)。手元が桶や薪割り台に合うよう、決めた位置まで歩く。blocked は、そこまで行けないときに着いたことにする距離 */
+  arrive: { distance: 0.04, blocked: 0.4 },
   /** 住む家とみなす、部屋の中央までの距離と、寝台や腰掛けの脇の立ち位置を探す距離 (m) */
   home: { within: 2, beside: 2.4 },
   /** 曲がり角を過ぎたとみなす距離 (m) */

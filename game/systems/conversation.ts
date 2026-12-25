@@ -9,6 +9,9 @@ import type { Adventure } from './Adventure'
 import { describeHour, isWithin } from './Clock'
 import type { Leaning } from './CosmicBalance'
 
+/** 買う画面か、遺物を売る画面か */
+export type Trade = 'buy' | 'sell'
+
 export interface ShopEntry {
   id: ItemId
   /** 売り買いの値段と、持っている数 */
@@ -26,7 +29,7 @@ export interface DialogueView {
   /** 何番目の台詞か。同じ台詞を聞き直しても進むので、書き出し直す合図になる */
   line: number
   options: string[]
-  shop: { goods: ShopEntry[], relics: ShopEntry[] } | null
+  shop: { side: Trade, entries: ShopEntry[] } | null
 }
 
 interface Option {
@@ -48,7 +51,8 @@ export class Conversation implements Dialogue {
   private text: string
   private line = 0
   private options: Option[] = []
-  private shopping = false
+  /** 開いている店の画面 */
+  private trade: Trade | null = null
 
   /** late は、家に帰った後に訪ねたとき */
   constructor (readonly person: PersonId, private readonly adventure: Adventure, late = false) {
@@ -64,7 +68,7 @@ export class Conversation implements Dialogue {
     const { name, role } = PEOPLE[this.person]
     return {
       speaker: name, role, text: this.text, line: this.line, options: this.options.map(({ label }) => label),
-      shop: this.shopping ? this.shopView() : null
+      shop: this.trade && this.shopView(this.trade)
     }
   }
 
@@ -74,19 +78,19 @@ export class Conversation implements Dialogue {
 
   buy (id: ItemId): boolean {
     const { shop } = PEOPLE[this.person]
-    return this.shopping && shop !== undefined && this.adventure.buy(id, shop)
+    return this.trade === 'buy' && shop !== undefined && this.adventure.buy(id, shop)
   }
 
   sell (id: ItemId): boolean {
     const { shop } = PEOPLE[this.person]
-    return this.shopping && shop !== undefined && this.adventure.sell(id, shop)
+    return this.trade === 'sell' && shop !== undefined && this.adventure.sell(id, shop)
   }
 
   /** 最初の選択肢。用事のある依頼を上に並べる */
   private showTopics (): void {
     const { quests } = this.adventure
     const { topics, shop } = PEOPLE[this.person]
-    this.shopping = false
+    this.trade = null
     this.options = [
       ...quests.offeredBy(this.person).map(({ id, stage }): Option => {
         const { title } = QUESTS[id]
@@ -94,7 +98,8 @@ export class Conversation implements Dialogue {
         if (stage === 'active') return { label: `「${title}」について`, choose: () => this.say(QUESTS[id].waiting) }
         return { label: `頼み事を聞く「${title}」`, choose: () => this.offer(id) }
       }),
-      ...(shop ? [{ label: '品物を見せてもらう', choose: () => this.openShop() }] : []),
+      ...(shop ? [{ label: '品物を買う', choose: () => this.openShop('buy') }] : []),
+      ...(shop && SHOPS[shop].buysRelics ? [{ label: '遺物を売る', choose: () => this.openShop('sell') }] : []),
       ...topics.map(({ label, text }): Option => ({ label, choose: () => this.say(text) })),
       { label: '立ち去る', choose: () => false }
     ]
@@ -131,26 +136,33 @@ export class Conversation implements Dialogue {
     return this.say(QUESTS[id].thanks)
   }
 
-  private openShop (): boolean {
-    this.shopping = true
-    this.options = [{ label: '品物を戻す', choose: () => this.say(PEOPLE[this.person].farewell) }]
+  /** 買う画面か売る画面を開く。戻っても台詞は変えず、続けてもう一方へ移れるようにする */
+  private openShop (side: Trade): boolean {
+    this.trade = side
+    this.options = [{
+      label: '戻る',
+      choose: () => {
+        this.showTopics()
+        return true
+      }
+    }]
     return true
   }
 
-  private shopView (): DialogueView['shop'] {
+  private shopView (side: Trade): NonNullable<DialogueView['shop']> {
     const { inventory } = this.adventure
-    const { goods, buysRelics } = SHOPS[PEOPLE[this.person].shop!]
+    if (side === 'sell') {
+      const relics = (Object.keys(ITEMS) as ItemId[]).filter((id) => ITEMS[id].value !== undefined && inventory.count(id) > 0)
+      return { side, entries: relics.map((id) => ({ id, price: ITEMS[id].value!, owned: inventory.count(id), available: true })) }
+    }
     return {
-      goods: goods.map((id) => {
+      side,
+      entries: SHOPS[PEOPLE[this.person].shop!].goods.map((id) => {
         const owned = inventory.count(id)
         const price = ITEMS[id].price ?? 0
         const full = ITEMS[id].kind === 'potion' ? !inventory.hasRoom(id) : owned > 0
         return { id, price, owned, available: inventory.gold >= price && !full }
-      }),
-      relics: !buysRelics
-        ? []
-        : (Object.keys(ITEMS) as ItemId[]).filter((id) => ITEMS[id].value !== undefined && inventory.count(id) > 0)
-            .map((id) => ({ id, price: ITEMS[id].value!, owned: inventory.count(id), available: true }))
+      })
     }
   }
 }

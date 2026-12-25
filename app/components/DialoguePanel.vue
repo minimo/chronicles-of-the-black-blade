@@ -102,13 +102,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
           <h2 id="speaker" class="text-xl tracking-widest text-ember">{{ store.dialogue.speaker }}</h2>
           <p class="text-xs text-parchment">{{ store.dialogue.role }}</p>
         </header>
-        <!-- 書く前の文字も場所を取っておき、途中で行がずれないようにする -->
+        <!-- 書く前の文字も場所を取っておき、途中で行がずれないようにする。浮かび上がらせるのは現れるときだけで、台詞が替われば直ちに隠す -->
         <p
           id="line" data-testid="dialogue-text" :data-finished="finished"
           class="text-outlined min-h-[5.4em] text-lg leading-[1.8] text-balance whitespace-pre-line text-[#f3ead6] sm:text-[1.35rem]"
         ><span
           v-for="(letter, index) in letters" :key="index"
-          class="transition-opacity duration-150" :class="{ 'opacity-0': index >= written }"
+          :class="index < written ? 'transition-opacity duration-150' : 'opacity-0'"
         >{{ letter }}</span></p>
         <button
           v-if="!finished" type="button" data-default data-testid="skip"

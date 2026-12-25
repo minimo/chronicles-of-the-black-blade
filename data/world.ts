@@ -379,7 +379,7 @@ export const WORLD = {
     inVillage('statue', 0, 0, GATE_ANGLE, { scale: GODDESS.scale, sink: -GODDESS.base }),
     inVillage('firepit', 5, 6), inVillage('stool', 6.8, 5.2, 1), inVillage('stool', 5.4, 7.9, 2), inVillage('stool', 3.3, 6.8, 0.3),
     inVillage('barrel', 11.6, -9.6), inVillage('barrel', 12.2, -8.8), inVillage('crate', 7.2, -10.8, 0.5), inVillage('basket', 6.4, -9.6, 0.3),
-    inVillage('crate', -8.4, -9.4, 0.9), inVillage('barrel', -8.9, -12), inVillage('basket', -4.4, -11.8, 1.4), inVillage('bucket', -6.7, 5.9),
+    inVillage('crate', -8.4, -9.4, 0.9), inVillage('barrel', -8.9, -12), inVillage('basket', -4.4, -11.8, 1.4), inVillage('bucket', -6.4, 4.8),
     inVillage('barrel', -15, 13.6), inVillage('barrel', -14.7, 14.5), inVillage('crate', -17.5, 17.2, 0.3), inVillage('table', -2.5, 11, 0.4),
     inVillage('barrel', 14.6, 9), inVillage('crate', 15.6, 16.2, 1.2), inVillage('crate', 15.4, 16.7, 1.35), inVillage('bucket', 13.8, 9.6),
     inVillage('stump', -24.2, -12.6, 0.4), inVillage('crate', 8.3, 18.6, 0.2), inVillage('barrel', 0.6, 19.8),

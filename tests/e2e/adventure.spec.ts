@@ -169,7 +169,16 @@ test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後�
     await expect(options).toHaveCount(0)
   }
   const { topics } = PEOPLE.keeper
+  // 台詞が替わって最初に描かれるコマで、書く前の文字が見えていない
+  const flash = text.evaluate((line) => new Promise<number>((resolve) => {
+    const observer = new MutationObserver(() => {
+      observer.disconnect()
+      requestAnimationFrame(() => resolve(Number(getComputedStyle(line.children[10]!).opacity)))
+    })
+    observer.observe(line, { childList: true, characterData: true, subtree: true })
+  }))
   await page.getByText(topics[0]!.label).click()
+  expect(await flash).toBe(0)
   await next()
   await expect(text).toHaveText(topics[0]!.text)
   await page.mouse.click(300, 200)
@@ -288,11 +297,16 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
   await expect(page.getByTestId('hint')).toContainText('話す')
   await page.keyboard.press('KeyE')
   await expect(page.getByTestId('dialogue')).toContainText('オルベ')
-  await page.getByText('品物を見せてもらう').click()
+  await page.getByText('品物を買う').click()
+  await expect(page.getByTestId('sell-bronzeShard')).toBeHidden()
   await page.getByTestId('buy-wardenShield').click()
   await expect(page.getByTestId('shop-gold')).toHaveText('60')
   // 金貨が足りない物と、もう持っている装備は買えない
   await expect(page.getByTestId('buy-wardenShield')).toBeDisabled()
+  // 売る画面は別にあり、戻ればすぐに選べる
+  await page.getByText('戻る').click()
+  await page.getByText('遺物を売る').click()
+  await expect(page.getByTestId('buy-wardenShield')).toBeHidden()
   await page.getByTestId('sell-bronzeShard').click()
   await expect(page.getByTestId('shop-gold')).toHaveText('105')
   await expect(page.getByTestId('sell-bronzeShard')).toBeHidden()
@@ -336,7 +350,17 @@ test('宝箱を開けると依頼の品が手に入り、届け先が示され�
   await resume(page)
   await expect(page.getByTestId('hint')).toContainText('開ける')
   await page.keyboard.press('KeyE')
-  await expect(page.getByTestId('notices')).toContainText('木彫りの小鳥')
+  const reward = page.getByTestId('reward')
+  await expect(reward).toContainText('宝箱の中身')
+  await expect(reward).toContainText('木彫りの小鳥')
+  await expect(reward).toContainText('金貨15')
+  // 左右の中央に出て、しばらくすると消える
+  const { x, width } = (await reward.boundingBox())!
+  expect(Math.abs(x + width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2)
+  await expect(page.getByTestId('notices')).not.toContainText('手に入れた')
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: 'test-results/reward-chest.png' })
+  await expect(reward).toBeHidden({ timeout: 10_000 })
   await expect(page.getByTestId('hud-gold')).toHaveText('40')
   await expect(page.getByTestId('hint')).toBeHidden()
   // 黒の剣を手に入れるまで、均衡は画面にも手帳にも出ない
@@ -376,6 +400,11 @@ test('最後の依頼を報告すると結びが流れ、読み終えると旅�
   await expect(page.getByTestId('hint')).toContainText('話す')
   await page.keyboard.press('KeyE')
   await page.getByText('「青銅喰い」を報告する').click()
+  const reward = page.getByTestId('reward')
+  await expect(reward).toContainText('「青銅喰い」の報酬')
+  await expect(reward).toContainText('金貨400')
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: 'test-results/reward-quest.png' })
   await page.getByText('立ち去る').click()
   await expect(page.getByTestId('dialogue')).toContainText('灯の残る夜')
   await page.getByText('続きを読む').click()

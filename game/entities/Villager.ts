@@ -187,7 +187,7 @@ export class Villager {
     this.stepDown()
     this.failures = 0
     this.queued = 0
-    if (this.away < VILLAGER.arriveDistance) return this.arrive()
+    if (this.away < VILLAGER.arrive.distance) return this.arrive()
     this.seek()
   }
 
@@ -238,7 +238,7 @@ export class Villager {
     const [next] = path
     const last = path.length === 1
     const away = Math.hypot(next!.x - position.x, next!.z - position.z)
-    if (away < (last ? VILLAGER.arriveDistance : VILLAGER.passDistance)) {
+    if (away < (last ? VILLAGER.arrive.distance : VILLAGER.passDistance)) {
       if (last) return this.arrive()
       path.shift()
       return this.walk(dt)
@@ -264,7 +264,7 @@ export class Villager {
     return oncoming ? heading - angle : heading
   }
 
-  /** 進めていなければ、道を探し直す。何度も続けば、行き先へ置く */
+  /** 進めていなければ、道を探し直す。行き先の目前ならそこで着いたことにし、何度も続けば、行き先へ置く */
   private isStuck (dt: number): boolean {
     const { after, distance, tries } = VILLAGER.stuck
     this.sinceMark += dt
@@ -275,7 +275,8 @@ export class Villager {
       this.failures = 0
       return false
     }
-    if (++this.failures > tries) this.settle(this.goal)
+    if (this.away < VILLAGER.arrive.blocked) this.arrive()
+    else if (++this.failures > tries) this.settle(this.goal)
     else this.seek()
     return true
   }

@@ -3,7 +3,7 @@
 使い方: python build_people_motions.py 名前 Mixamoのglbフォルダ UALのglbフォルダ 村人.glb 手の寸法.json 出力.bin
 手の寸法は build_people.py がモデルと一緒に書き出す。
 
-道具を両手で握る仕事 (鍬、斧、井戸の縄、餌まき) は素材に合う演技がないため、立ち姿から計算で作る。
+道具を両手で握る仕事 (鍬、斧、井戸の縄、餌まき、洗濯) は素材に合う演技がないため、立ち姿か膝をついた姿から計算で作る。
 道具の通り道を決め、手がそこへ届くように腕と脚を曲げる。
 """
 import json
@@ -28,6 +28,8 @@ COMMON = (
 OWN = {'smith': (('work', 'ual2.glb', ['TreeChopping_Loop'], False, 0.62),)}
 # 握った物の中心までの、手首からの距離 (m)
 GRIP = 0.085
+# ひざまずき終えた時刻 (秒)
+KNELT = 1.35
 X, Y = np.array([1.0, 0, 0]), np.array([0, 1.0, 0])
 # 上体を倒す角度を、骨ごとに受け持つ割合。頭は手元を見る分だけ残す
 LEAN = {'Hips': 0.4, 'Spine02': 0.6, 'Spine01': 0.8, 'Spine': 1, 'neck': 0.95, 'Head': 0.8}
@@ -41,30 +43,35 @@ def cycle(keys, period):
     return curve(np.arange(round(period * LOOP_STEP) + 1) / LOOP_STEP)
 
 
-def bend_arm(P, R, target, side, wrist):
-    """手首が wrist に届くよう腕を曲げる。肘は外側の下へ逃がす"""
+# 肘を逃がす向き。外、上、前
+ELBOW = (0.75, -1.0, -0.35)
+
+
+def bend_arm(P, R, target, side, wrist, elbow):
+    """手首が wrist に届くよう腕を曲げる。肘は elbow の向きへ逃がす"""
     upper, lower, hand = (AT[side + part] for part in ('Arm', 'ForeArm', 'Hand'))
     a, b = (np.linalg.norm(target.offset(side + part)) for part in ('ForeArm', 'Hand'))
     start = P[:, upper]
     reach = wrist - start
     distance = np.clip(np.linalg.norm(reach, axis=-1, keepdims=True), abs(a - b) + 0.02, (a + b) * 0.995)
     reach = unit(reach)
-    pole = np.broadcast_to(np.array([0.75 if side == 'Left' else -0.75, -1.0, -0.35]), reach.shape)
+    out, *rest = elbow
+    pole = np.broadcast_to(np.array([out if side == 'Left' else -out, *rest]), reach.shape)
     pole = unit(pole - reach * (pole * reach).sum(-1, keepdims=True))
     along = (a * a - b * b + distance ** 2) / (2 * distance)
-    elbow = start + reach * along + pole * np.sqrt(np.maximum(0, a * a - along ** 2))
+    joint = start + reach * along + pole * np.sqrt(np.maximum(0, a * a - along ** 2))
     end = start + reach * distance
-    for index, before, after in ((upper, R[:, upper] @ target.offset(side + 'ForeArm'), elbow - start), (lower, R[:, lower] @ target.offset(side + 'Hand'), end - elbow)):
+    for index, before, after in ((upper, R[:, upper] @ target.offset(side + 'ForeArm'), joint - start), (lower, R[:, lower] @ target.offset(side + 'Hand'), end - joint)):
         before, after = unit(before), unit(after)
         axis = np.cross(before, after)
         R[:, index] = axis_angle(unit(axis), np.arctan2(np.linalg.norm(axis, axis=-1), (before * after).sum(-1))) @ R[:, index]
 
 
-def labour(target, stand, name, period, lean, sink, grips, beat=None):
+def labour(target, stand, name, period, lean, sink, grips, beat=None, elbow=ELBOW, raised=0):
     """手の通り道から、体全体の動きを作る。
 
     lean は上体を倒す角度 (度) と左右へひねる角度 (度)、sink は腰の高さと前後の動き (m)。
-    grips は左右それぞれの、握る点と握る軸の向き。beat は道具が当たる時刻 (秒)。
+    grips は左右それぞれの、握る点と握る軸の向き。beat は道具が当たる時刻 (秒)、elbow は肘を逃がす向き、raised は顔を上げる角度 (度)。
     """
     P0, R0 = stand
     count = round(period * LOOP_STEP) + 1
@@ -74,6 +81,8 @@ def labour(target, stand, name, period, lean, sink, grips, beat=None):
     for part, share in {**LEAN, **{side + 'Shoulder': 1 for side in SIDES}}.items():
         turn = axis_angle(X, pitch * share) @ axis_angle(Y, twist * share)
         R[:, AT[part]] = turn @ R[:, AT[part]]
+    for part, share in (('neck', 0.5), ('Head', 1)):
+        R[:, AT[part]] = axis_angle(X, np.full(count, -np.radians(raised) * share)) @ R[:, AT[part]]
     for side in SIDES:
         for part in ('Arm', 'ForeArm', 'Hand'):
             R[:, AT[side + part]] = axis_angle(X, pitch) @ axis_angle(Y, twist) @ R[:, AT[side + part]]
@@ -85,7 +94,7 @@ def labour(target, stand, name, period, lean, sink, grips, beat=None):
         axis = unit(axis)
         away = unit(point - P[:, AT[side + 'Arm']])
         finger = unit(away - axis * (away * axis).sum(-1, keepdims=True))
-        bend_arm(P, R, target, side, point - finger * GRIP)
+        bend_arm(P, R, target, side, point - finger * GRIP, elbow)
         hand = AT[side + 'Hand']
         R[:, hand] = frame(axis, finger) @ frame(target.handle[side], unit(target.finger[side])).T @ target.rotation[hand]
         share_twist(R, target, side)
@@ -152,21 +161,20 @@ def scatter(target, stand):
     return labour(target, stand, 'scatter', period, lean, sink, {'Left': (left, forwards(left, (0.25, 0, 1))), 'Right': (right, forwards(right, (0.5, 0.15, 1)))}, beat=1.1)
 
 
-def scrub(target, stand):
-    """桶へ身をかがめ、手前にもたせた洗い板の面で布を上下にこする"""
+def scrub(target, kneeling):
+    """桶の前にひざまずき、縁に掛けた洗い板の上で、両手の布を押しこする。板の位置は homestead.py の washtub と合わせる"""
     period = 1.4
     grips = {}
-    for side, sign, shift in (('Left', 1, 0), ('Right', -1, 0.12)):
-        path = cycle([(shift, 0.09 * sign, 0.78, 0.55), (shift + 0.6, 0.08 * sign, 0.6, 0.63)], period)
-        grips[side] = path, np.broadcast_to(np.array((1, 0.15 * sign, 0.35 * sign), float), path.shape)
-    lean = cycle([(0, 50, 2), (0.6, 58, -2)], period)
-    sink = cycle([(0, -0.08, -0.1), (0.6, -0.12, -0.14)], period)
-    return labour(target, stand, 'scrub', period, lean, sink, grips)
+    for side, sign, shift in (('Left', 1, 0), ('Right', -1, 0.06)):
+        path = cycle([(shift, 0.085 * sign, 0.583, 0.553), (shift + 0.6, 0.075 * sign, 0.495, 0.665)], period)
+        grips[side] = path, np.broadcast_to(np.array((-sign, -0.15, -0.35), float), path.shape)
+    lean = cycle([(0, 6, 2), (0.6, 19, -2)], period)
+    return labour(target, kneeling, 'scrub', period, lean, np.zeros((len(lean), 2)), grips, elbow=(1, 0.25, -0.2), raised=24)
 
 
 def kneel(source, target):
     """ひざまずいて両手を動かす部分だけを取り出し、継ぎ目を消して繰り返す"""
-    begin, end, join = 1.35, 4.15, 0.5
+    begin, end, join = KNELT, 4.15, 0.5
     times = np.arange(round((end - begin) * LOOP_STEP) + 1) / LOOP_STEP
     P, R = retarget(source, target, 'Fixing_Kneeling', begin + times)
     P2, R2 = retarget(source, target, 'Fixing_Kneeling', begin + times - (end - begin))
@@ -210,7 +218,8 @@ def main():
         clips.append(made)
     first, second = sources['ual1.glb'], sources['ual2.glb']
     stand = retarget(second, target, 'Farm_PlantSeed', np.zeros(1))
-    clips += [make(target, stand) for make in (till, chop, draw, scatter, scrub)] + [kneel(first, target), sleep(second, target), bear(second, target)]
+    kneeling = retarget(first, target, 'Fixing_Kneeling', np.full(1, KNELT))
+    clips += [make(target, stand) for make in (till, chop, draw, scatter)] + [scrub(target, kneeling), kneel(first, target), sleep(second, target), bear(second, target)]
     for made in clips:
         print(f'{name} {made["name"]}: {made["duration"]:.2f}s 速さ {made.get("speed", "-")} 腰 {made["root"][:, 1].min():.2f}〜{made["root"][:, 1].max():.2f}m')
     # 道具を持たせるため、握りの中心と握る軸を手首から見た値で添える

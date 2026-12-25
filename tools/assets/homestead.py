@@ -41,13 +41,16 @@ def clothesline():
 
 
 def washtub():
-    """洗い桶と、畳んだ布を載せた台。洗い板は、洗う人の立つ -Y の側へもたせる"""
+    """洗い桶と、畳んだ布を載せた台。洗い板は、洗う人のひざまずく -Y の側の縁に掛け、布を載せる"""
     k = Kit('washtub', 203)
     cask(k, 0, 0, 0, 0.5, 0.5, open_=True)
-    k.box('planks', (0.06, -0.28, 0.52), (0.36, 0.04, 0.6), rotation('X', 24), grain=2)
+    # 板の面に沿って上へ along、面から表へ out だけ離れた所。手の通り道は build_people_motions.py の scrub が持つ
+    r = rotation('X', 51)
+    on = lambda along, out: r @ np.array([0, out, along]) + [0.06, -0.295, 0.457]
+    k.box('planks', on(0, 0), (0.36, 0.04, 0.45), r, grain=2)
     for i in range(6):
-        k.box('timber', (0.06, -0.2 - i * 0.028, 0.36 + i * 0.066), (0.3, 0.022, 0.022), rotation('X', 24), bevel=0.004, wobble=0)
-    k.box('linen', (0.05, -0.215, 0.5), (0.25, 0.035, 0.32), rotation('X', 24), bevel=0.012, wobble=0.05, step=0.05)
+        k.box('timber', on(i * 0.066 - 0.165, 0.022), (0.3, 0.022, 0.022), r, bevel=0.004, wobble=0)
+    k.box('linen', on(0.01, 0.034), (0.25, 0.034, 0.3), r, bevel=0.014, wobble=0.05, step=0.04)
     k.box('planks', (1.05, 0.05, 0.4), (0.8, 0.4, 0.05), grain=0)
     for sx in (0.75, 1.35):
         k.box('timber', (sx, 0.05, 0.16), (0.06, 0.34, 0.46))

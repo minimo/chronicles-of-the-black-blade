@@ -39,6 +39,8 @@ export interface Homestead {
 const OUTWARD: Record<Side, number> = { north: Math.PI, south: 0, east: Math.PI / 2, west: -Math.PI / 2 }
 /** 柵1枚の長さ (m) */
 const BAY = 3.15
+/** 斧置きと轍の洗い桶の大きさ。使う人の背丈に合わせて、村の物より小さい */
+export const SMALL_TUB = 0.95
 
 const at = (origin: { x: number, z: number }) => ({
   put: (model: string, dx: number, dz: number, yaw = 0, scale = 1): Placement => ({ model, x: origin.x + dx, z: origin.z + dz, yaw, scale }),
@@ -109,7 +111,7 @@ export const HOMESTEADS: Record<'village' | 'axeRest' | 'wheelRuts', Homestead> 
   }),
   axeRest: yard([PENS.axeRestGoats], {
     structures: [
-      axeRest.put('well', 5.4, -3.8, -0.7), axeRest.put('washtub', 2.4, -5.6, 0.4), axeRest.put('kiln', 15, -9.4, -1), axeRest.put('sawbuck', -5.8, -9, 0.3),
+      axeRest.put('well', 5.4, -3.8, -0.7), axeRest.put('washtub', 2.4, -5.6, 0.4, SMALL_TUB), axeRest.put('kiln', 15, -9.4, -1), axeRest.put('sawbuck', -5.8, -9, 0.3),
       axeRest.put('chopblock', -1.6, -9.8, 0.4), axeRest.put('tools', -9.4, -3.2, 0.2), axeRest.put('dryrack', 6.9, 15.2, 2.9), axeRest.put('clothesline', 10.8, 11.8, 0.05),
       axeRest.put('coop', 3.8, 17.8, -1.4), axeRest.put('trough', -13.4, 15.6, Math.PI / 2), axeRest.put('outhouse', -16.4, -1.6, 1.5), axeRest.put('barrow', 16.8, -5, 2.1)
     ],
@@ -118,7 +120,7 @@ export const HOMESTEADS: Record<'village' | 'axeRest' | 'wheelRuts', Homestead> 
   }),
   wheelRuts: yard([PENS.wheelRutsCattle], {
     structures: [
-      wheelRuts.put('washtub', -8.9, 10.2, 1.1), wheelRuts.put('trough', -2.4, -9.4, 0.06), wheelRuts.put('manger', 18.4, -8.4, 0), wheelRuts.put('trough', 14, -8.6, 0),
+      wheelRuts.put('washtub', -8.9, 10.2, 1.1, SMALL_TUB), wheelRuts.put('trough', -2.4, -9.4, 0.06), wheelRuts.put('manger', 18.4, -8.4, 0), wheelRuts.put('trough', 14, -8.6, 0),
       wheelRuts.put('wheels', 0.2, -3, 0.3), wheelRuts.put('grindstone', 6.4, -7.6, 0.4), wheelRuts.put('coop', 16.2, 18.4, -1.5), wheelRuts.put('clothesline', 4.6, 20.2, 0.15),
       wheelRuts.put('outhouse', -6.8, 18.2, 2.9), wheelRuts.put('dungheap', 20.6, 1.4, 1.2), wheelRuts.put('tools', -9.6, 14.8, -0.1), wheelRuts.put('oven', -8.6, -3.6, 0.9)
     ],

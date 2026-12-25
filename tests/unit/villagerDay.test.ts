@@ -1,7 +1,12 @@
+import { Quaternion, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { HOMESTEADS } from '../../data/homesteads'
 import { HERDS } from '../../data/livestock'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { ROUTINES, type Stop } from '../../data/routines'
+import { Pose } from '../../game/animation/Pose'
+import { Skeleton } from '../../game/animation/Skeleton'
+import { loadMotions } from './loadMotions'
 import { createSettlement, type Settlement } from './settlement'
 
 const IDS = Object.keys(PEOPLE) as PersonId[]
@@ -59,7 +64,7 @@ describe('住人の居場所', () => {
 })
 
 describe('住人の昼', () => {
-  it('全員が仕事場をすべて巡り、餌と水を家畜に届ける', () => {
+  it('全員が仕事場をすべて巡り、決めた位置に立って、餌と水を家畜に届ける', () => {
     const { villagers, clock } = place
     place.fed.length = 0
     clock.reset(9)
@@ -71,11 +76,48 @@ describe('住人の昼', () => {
       for (const villager of villagers) {
         const { position, activity } = villager.getPose(1)
         const { stops } = ROUTINES[villager.id]
-        stops.forEach((stop, i) => { if (activity === stop.pastime && away(position, stop) < 0.5) waiting.get(villager.id)!.delete(i) })
+        // 手前で止まると、手元が桶や薪割り台に届かない
+        stops.forEach((stop, i) => { if (activity === stop.pastime && away(position, stop) < 0.06) waiting.get(villager.id)!.delete(i) })
       }
       return [...waiting.values()].every(({ size }) => size === 0)
     })
     for (const [id, left] of waiting) expect([...left], id).toEqual([])
     expect(new Set(place.fed.map(({ herd }) => herd)).size).toBe(HERDS.length)
+  })
+})
+
+describe('洗濯', () => {
+  it('桶の縁の内側で、縁に掛けた洗い板の上を両手が往復する', () => {
+    const tubs = Object.values(HOMESTEADS).flatMap(({ structures }) => structures).filter(({ model }) => model === 'washtub')
+    const washers = IDS.flatMap((id) => ROUTINES[id].stops.filter(({ pastime }) => pastime === 'scrub').map((stop) => ({ id, stop })))
+    expect(washers).toHaveLength(tubs.length)
+    for (const { id, stop } of washers) {
+      const { model, size = 1 } = PEOPLE[id]
+      const { x, z, yaw = 0, scale = 1 } = tubs.find((tub) => away(tub, stop) < 2)!
+      const motions = loadMotions(model)
+      const skeleton = new Skeleton(motions)
+      const pose = new Pose(motions.bones.length)
+      const { duration } = motions.clip('scrub')
+      for (const side of ['Left', 'Right'] as const) {
+        const hand = motions.indexOf(`${side}Hand`)
+        const ups: number[] = []
+        for (let time = 0; time < duration; time += 0.05) {
+          skeleton.update(motions.sample('scrub', time, pose))
+          // 握った布の中心。桶の中央から見て、front は洗う人のいる側
+          const grip = new Vector3(...motions.hands![side].grip).applyQuaternion(skeleton.turnOf(hand, new Quaternion())).add(skeleton.positions[hand]!)
+          const { x: dx, y, z: dz } = grip.multiplyScalar(size).applyAxisAngle(new Vector3(0, 1, 0), stop.yaw).add(new Vector3(stop.x - x, 0, stop.z - z)).divideScalar(scale)
+          const across = dx * Math.cos(yaw) - dz * Math.sin(yaw)
+          const front = dx * Math.sin(yaw) + dz * Math.cos(yaw)
+          expect(Math.hypot(across, front), `${id} ${side} 縁の内側`).toBeLessThan(0.38)
+          expect(Math.abs(across - 0.06), `${id} ${side} 板の幅`).toBeLessThan(0.18)
+          // 板の面は、縁 (front 0.38) で高さ 0.526、奥へ行くほど下がる
+          const above = (y - 0.526 + (0.38 - front) * Math.tan(39 * Math.PI / 180)) * Math.cos(39 * Math.PI / 180)
+          expect(above, `${id} ${side} 板から`).toBeGreaterThan(0.06)
+          expect(above, `${id} ${side} 板から`).toBeLessThan(0.12)
+          ups.push(y)
+        }
+        expect(Math.max(...ups) - Math.min(...ups), `${id} ${side} 往復`).toBeGreaterThan(0.06)
+      }
+    }
   })
 })

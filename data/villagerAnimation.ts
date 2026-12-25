@@ -8,7 +8,7 @@ export const VILLAGER_ANIMATION = {
   movingSpeed: 0.12,
   /** 動きを切り替えるときに姿勢の差を消す時間 (秒) */
   blend: {
-    walk: 0.4, idle: 0.5, talk: 0.5, wait: 0.6, work: 0.5, till: 0.6, chop: 0.6, draw: 0.6, scatter: 0.5, tend: 0.9, pick: 0.7, scrub: 0.7, pour: 0.6,
+    walk: 0.4, idle: 0.5, talk: 0.5, wait: 0.6, work: 0.5, till: 0.6, chop: 0.6, draw: 0.6, scatter: 0.5, tend: 0.9, pick: 0.7, scrub: 0.9, pour: 0.6,
     lean: 0.7, sit: 0.9, chat: 0.6, sleep: 1.2
   },
   /** 手元を見ているか眠っていて、近くの相手へ顔を向けない演技 */

@@ -261,7 +261,7 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('dialogue-text')).toHaveAttribute('data-finished', 'true')
   await expect(page.getByTestId('option').first()).toBeFocused()
-  const shop = page.getByTestId('option').filter({ hasText: '品物を見せてもらう' })
+  const shop = page.getByTestId('option').filter({ hasText: '品物を買う' })
   for (let i = 0; i < 6 && !await shop.evaluate((element) => element === document.activeElement); i++) await tap(page, BUTTON.down)
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('shop')).toBeVisible()

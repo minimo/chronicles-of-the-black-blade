@@ -7,6 +7,7 @@ import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../da
 import { BOUNTY, QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
 import { WORLD } from '../../data/world'
 import { createRandom } from '../../game/core/math'
+import { noticesFor, rewardFor } from '../../game/core/snapshots'
 import { Adventure } from '../../game/systems/Adventure'
 import type { CombatEvent } from '../../game/systems/combatEvents'
 import { Campfire, Conversation, Epilogue, Reading } from '../../game/systems/conversation'
@@ -157,6 +158,29 @@ describe('宝箱と報酬', () => {
     }
   })
 
+  it('宝箱と依頼の礼は中央に、敵の金貨は端に知らせ、同じ物を両方には出さない', () => {
+    const shown = () => {
+      const gains = events.splice(0).filter(({ type }) => type === 'gain')
+      return { rewards: gains.map(rewardFor), notices: gains.flatMap(noticesFor) }
+    }
+    adventure.open('hunter')
+    expect(shown()).toEqual({ rewards: [{ title: '宝箱の中身', gold: 15, items: [{ id: 'woodenBird', count: 1 }] }], notices: [] })
+    adventure.quests.records.set('hounds', { stage: 'ready', count: 5 })
+    adventure.turnIn('hounds')
+    expect(shown()).toEqual({ rewards: [{ title: '「門の外の野犬」の報酬', gold: 60, items: [{ id: 'potion', count: 2 }] }], notices: [] })
+    adventure.slay('hound')
+    const { rewards, notices } = shown()
+    expect(rewards).toEqual([null])
+    expect(notices).toHaveLength(1)
+    expect(notices[0]!.text).toMatch(/^金貨 \+[3-6]$/)
+  })
+
+  it('持ち切れなかった薬は、受け取った物として出さない', () => {
+    adventure.inventory.add('potion', MAX_POTIONS)
+    adventure.open('field')
+    expect(events.map(rewardFor).filter(Boolean)).toEqual([{ title: '宝箱の中身', gold: 0, items: [{ id: 'bronzeShard', count: 1 }] }])
+  })
+
   it('序盤の依頼と敵だけで、最初の装備が買える', () => {
     const first = Math.min(...[...SHOPS.merchant.goods, ...SHOPS.smith.goods].filter((id) => ITEMS[id].kind !== 'potion').map((id) => ITEMS[id].price!))
     expect(STARTING_GEAR.gold + QUESTS.hounds.reward.gold + QUESTS.ruins.reward.gold).toBeGreaterThanOrEqual(first)
@@ -241,18 +265,44 @@ describe('会話', () => {
     expect(pick(later, '立ち去る')).toBe(false)
   })
 
-  it('店を開いている間だけ買え、買えない品はそう示す', () => {
+  it('買う画面でだけ買え、買えない品はそう示す', () => {
     const talk = open('merchant')
     expect(talk.buy('potion')).toBe(false)
     const { line } = talk.view
-    pick(talk, '品物を見せてもらう')
-    expect(talk.view.shop!.goods.map(({ id, available }) => [id, available])).toEqual([['potion', true], ['wardenShield', false]])
+    pick(talk, '品物を買う')
+    expect(talk.view.shop!.side).toBe('buy')
+    expect(talk.view.shop!.entries.map(({ id, available }) => [id, available])).toEqual([['potion', true], ['wardenShield', false]])
     expect(talk.buy('potion')).toBe(true)
     expect(adventure.inventory.count('potion')).toBe(4)
     // 売り買いの間は台詞が変わらず、画面で書き出し直さない
     expect(talk.view.line).toBe(line)
-    pick(talk, '品物を戻す')
+    adventure.inventory.add('bronzeShard')
+    expect(talk.sell('bronzeShard')).toBe(false)
+    expect(talk.view.options).toEqual(['戻る'])
+    pick(talk, '戻る')
     expect(talk.view.shop).toBeNull()
+    expect(talk.view.line).toBe(line)
+    expect(talk.buy('potion')).toBe(false)
+  })
+
+  it('売る画面には持っている遺物だけが並び、売り切ると空になる。鍛冶屋は遺物を引き取らない', () => {
+    const talk = open('merchant')
+    adventure.inventory.add('bronzeShard')
+    pick(talk, '遺物を売る')
+    const { price } = talk.view.shop!.entries[0]!
+    expect(talk.view.shop).toEqual({ side: 'sell', entries: [{ id: 'bronzeShard', price: ITEMS.bronzeShard.value, owned: 1, available: true }] })
+    const { gold } = adventure.inventory
+    expect(talk.buy('potion')).toBe(false)
+    expect(talk.sell('potion')).toBe(false)
+    expect(talk.sell('bronzeShard')).toBe(true)
+    expect(adventure.inventory.gold).toBe(gold + price)
+    expect(talk.view.shop).toEqual({ side: 'sell', entries: [] })
+    // 続けて買う画面へ移れる
+    pick(talk, '戻る')
+    pick(talk, '品物を買う')
+    expect(talk.view.shop!.side).toBe('buy')
+    expect(open('smith').view.options).toContain('品物を買う')
+    expect(open('smith').view.options).not.toContain('遺物を売る')
   })
 
   it('均衡と青銅喰いの討伐で挨拶が変わる', () => {
