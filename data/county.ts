@@ -79,6 +79,8 @@ interface Outcrop extends Point {
 
 /** 郡。地方を分けた土地で、1枚の地図になる。景色も、当たり判定も、そこに居る者も、ここに書いた配置から作る */
 export interface County {
+  /** 旅の記録に残す名前。変えると、前の記録を読めなくなる */
+  id: string
   name: string
   /** 乱数の種。用途ごとに、決まった数を足して使う */
   seed: number

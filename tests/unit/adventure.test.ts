@@ -27,7 +27,8 @@ beforeEach(() => {
 })
 
 const record = (): SaveData => ({
-  version: SAVE_VERSION, name: '灰の人', hour: 21.5, position: { x: 1, y: 2, z: 3 }, yaw: 0.4, health: 80, stamina: 60, mana: 40, ...adventure.record()
+  version: SAVE_VERSION, name: '灰の人', hour: 21.5, county: GRAUEN.id, position: { x: 1, y: 2, z: 3 }, yaw: 0.4, health: 80, stamina: 60, mana: 40,
+  ...adventure.record()
 })
 
 describe('所持品と装備', () => {
@@ -504,6 +505,7 @@ describe('保存', () => {
     const saved = record()
     const broken: unknown[] = [
       null, 'text', [], {}, { ...saved, version: 0 }, { ...saved, position: { x: 1, y: 2 } }, { ...saved, position: { x: 9999, y: 0, z: 0 } },
+      { ...saved, county: undefined }, { ...saved, county: 'nowhere' }, { ...saved, county: 'constructor' },
       { ...saved, health: 'full' }, { ...saved, gold: null }, { ...saved, equipment: { ...saved.equipment, sword: 'leatherArmor' } },
       { ...saved, equipment: { ...saved.equipment, sword: 'steelSword' } }
     ]
@@ -535,21 +537,22 @@ describe('保存', () => {
     }
   })
 
-  it('武具を外した記録を読み戻せて、版5までの記録も、時刻と装備を引き継ぐ', () => {
+  it('武具を外した記録を読み戻せて、版6までの記録も、時刻と装備を引き継ぎ、グラウエン郡から続ける', () => {
     adventure.inventory.unequip('kiteShield')
     const saved = record()
     expect(parseSave(JSON.parse(JSON.stringify(saved)))).toEqual(saved)
     expect(saved.equipment.shield).toBeNull()
     adventure.inventory.equip('kiteShield')
-    const old = { ...record(), version: 5 }
-    expect(parseSave(old)).toEqual({ ...old, version: SAVE_VERSION })
+    const { county, ...old } = record()
+    for (const version of [5, 6]) expect(parseSave({ ...old, version })).toEqual({ ...old, version: SAVE_VERSION, county })
+    expect(county).toBe('grauen')
     // 記録した後で外しても、記録の中の装備に写す
     expect(withEquipment(record(), saved.equipment).equipment).toEqual(saved.equipment)
   })
 
   it('時刻の無い版4の記録は、旅の始まりの時刻から続ける', () => {
     const { hour, ...rest } = record()
-    expect(parseSave({ ...rest, version: 4 })).toEqual({ ...rest, version: SAVE_VERSION, hour: CLOCK.start })
+    expect(parseSave({ ...rest, county: undefined, version: 4 })).toEqual({ ...rest, version: SAVE_VERSION, hour: CLOCK.start })
     expect(parseSave({ ...rest, version: SAVE_VERSION })).toBeNull()
     expect(parseSave({ ...rest, version: SAVE_VERSION, hour: hour + 24 })!.hour).toBeCloseTo(hour)
   })

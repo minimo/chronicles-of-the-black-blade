@@ -1,6 +1,7 @@
 import { BALANCE } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
-import { FIRST_COUNTY } from '../../data/counties'
+import { COUNTIES } from '../../data/counties'
+import type { County } from '../../data/county'
 import { CLOCK } from '../../data/daylight'
 import { ITEMS, STACK_LIMITS, type EquipSlot, type ItemId } from '../../data/items'
 import { MAGIC } from '../../data/magic'
@@ -12,7 +13,7 @@ import { wrapHour } from './Clock'
 import type { Equipment, ItemCounts } from './Inventory'
 import type { QuestRecord } from './QuestLog'
 
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 7
 
 /** 旅の記録の番号。この数だけ別々に残せる */
 export const SAVE_SLOTS = [1, 2, 3] as const
@@ -27,12 +28,17 @@ const RENAMED: Record<string, QuestId | ItemId> = {
   balanceEater: 'bronzeEater', herbScale: 'woodenBird', balanceShard: 'bronzeShard', counterweight: 'bronzeFinger'
 }
 
+/** 記録に郡を残していなかった版6までの、ただ1つの郡 */
+const ONLY_COUNTY = 'grauen'
+
 /** 保存する内容。ここに無いものは、読み込んだ時に初めの状態へ戻る */
 export interface SaveData {
   version: typeof SAVE_VERSION
   name: string
   /** 世界の時刻 */
   hour: number
+  /** 今いる郡の id。position はその郡の中の位置 */
+  county: string
   position: Vec3
   yaw: number
   health: number
@@ -78,27 +84,28 @@ function listOf<K extends string> (value: unknown, known: Record<K, unknown>): K
 const renamed = (value: unknown): unknown =>
   isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [RENAMED[key] ?? key, item])) : value
 
-/** 前の版の記録は、変わった名前を直し、版4まで無かった時刻を補って読む。版5までは、武具を外せなかった */
+/** 前の版の記録は、変わった名前を直し、版4まで無かった時刻と、版6まで無かった郡を補って読む。版5までは、武具を外せなかった */
 function upgrade (value: unknown): unknown {
-  if (!isObject(value) || ![1, 2, 3, 4, 5].includes(value.version as number)) return value
+  if (!isObject(value) || ![1, 2, 3, 4, 5, 6].includes(value.version as number)) return value
   const { equipment } = value
-  const hour = value.version === 5 ? value.hour : CLOCK.start
+  const hour = (value.version as number) >= 5 ? value.hour : CLOCK.start
   const worn = isObject(equipment)
     ? Object.fromEntries(Object.entries(equipment).map(([slot, id]) => [slot, typeof id === 'string' ? RENAMED[id] ?? id : id])) : equipment
-  return { ...value, version: SAVE_VERSION, hour, items: renamed(value.items), quests: renamed(value.quests), equipment: worn }
+  return { ...value, version: SAVE_VERSION, hour, county: ONLY_COUNTY, items: renamed(value.items), quests: renamed(value.quests), equipment: worn }
 }
 
 /**
  * 保存された内容を確かめて読み取る。古い形式や壊れた内容なら null を返す。
  * 途中の値だけが範囲を外れていれば、遊べる範囲へ収める
  */
-export function parseSave (stored: unknown): SaveData | null {
+export function parseSave (stored: unknown, counties: ReadonlyMap<string, County> = COUNTIES): SaveData | null {
   const value = upgrade(stored)
   if (!isObject(value) || value.version !== SAVE_VERSION) return null
   const { position, equipment, items, quests } = value
   if (!isObject(position) || !isNumber(position.x) || !isNumber(position.y) || !isNumber(position.z)) return null
-  // 記録には今いる郡を残していないため、最初の郡の広さで確かめる
-  const half = FIRST_COUNTY.land.size / 2
+  const county = typeof value.county === 'string' ? counties.get(value.county) : undefined
+  if (!county) return null
+  const half = county.land.size / 2
   if (Math.abs(position.x) > half || Math.abs(position.z) > half) return null
   if (!isObject(equipment) || !isObject(items) || !isObject(quests)) return null
   const numbers = [value.health, value.stamina, value.mana, value.gold, value.balance, value.yaw, value.hour]
@@ -131,6 +138,7 @@ export function parseSave (stored: unknown): SaveData | null {
     version: SAVE_VERSION,
     name: toHeroName(typeof value.name === 'string' ? value.name : ''),
     hour: wrapHour(hour),
+    county: county.id,
     position: { x: position.x, y: position.y, z: position.z },
     yaw,
     health: clamp(health, 1, PLAYER_COMBAT.maxHealth),

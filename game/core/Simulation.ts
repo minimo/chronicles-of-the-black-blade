@@ -470,8 +470,9 @@ export class Simulation {
     this.settle()
   }
 
-  /** 保存した所から再開する。保存していない敵の状態は、初めに戻る */
+  /** 保存した所から再開する。保存していない敵の状態は、初めに戻る。ほかの郡の記録は、その郡で作った進行で読む */
   load (data: SaveData): void {
+    if (data.county !== this.county.id) throw new Error(`ほかの郡の記録です: ${data.county}`)
     this.clock.reset(data.hour)
     this.adventure.restore(data)
     this.player.recover()
@@ -484,7 +485,10 @@ export class Simulation {
 
   save (name: string): SaveData {
     const { health, stamina, mana, body: { position, yaw } } = this.player
-    return { version: SAVE_VERSION, name, hour: this.clock.hour, position: { ...position }, yaw, health, stamina, mana, ...this.adventure.record() }
+    return {
+      version: SAVE_VERSION, name, hour: this.clock.hour, county: this.county.id, position: { ...position }, yaw, health, stamina, mana,
+      ...this.adventure.record()
+    }
   }
 
   private settle (): void {

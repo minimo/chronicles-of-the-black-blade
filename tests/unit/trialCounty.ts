@@ -4,6 +4,7 @@ import type { County } from '../../data/county'
 export function createTrialCounty (size: number): County {
   const half = size / 2
   return {
+    id: 'trial',
     name: '試しの郡',
     seed: 1201,
     spawn: { x: 4, z: 6, yaw: Math.PI },

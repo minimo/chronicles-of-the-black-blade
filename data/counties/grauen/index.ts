@@ -10,6 +10,7 @@ import { SETTLEMENTS } from './sites'
 
 /** グラウエン郡。灰嶺地方の最初の郡で、灰色の峰に囲まれた盆地 */
 export const GRAUEN: County = {
+  id: 'grauen',
   name: 'グラウエン郡',
   seed: 7319,
   // 村の門を出た所。北の遺跡を望む

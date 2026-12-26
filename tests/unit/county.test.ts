@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { COUNTIES } from '../../data/counties'
 import type { County } from '../../data/county'
 import { SIMULATION } from '../../data/simulation'
 import { WORLD } from '../../data/world'
@@ -6,6 +7,7 @@ import { createRandom } from '../../game/core/math'
 import { Simulation } from '../../game/core/Simulation'
 import { describeJournal } from '../../game/core/snapshots'
 import { PhysicsWorld } from '../../game/systems/PhysicsWorld'
+import { parseSave } from '../../game/systems/saveData'
 import { GroundCover } from '../../game/world/GroundCover'
 import { buildWorldColliders } from '../../game/world/worldLayout'
 import { createTrialCounty } from './trialCounty'
@@ -97,6 +99,27 @@ describe.each([300, 760])('1辺 %i m の郡', (size) => {
     expect(chart).toMatchObject({ county: '試しの郡', places: [{ name: '試しの集落' }] })
     expect(chart.extent).toBeGreaterThan(sim.terrain.rim.start)
     expect(chart.extent).toBeLessThan(half)
+  })
+
+  it('記録には今いる郡が残り、位置はその郡の広さで確かめられ、同じ郡でだけ再開できる', () => {
+    const counties = new Map([...COUNTIES, [county.id, county]])
+    const { player, terrain } = sim
+    const [x, z] = [county.roads[0]![1]![0], county.roads[0]![1]![1]]
+    player.placeAt({ x, y: terrain.heightAt(x, z), z }, 1.2)
+    const saved = sim.save('旅人')
+    expect(saved.county).toBe('trial')
+    const loaded = parseSave(JSON.parse(JSON.stringify(saved)), counties)!
+    expect(loaded).toEqual(saved)
+    sim.reset()
+    sim.load(loaded)
+    expect([player.body.position.x, player.body.position.z]).toEqual([x, z])
+
+    const at = (edge: number) => ({ ...saved, position: { x: edge, y: 0, z: 0 } })
+    expect(parseSave(at(half - 1), counties)).not.toBeNull()
+    expect(parseSave(at(half + 1), counties)).toBeNull()
+    // 今はない郡の記録は読まず、別の郡の記録は、同じ座標に立たせずに断る
+    expect(parseSave(saved)).toBeNull()
+    expect(() => sim.load({ ...saved, county: 'grauen' })).toThrow('ほかの郡')
   })
 })
 

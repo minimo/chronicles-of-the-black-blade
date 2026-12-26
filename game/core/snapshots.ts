@@ -1,6 +1,6 @@
 import { BOONS } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
-import { FIRST_COUNTY } from '../../data/counties'
+import { COUNTIES } from '../../data/counties'
 import { DAY_NOTICES } from '../../data/daylight'
 import { ITEMS, type ItemId } from '../../data/items'
 import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
@@ -82,8 +82,8 @@ export function describeJournal (simulation: Simulation, name: string, page: Jou
 }
 
 /** 記録の、続きを選ぶ画面に出す分 */
-function describeSave ({ name, position, gold }: SaveData): SaveSummary {
-  const nearest = FIRST_COUNTY.placeNames.reduce((best, place) => {
+function describeSave ({ name, county, position, gold }: SaveData): SaveSummary {
+  const nearest = COUNTIES.get(county)!.placeNames.reduce((best, place) => {
     const distance = Math.hypot(place.x - position.x, place.z - position.z)
     return distance < best.distance ? { name: place.name, distance } : best
   }, { name: '', distance: Infinity })
