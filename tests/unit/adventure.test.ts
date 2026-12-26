@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { BALANCE, BOONS } from '../../data/balance'
+import { BALANCE } from '../../data/balance'
 import { GRAUEN } from '../../data/counties/grauen'
 import { CLOCK } from '../../data/daylight'
 import { BAG_SLOTS, ITEMS, SHOPS, STACK_LIMITS, STARTING_GEAR, type ItemId } from '../../data/items'
@@ -283,9 +283,8 @@ describe('宝箱と報酬', () => {
 })
 
 describe('宇宙の均衡', () => {
-  it('黒の剣を持っていても、祈り、敵を倒し、依頼を果たすだけでは動かない', () => {
+  it('黒の剣を持っていても、ほかの剣で敵を倒し、依頼を果たすだけでは動かない', () => {
     adventure.inventory.add('blackSword')
-    adventure.pray('chaos')
     for (const kind of Object.keys(LOOT) as EnemyKind[]) adventure.slay(kind)
     for (const id of QUEST_ORDER) {
       adventure.quests.records.set(id, { stage: 'ready', count: 5 })
@@ -304,18 +303,6 @@ describe('宇宙の均衡', () => {
     expect(blackSword).toBe(1)
     adventure.restore({ ...held, items })
     expect(adventure.balance.value).toBe(0)
-  })
-
-  it('祭壇の加護は1つだけで、時間が過ぎると切れる', () => {
-    adventure.pray('chaos')
-    expect(adventure.modifiers.dealt).toBeGreaterThan(1)
-    adventure.pray('law')
-    expect([adventure.modifiers.dealt, adventure.modifiers.taken < 1]).toEqual([1, true])
-    adventure.update(BOONS.law.duration - 1)
-    expect(adventure.boon?.id).toBe('law')
-    adventure.update(2)
-    expect([adventure.boon, adventure.modifiers.taken]).toEqual([null, 1])
-    expect(events.at(-1)?.type).toBe('boonEnd')
   })
 
   it('上限を超えて傾かず、傾きに応じて呼び名と現れる敵が変わる', () => {
@@ -488,7 +475,6 @@ describe('保存', () => {
     adventure.slay('hound')
     adventure.open('hall')
     adventure.read('hall')
-    adventure.pray('chaos')
     adventure.inventory.equip('blackSword')
     adventure.slay('beast')
     const saved = record()
@@ -497,8 +483,6 @@ describe('保存', () => {
     const other = new Adventure(() => {}, createRandom(1), () => ({ x: 0, y: 0, z: 0 }))
     other.restore(loaded!)
     expect(other.record()).toEqual(adventure.record())
-    // 加護は保存しない
-    expect(other.boon).toBeNull()
   })
 
   it('形式が違うか、壊れた内容は読み込まない', () => {

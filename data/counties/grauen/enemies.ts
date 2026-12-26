@@ -16,7 +16,7 @@ export const ENEMIES: County['enemies'] = [
   { kind: 'marauder', x: 88, z: 72, yaw: -1.2 }, { kind: 'marauder', x: 98.6, z: 60, yaw: -0.7 }, { kind: 'marauder', x: 101, z: 66, yaw: 1.8 },
   // 砦の跡
   { kind: 'marauder', x: 147, z: -156, yaw: 0.2 }, { kind: 'marauder', x: 153.5, z: -159, yaw: -0.8 },
-  // 混沌の祭壇
+  // 枯れ木の窪地
   { kind: 'wraith', x: -160, z: -79 }, { kind: 'wraith', x: -173, z: -64 },
   // 混沌へ傾くほど、街道や森にも亡霊が迷い出る
   { kind: 'wraith', x: 13, z: 71, balance: { from: 22 } }, { kind: 'wraith', x: -94, z: 68, balance: { from: 30 } },

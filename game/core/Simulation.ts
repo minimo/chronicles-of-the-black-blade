@@ -1,4 +1,4 @@
-import { BALANCE, type AltarId } from '../../data/balance'
+import { BALANCE } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
 import { FIRST_COUNTY } from '../../data/counties'
 import type { County } from '../../data/county'
@@ -7,7 +7,7 @@ import { gatherHomesteads } from '../../data/homesteads'
 import { HERDING } from '../../data/livestock'
 import { MAGIC } from '../../data/magic'
 import { PEOPLE } from '../../data/people'
-import { INSCRIPTIONS, type AltarData } from '../../data/places'
+import { INSCRIPTIONS } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { REST, restingFires } from '../../data/rest'
 import { VILLAGER, type Stop } from '../../data/routines'
@@ -166,13 +166,6 @@ export class Simulation {
         act: () => this.host?.converse(new Campfire(this.clock.hour))
       }
     })
-    const altars = (Object.entries(county.altars) as [AltarId, AltarData][]).map(([id, { name, x, z, reach }]): Spot => {
-      const position = this.onGround(x, z)
-      return {
-        kind: 'altar', name, gesture: 'touch', reach, position: () => position, available: always,
-        act: () => adventure.pray(id)
-      }
-    })
     const people = this.villagers.map((villager): Spot => ({
       kind: 'person', name: PEOPLE[villager.id].name, gesture: null, reach: reachOf('person'),
       position: () => villager.body.position, available: always,
@@ -182,7 +175,7 @@ export class Simulation {
         this.host?.converse(new Conversation(villager.id, adventure, villager.phase !== 'day'))
       }
     }))
-    return [...chests, ...tablets, ...shrines, ...campfires, ...altars, ...people]
+    return [...chests, ...tablets, ...shrines, ...campfires, ...people]
   }
 
   /** 会話の画面を閉じた。住人をふだんの暮らしへ戻す */
@@ -241,8 +234,6 @@ export class Simulation {
     const { distance, angle } = PLAYER_COMBAT.assist
     const assistYaw = this.findEnemy(this.player.body.yaw, distance, angle)?.yaw ?? null
     const focusYaw = this.focused && this.bearingTo(this.focused.body.position).yaw
-    this.adventure.update(dt)
-    this.player.modifiers = this.adventure.modifiers
     this.player.inCombat = this.detectCombat()
     this.updateReachable()
     const { reachable } = this
@@ -265,7 +256,7 @@ export class Simulation {
     const flying = hidden ? [] : this.projectiles.active
     this.hitStop = resolveCombat(this.player, this.near(SIMULATION.combatDistance), this.emit, flying)
     this.bladeStruck = false
-    if (this.bolts.active.length > 0) this.bolts.resolve(this.near(SIMULATION.activeDistance), this.player.modifiers.dealt)
+    if (this.bolts.active.length > 0) this.bolts.resolve(this.near(SIMULATION.activeDistance))
     this.projectiles.sweep()
     this.bolts.sweep()
 
@@ -449,7 +440,6 @@ export class Simulation {
   restUntil (hour: number): void {
     const { player } = this
     const seconds = this.clock.skipTo(hour)
-    this.adventure.update(seconds)
     player.recover()
     player.placeAt(player.body.position, player.body.yaw)
     // 生きている敵は傷を癒やして元の場所へ戻り、倒した敵は、過ぎた時間の分だけ戻る時が近づく

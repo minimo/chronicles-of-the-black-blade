@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { BOONS } from '~~/data/balance'
 import { SPELLS } from '~~/data/magic'
 import { useGameStore } from '~/stores/game'
 import { gamepadLabel } from '~/utils/gamepadLabel'
@@ -49,10 +48,6 @@ const metrics = computed(() => {
       />
       <StatusGauge v-if="store.snapshot.magic" label="魔力" :value="store.snapshot.magic.mana" :max="store.snapshot.magic.maxMana" tone="mana" />
       <DayClock :hour="store.snapshot.hour" :time="store.snapshot.time" class="mt-1" />
-      <p v-if="store.snapshot.boon" data-testid="boon" class="relative mt-1 w-fit overflow-hidden bg-iron-950/70 px-3 py-1 text-xs">
-        <span class="absolute inset-0 origin-left bg-[#8a6bc4]/30" :style="{ transform: `scaleX(${store.snapshot.boon.ratio})` }" />
-        <span class="relative">{{ BOONS[store.snapshot.boon.id].name }}</span>
-      </p>
       <p v-if="store.snapshot.magic && store.snapshot.magic.barrier > 0" data-testid="barrier" class="relative mt-1 w-fit overflow-hidden bg-iron-950/70 px-3 py-1 text-xs">
         <span class="absolute inset-0 origin-left bg-[#6f9ccf]/35" :style="{ transform: `scaleX(${store.snapshot.magic.barrier})` }" />
         <span class="relative">{{ SPELLS.barrier.name }}</span>

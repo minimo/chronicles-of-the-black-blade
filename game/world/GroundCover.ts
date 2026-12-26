@@ -125,13 +125,13 @@ export class GroundCover {
 
   private paintGrass (): void {
     const color = new Color()
-    const { size, terrain: { county: { altars } } } = this
+    const { size } = this
     for (let iz = 0; iz < size; iz++) {
       for (let ix = 0; ix < size; ix++) {
         const x = this.coordinate(ix)
         const z = this.coordinate(iz)
         const at = (iz * size + ix) * 4
-        grassToneAt(altars, x, z, color)
+        grassToneAt(x, z, color)
         this.grass[at] = color.r * 255
         this.grass[at + 1] = color.g * 255
         this.grass[at + 2] = color.b * 255

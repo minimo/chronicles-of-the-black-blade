@@ -22,8 +22,8 @@ export const LAND: Land = {
   flats: [
     { x: 0, z: 0, radius: 25, blend: 24, height: 0 },
     { ...SITES.village, radius: 41, blend: 26, height: 1.5 },
-    { ...SITES.law, radius: 9, blend: 20, height: 25 },
-    { ...SITES.chaos, radius: 9, blend: 15, height: -7.5 },
+    { ...SITES.windHill, radius: 9, blend: 20, height: 25 },
+    { ...SITES.hollow, radius: 9, blend: 15, height: -7.5 },
     { ...SITES.camp, radius: 15, blend: 14, height: 3 },
     { ...SITES.fort, radius: 19, blend: 18, height: 9 },
     { ...SITES.lair, radius: 29, blend: 12, height: 1 },
@@ -47,13 +47,13 @@ export const ROADS: County['roads'] = [
   [[-18, 146], [-15.5, 130], [-14, 116], [-11, 102], [-6, 84], [2, 58], [3, 36], [0, 20], [0, -8]],
   // 東西を貫く街道
   [[-240, 98], [-190, 94], [-130, 88], [-70, 78], [-6, 84], [45, 87], [92, 78], [150, 82], [240, 70]],
-  // 遺跡から東の丘の祭壇へ
+  // 遺跡から風哭き丘へ
   [[3, 34], [30, 22], [52, 2], [78, -20], [104, -34], [133, -56]],
   // 西の森の奥へ
   [[-70, 78], [-98, 52], [-128, 20], [-146, -18], [-150, -46], [-159, -62]],
   // 遺跡の西を回って獣のねぐらへ
   [[1, 28], [-26, 20], [-46, -8], [-44, -46], [-24, -84], [4, -118], [20, -148], [20, -176]],
-  // 祭壇の丘から古い砦を経てねぐらの手前へ
+  // 風哭き丘から古い砦を経てねぐらの手前へ
   [[140, -66], [146, -100], [146, -140], [130, -152], [84, -146], [44, -140], [18, -136]],
   // 村の中と東の街道への近道
   [[-18, 146], [-6, 151], [6, 152], [20, 150], [33, 139], [43, 122], [52, 104], [58, 87]],
@@ -67,9 +67,9 @@ export const CLEARINGS: County['clearings'] = [
   { ...SITES.wheelRuts, radius: 9, kind: 'dirt' },
   { ...SITES.camp, radius: 9, kind: 'dirt' },
   { ...SITES.lair, radius: 25, kind: 'dirt' },
-  { ...SITES.chaos, radius: 14, kind: 'dirt' },
+  { ...SITES.hollow, radius: 8, kind: 'dirt' },
+  { ...SITES.windHill, radius: 8, kind: 'dirt' },
   { ...SITES.field, radius: 10, kind: 'dirt' },
-  { ...SITES.law, radius: 9.5, kind: 'paved' },
   { ...SITES.fort, radius: 13, kind: 'paved' },
   { x: -17, z: 1, radius: 6.4, kind: 'paved' }
 ]
@@ -90,7 +90,7 @@ export const FORESTS: County['forests'] = {
     { x: 0, z: 0, radius: 222, count: 170, sparse: true }
   ],
   open: [
-    { x: 0, z: 14, radius: 25 }, { x: -6, z: 92, radius: 22 }, { ...SITES.village, radius: 40 }, { ...SITES.law, radius: 24 }, { ...SITES.chaos, radius: 11 },
+    { x: 0, z: 14, radius: 25 }, { x: -6, z: 92, radius: 22 }, { ...SITES.village, radius: 40 }, { ...SITES.windHill, radius: 24 }, { ...SITES.hollow, radius: 11 },
     { ...SITES.lair, radius: 34 }, { ...SITES.camp, radius: 16 }, { ...SITES.fort, radius: 24 }, { ...SITES.field, radius: 20 }, { x: 84, z: -112, radius: 16 }
   ]
 }

@@ -170,8 +170,6 @@ export const STRUCTURES: County['sites'] = {
   fort: [
     fort('standard', -4, 10, 0.4), fort('standard', 7, 8, -0.3), fort('stakes', -9, 13, 0.4), fort('debris', 2, 3), fort('tent', 6, -2, 0.5)
   ],
-  law: [{ model: 'law_altar', ...SITES.law, yaw: -0.98 }],
-  chaos: [{ model: 'chaos_altar', ...SITES.chaos, yaw: 0.7 }],
   /** 神々の武具の破片を奪い合った兵の旗が残る */
   field: [
     field('standard', 0, 0, 0.3), field('standard', -8, 5, -0.4), field('standard', 9, -6, 0.8), field('standard', -4, -11, 1.4),

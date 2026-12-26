@@ -1,4 +1,3 @@
-import type { AltarId } from './balance'
 import type { SpellId } from './magic'
 import type table from './soundBank.json'
 import type { EnemyKind } from './world'
@@ -126,7 +125,6 @@ export const SOUNDS = {
   barrierEnd: [{ cue: 'unravel', gain: 0.3 }],
   fizzle: [{ cue: 'unravel', gain: 0.25, rate: 1.5 }, { cue: 'mistHide', gain: 0.1, rate: 0.7 }],
   soul: [{ cue: 'soul', gain: 0.7 }],
-  boonEnd: [{ cue: 'whisper', gain: 0.25, rate: 0.85 }, ...strings(0.25, [220, 147], 0.22)],
   rest: strings(0.5, [196, 147], 0.5),
   /** 錠が外れ、蓋がきしんで開く */
   openChest: [{ cue: 'latch', gain: 0.5 }, { cue: 'lid', gain: 0.6, delay: 0.12 }],
@@ -180,12 +178,6 @@ export const CHANT_SOUNDS: Record<SpellId, readonly Layer[]> = {
   bolt: [{ cue: 'rise', gain: 0.42 }],
   barrier: [{ cue: 'rise', gain: 0.42 }],
   heal: [{ cue: 'rise', gain: 0.3 }, { cue: 'whisper', gain: 0.4, delay: 0.3 }]
-}
-
-/** 法の祭壇は静かな弦と息、混沌の祭壇は底から上がるうなりで応える */
-export const PRAYER_SOUNDS: Record<AltarId, readonly (Layer | Note)[]> = {
-  law: [{ cue: 'whisper', gain: 0.4 }, ...strings(0.4, [147, 220, 294, 440], 0.2)],
-  chaos: [{ cue: 'maw', gain: 0.8 }, { cue: 'soul', gain: 0.35, rate: 0.7 }]
 }
 
 /** 住人の仕事の音。鍛冶、薪割り、畑、水汲み、餌まきと洗濯 */

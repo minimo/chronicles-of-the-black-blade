@@ -3,7 +3,6 @@ import { MAGIC, SPELL_ORDER, SPELLS, type SpellId } from '../../data/magic'
 import { INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { clamp, lerp, localToWorld, moveToward, smoothstep, wrapAngle } from '../core/math'
-import { NO_MODIFIERS, type Modifiers } from '../systems/Adventure'
 import { bladeSegment, DODGE_TRAVEL, sampleAdvance, sampleLeapHeight, type BladeContact, type BladeSegment } from '../systems/attackMotion'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Gesture } from '../systems/interactions'
@@ -96,8 +95,6 @@ export class Player {
   mana: number = MAGIC.maxMana
   /** 次に唱える魔術 */
   spell: SpellId = 'bolt'
-  /** 加護による倍率 */
-  modifiers: Modifiers = NO_MODIFIERS
   armed = false
   /** 敵が近くにいるか、敵に気付かれているか。立ち姿だけに使う */
   inCombat = false
@@ -171,9 +168,9 @@ export class Player {
     return this.inventory.equipment.shield !== null
   }
 
-  /** 剣と加護による、与えるダメージの倍率 */
+  /** 剣による、与えるダメージの倍率 */
   get power (): number {
-    return this.inventory.attackScale * this.modifiers.dealt
+    return this.inventory.attackScale
   }
 
   /** 障壁の残り時間 (秒)。張っていなければ 0 */
@@ -187,7 +184,7 @@ export class Player {
   }
 
   manaCostOf (spell: SpellId): number {
-    return SPELLS[spell].cost * this.modifiers.cost
+    return SPELLS[spell].cost
   }
 
   get alive (): boolean {
@@ -573,7 +570,7 @@ export class Player {
     }
     if (this.sinceStaminaUse > config.regenDelay && this.alive) {
       const ratio = this.currentAction === 'guard' ? config.guardRegenRatio : 1
-      this.stamina = Math.min(COMBAT.maxStamina, this.stamina + config.regen * ratio * this.modifiers.staminaRegen * dt)
+      this.stamina = Math.min(COMBAT.maxStamina, this.stamina + config.regen * ratio * dt)
     }
     if (this.stamina >= config.sprintRecover) this.exhausted = false
   }
@@ -843,7 +840,7 @@ export class Player {
       taken *= 1 - MAGIC.barrier.reduction
       this.emit({ type: 'absorb', position: this.body.position })
     }
-    this.health = Math.max(0, this.health - taken * this.inventory.damageScale * this.modifiers.taken)
+    this.health = Math.max(0, this.health - taken * this.inventory.damageScale)
     this.buffer = null
     recoil(COMBAT.hurt.knockback)
     if (this.health <= 0) {

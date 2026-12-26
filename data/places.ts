@@ -1,4 +1,3 @@
-import type { AltarId } from './balance'
 import * as grauen from './counties/grauen/places'
 import type { ItemId } from './items'
 
@@ -32,18 +31,6 @@ export interface ShrineData {
   yaw: number
 }
 
-export interface AltarData {
-  name: string
-  x: number
-  z: number
-  /** 手が届く距離 (m) */
-  reach: number
-  /** 祭壇から漏れる光。height は地面からの高さ (m) */
-  glow: { height: number, color: number, intensity: number, distance: number }
-  /** 周りの草木の色を変える範囲 (m)。inner から outer へ薄れる */
-  influence: { inner: number, outer: number }
-}
-
 export interface PlaceName {
   name: string
   x: number
@@ -60,7 +47,7 @@ export const INTERACTION = {
   /** 物に手が届く距離に加える余裕 (m) と、体の向きから外れてよい角度 (rad) */
   reach: { chest: 1.75, tablet: 1.8, shrine: 2.3, campfire: 2.6, person: 2.7 },
   /** 画面に出す、できることの名前 */
-  labels: { chest: '開ける', tablet: '刻文を読む', shrine: '祈る', campfire: '休む', altar: '祈りを捧げる', person: '話す' },
+  labels: { chest: '開ける', tablet: '刻文を読む', shrine: '祈る', campfire: '休む', person: '話す' },
   halfAngle: 1.35,
   /** 演技の長さと、手が触れる時刻 (秒)、触れる物へ向き直る速さ (rad/s) */
   gestures: { open: { duration: 1.3, touchAt: 0.55 }, touch: { duration: 1.25, touchAt: 0.42 } },

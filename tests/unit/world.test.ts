@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { GRAUEN } from '../../data/counties/grauen'
-import { ALTARS } from '../../data/counties/grauen/places'
 import { INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
@@ -11,8 +10,8 @@ import { walkFrom, type Walked } from './walkable'
 
 const DT = SIMULATION.fixedStep
 const PLACES = {
-  村: { x: -14, z: 141 }, 村の門: { x: -14, z: 116 }, 遺跡: { x: 0, z: -4 }, 野営地: { x: 97, z: 67 }, 法の祭壇: { x: 134, z: -56 },
-  砦: { x: 148, z: -150 }, 混沌の祭壇: { x: -159, z: -62 }, 古戦場: { x: -68, z: -128 }, ねぐら: { x: 20, z: -170 },
+  村: { x: -14, z: 141 }, 村の門: { x: -14, z: 116 }, 遺跡: { x: 0, z: -4 }, 野営地: { x: 97, z: 67 }, 風哭き丘: { x: 134, z: -56 },
+  砦: { x: 148, z: -150 }, 枯れ木の窪地: { x: -159, z: -62 }, 古戦場: { x: -68, z: -128 }, ねぐら: { x: 20, z: -170 },
   斧置きの集落: { x: -126, z: 98 }, 轍の集落: { x: 184, z: 90 },
   立石の丘: { x: 84, z: -106 }, 西の街道: { x: -130, z: 88 }, 東の街道: { x: 150, z: 82 }
 }
@@ -122,15 +121,6 @@ describe('世界を走る', () => {
         run(0.25, Math.atan2(x - player.body.position.x, z - player.body.position.z), () => { player.health = 100 })
       }
       expect(away(), `(${x}, ${z}) へ向かう途中 (${player.body.position.x.toFixed(1)}, ${player.body.position.z.toFixed(1)})`).toBeLessThan(3.5)
-    }
-  })
-
-  it('祭壇の段を上り、手の届く所まで近づける', () => {
-    for (const [from, { name, x, z }] of [[PLACES.法の祭壇, ALTARS.law], [PLACES.混沌の祭壇, ALTARS.chaos]] as const) {
-      const yaw = Math.atan2(x - from.x, z - from.z)
-      sim.player.body.teleport({ x: from.x, y: sim.terrain.heightAt(from.x, from.z) + 0.05, z: from.z }, yaw)
-      run(2.4, yaw, () => { sim.player.stamina = 100 })
-      expect(sim.reachable?.spot.name, `${sim.player.body.position.x.toFixed(1)}, ${sim.player.body.position.z.toFixed(1)}`).toBe(name)
     }
   })
 

@@ -1,4 +1,3 @@
-import { BOONS } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
 import { COUNTIES } from '../../data/counties'
 import { DAY_NOTICES } from '../../data/daylight'
@@ -32,7 +31,7 @@ function describeMagic (player: Player): MagicSnapshot | null {
 /** 進行の状態から、操作中の画面に出す分を取り出す */
 export function describePlay (simulation: Simulation): PlaySnapshot {
   const { player, adventure, clock, reachable, enemies, kills } = simulation
-  const { boon, balance, inventory } = adventure
+  const { balance, inventory } = adventure
   const { position, speed, grounded } = player.body
   return {
     hour: clock.hour, time: describeHour(clock.hour), position, speed, grounded,
@@ -40,7 +39,6 @@ export function describePlay (simulation: Simulation): PlaySnapshot {
     stamina: player.stamina, maxStamina: PLAYER_COMBAT.maxStamina, exhausted: player.exhausted,
     magic: describeMagic(player),
     potions: player.potions, gold: inventory.gold, balance: adventure.hasBlackSword ? balance.value : null,
-    boon: boon && { id: boon.id, ratio: boon.remaining / BOONS[boon.id].duration },
     hint: reachable && player.action === 'move'
       ? { label: INTERACTION.labels[reachable.spot.kind], name: reachable.spot.name }
       : null,
@@ -146,8 +144,6 @@ export function noticesFor (event: CombatEvent): Notice[] {
       const detail = { active: '依頼を引き受けた', ready: '依頼の目的を果たした', done: '依頼を終えた' }[event.stage]
       return [{ tone: 'quest', text: QUESTS[event.id].title, detail }]
     }
-    case 'pray': return [{ tone: 'balance', text: BOONS[event.altar].name, detail: BOONS[event.altar].description }]
-    case 'boonEnd': return [{ tone: 'balance', text: `${BOONS[event.altar].name}が薄れて消えた` }]
     case 'bagFull': return [{ tone: 'warning', text: '荷物がいっぱいで、持ち切れない', detail: '要らない道具は、手帳で捨てられる' }]
     case 'swordless': return [{ tone: 'warning', text: '剣を身に着けていない', detail: '手帳で装備できる' }]
     case 'fizzle': return [{ tone: 'warning', text: '魔力が足りない' }]

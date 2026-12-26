@@ -112,7 +112,7 @@ const MOTE_FRAGMENT = `
     gl_FragColor = vec4(uColor * dotShape * dotShape * max(vGlow, 0.0) * 2.6, 1.0);
   }`
 
-/** 祭壇のまわりを漂う光の粒 */
+/** 呪われた武具を納めた箱のまわりを漂う光の粒 */
 export function createMotes (time: IUniform<number>, color: number, radius: number): Points {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(MOTES * 3), 3))
@@ -135,7 +135,7 @@ export interface LightSource {
   flicker: number
 }
 
-/** 限られた数の光源を、近くの火や祭壇へ割り当てる。光源の数で描画の重さが決まるため、数は増やさない */
+/** 限られた数の光源を、近くの火へ割り当てる。光源の数で描画の重さが決まるため、数は増やさない */
 export class LightPool {
   readonly object = new Group()
   private readonly lights: PointLight[]

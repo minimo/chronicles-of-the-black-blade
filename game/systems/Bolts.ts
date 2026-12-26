@@ -58,7 +58,7 @@ export class Bolts {
   }
 
   /** 敵への命中を調べる。scale は与えるダメージの倍率 */
-  resolve (enemies: readonly Enemy[], scale: number): void {
+  resolve (enemies: readonly Enemy[]): void {
     for (const bolt of this.bolts) {
       if (bolt.spent) continue
       const [from, to] = bolt.path
@@ -71,7 +71,7 @@ export class Bolts {
         const length = Math.hypot(bolt.velocity.x, bolt.velocity.z) || 1
         const direction = { x: bolt.velocity.x / length, y: 0, z: bolt.velocity.z / length }
         const outcome = enemy.receiveHit({
-          part: box.part, damage: BOLT.damage * scale * box.multiplier, stagger: BOLT.stagger, heavy: false, direction, knockback: BOLT.knockback
+          part: box.part, damage: BOLT.damage * box.multiplier, stagger: BOLT.stagger, heavy: false, direction, knockback: BOLT.knockback
         })
         if (outcome !== 'hurt') this.emit({ type: outcome === 'deflected' ? 'deflect' : 'guard', position: bolt.position, direction })
         bolt.spent = true

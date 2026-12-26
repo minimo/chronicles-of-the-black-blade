@@ -679,7 +679,6 @@ export class GameEngine {
       ...flying,
       palm: this.playerView.palm,
       barrier: player.barrierTime,
-      boon: adventure.boon?.id ?? null,
       marker: this.target && targetPosition ? { ...targetPosition, y: targetPosition.y + this.target.markerHeight } : null,
       camera: this.renderer.camera,
       time: this.worldTime

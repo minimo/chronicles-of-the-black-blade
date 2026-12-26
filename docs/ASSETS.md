@@ -14,7 +14,7 @@
 | --- | --- |
 | 地面 | `forrest_ground_01`, `brown_mud_leaves_01`, `forest_ground_04`, `mossy_rock`, `mossy_cobblestone` |
 | 石積み、布 | `medieval_blocks_03`, `rough_linen` |
-| 村と祭壇の建材 (木、板、茅葺き、漆喰、石壁、岩) | `rough_wood`, `weathered_planks`, `thatch_roof_angled`, `worn_mossy_plasterwall`, `old_stone_wall`, `mossy_rock` |
+| 村の建材 (木、板、茅葺き、漆喰、石壁、岩) | `rough_wood`, `weathered_planks`, `thatch_roof_angled`, `worn_mossy_plasterwall`, `old_stone_wall`, `mossy_rock` |
 | 村と野営地の小物 | `wine_barrel_01`, `wooden_crate_01`, `wooden_bucket_01`, `stone_fire_pit`, `wicker_basket_01`, `wooden_stool_01`, `WoodenTable_01`, `wooden_axe` |
 | 葉のない古木 | `island_tree_01` |
 | 岩 | `rock_moss_set_01`, `rock_moss_set_02` |
@@ -135,7 +135,7 @@ uv run --no-project --with numpy --with scipy --with soundfile python -I -B tool
 - 住人の頭: 商人、鍛冶屋、灯守、薬草摘みは体のモデルに付いている頭を使い、ほかの14人は別の人物のモデルから頭だけを切り出した。目の位置で体に合わせ、約7000面 (イルゼは1万面、うち顔に約1800面) に減らし、色と法線の画像を焼き直した。首、立ち襟の縁、肩掛けは計算で作り、素材の襟と重なって面の欠けたうなじは内側から塞いだ。ハンノの帽子の縁に写っていた元の服の色は、同じ帽子の編み目で塗り直した。肌の赤みと明るさを抑え、ペトラの髪は父のボルクに合わせて赤く染め、ケーラの頬に煤を付けた
 - 村人の体は、頭と体を別の部品に分けた (`Head_0` と `Material_0`)。頭を載せ替える人は、体に付いている頭を描かない
 - 牛、羊、山羊、鶏: 姿勢をまっすぐに直し、骨を入れ、毛の隙間から向こう側が透けないよう裏地を張った。牛は毛に茶の斑を付けた。立つ、草を食べる、歩く、走る動きは、元の素材になく、すべて計算で作った
-- 建物、祭壇、柵、女神像の台座、落ちた大盾、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) と、戸、部屋、炉、煙突の位置 (`data/structureParts.json`) も同じ寸法から書き出した。家と納屋は、床、壁、天井の梁、炉のある部屋まで作り、家具は別の部品にした。井戸、畑、作物、囲い、家畜小屋、炭窯、洗い場などの暮らしの道具も、同じ手順で作った。緑青の浮いた青銅の画像は計算で作った
+- 建物、柵、女神像の台座、落ちた大盾、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) と、戸、部屋、炉、煙突の位置 (`data/structureParts.json`) も同じ寸法から書き出した。家と納屋は、床、壁、天井の梁、炉のある部屋まで作り、家具は別の部品にした。井戸、畑、作物、囲い、家畜小屋、炭窯、洗い場などの暮らしの道具も、同じ手順で作った。緑青の浮いた青銅の画像は計算で作った
 - 主人公と略奪者がジャストガードで盾を払う動きは、構えの演技に計算で重ねた。野犬が弾かれてのけぞる動きは、転倒の演技の出だしを使う
 - 野犬の動き: 2つの素材を1つの骨格へ移し替え、脚ごとの歩幅をそろえ、足が地面に埋まらないようにした
 - 樅の木: 枝を撮影した画像を板に貼って組み立て直した。遠景用の1枚絵も同じ木から作った

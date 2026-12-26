@@ -4,7 +4,7 @@ import { ENEMIES } from './enemies'
 import { HOMESTEADS } from './homesteads'
 import { CLEARED, CLEARINGS, FORESTS, LAND, LANDMARKS, ROADS, ROCKS } from './land'
 import { HERDS } from './livestock'
-import { ALTARS, CHESTS, HALLS, INSCRIPTIONS, PLACE_NAMES, SHRINES } from './places'
+import { CHESTS, HALLS, INSCRIPTIONS, PLACE_NAMES, SHRINES } from './places'
 import { ROUTINES } from './routines'
 import { SETTLEMENTS } from './sites'
 
@@ -18,6 +18,6 @@ export const GRAUEN: County = {
   land: LAND, roads: ROADS, clearings: CLEARINGS, forests: FORESTS, rocks: ROCKS, cleared: CLEARED, landmarks: LANDMARKS,
   ruins: RUINS, sites: STRUCTURES, furnishings: FURNISHINGS, masonry: MASONRY, torches: TORCHES, campfires: CAMPFIRES, offerings: OFFERINGS,
   settlements: SETTLEMENTS, homesteads: HOMESTEADS, herds: HERDS, residents: ROUTINES,
-  chests: CHESTS, inscriptions: INSCRIPTIONS, shrines: SHRINES, altars: ALTARS, placeNames: PLACE_NAMES, halls: HALLS,
+  chests: CHESTS, inscriptions: INSCRIPTIONS, shrines: SHRINES, placeNames: PLACE_NAMES, halls: HALLS,
   enemies: ENEMIES
 }

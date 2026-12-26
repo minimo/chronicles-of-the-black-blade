@@ -1,5 +1,5 @@
 import {
-  AUDIO, CHANT_SOUNDS, GATHER_SOUND, HIDES, PRAYER_SOUNDS, SOUNDS, VOICES, WORK_SOUNDS, type Ground, type Layer, type Note, type Walker
+  AUDIO, CHANT_SOUNDS, GATHER_SOUND, HIDES, SOUNDS, VOICES, WORK_SOUNDS, type Ground, type Layer, type Note, type Walker
 } from '../../data/audio'
 import type { County } from '../../data/county'
 import { SPELLS } from '../../data/magic'
@@ -143,7 +143,6 @@ export class SoundSystem {
         return this.layer([VOICES[event.kind].foeDeath])
       case 'gather': return this.gather([GATHER_SOUND], event.seconds)
       case 'chant': return this.gather(CHANT_SOUNDS[event.spell], SPELLS[event.spell].castTime)
-      case 'pray': return this.layer(PRAYER_SOUNDS[event.altar])
       case 'gain':
         if (event.gold > 0) this.layer(SOUNDS.gold)
         if (Object.keys(event.items).length > 0) this.layer(event.source === 'foe' ? SOUNDS.loot : SOUNDS.treasure)

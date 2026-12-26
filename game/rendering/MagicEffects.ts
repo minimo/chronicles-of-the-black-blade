@@ -118,7 +118,7 @@ export class MagicEffects {
   }
 
   handle (event: CombatEvent): void {
-    const { magic, spells, altars, gold } = EFFECTS.colors
+    const { magic, spells, gold } = EFFECTS.colors
     const glow = (color: number, life: number, strength = 1, lift = 0, rising = false) => {
       const { x, y, z } = event.position
       this.glows.push({ position: { x, y: y + lift, z }, age: 0, life, rising, color, strength })
@@ -132,7 +132,6 @@ export class MagicEffects {
       case 'barrier': glow(spells.barrier, 0.7, 0.9, OVERHEAD); break
       case 'absorb': glow(spells.barrier, 0.35, 0.7, OVERHEAD); break
       case 'heal': glow(spells.heal, 0.9, 0.8, OVERHEAD); break
-      case 'pray': glow(altars[event.altar], 1.8, 1.2, OVERHEAD); break
       case 'openChest': glow(gold, 1.6, 0.6, 0.6); break
     }
     if (event.type !== 'shock') return

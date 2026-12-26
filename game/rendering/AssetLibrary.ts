@@ -80,7 +80,7 @@ export interface GameAssets {
   sounds: SoundBank
 }
 
-/** 建物と祭壇の材料 */
+/** 建物の材料 */
 const SURFACES = ['plaster', 'timber', 'planks', 'thatch', 'masonry', 'rock', 'bronze'] as const
 const PEOPLE: readonly PersonModel[] = ['merchant', 'smith', 'keeper', 'herbalist']
 const LIVESTOCK: readonly LivestockKind[] = ['cow', 'sheep', 'goat', 'chicken']

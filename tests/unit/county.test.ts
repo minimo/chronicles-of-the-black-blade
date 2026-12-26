@@ -90,7 +90,7 @@ describe.each([300, 760])('1辺 %i m の郡', (size) => {
     expect(wall.filter((ground) => ground === 'stone').length).toBeGreaterThan(50)
   })
 
-  it('遺跡、住人、宝箱、片方の祭壇がなくても進み、手帳にはその郡の地図が載る', () => {
+  it('遺跡、住人、宝箱がなくても進み、手帳にはその郡の地図が載る', () => {
     sim.reset()
     for (let i = 0; i < 2 / DT; i++) sim.step(DT, { x: 0, y: 1, sprint: false, guard: false, cameraYaw: 0 })
     expect(sim.player.alive).toBe(true)

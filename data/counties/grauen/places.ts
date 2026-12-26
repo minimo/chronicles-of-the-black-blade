@@ -1,6 +1,5 @@
-import type { AltarId } from '../../balance'
 import type { County, Point } from '../../county'
-import type { AltarData, ChestData, InscriptionData } from '../../places'
+import type { ChestData, InscriptionData } from '../../places'
 import { SITES } from './sites'
 
 const near = (site: Point, dx: number, dz: number) => ({ x: site.x + dx, z: site.z + dz })
@@ -43,22 +42,9 @@ export const SHRINES: County['shrines'] = [
   { name: '枯れ木道の祠', x: -146, z: -51, yaw: -1.9 }
 ]
 
-export const ALTARS: Record<AltarId, AltarData> = {
-  law: {
-    name: '静律の祭壇', ...SITES.law, reach: 2.7,
-    glow: { height: 2.6, color: 0xd8e6ff, intensity: 22, distance: 16 }, influence: { inner: 8, outer: 34 }
-  },
-  chaos: {
-    name: '渦動の祭壇', ...SITES.chaos, reach: 2.7,
-    glow: { height: 1.9, color: 0x9b52ff, intensity: 34, distance: 17 }, influence: { inner: 10, outer: 46 }
-  }
-}
-
 export const PLACE_NAMES: County['placeNames'] = [
   { name: '灯守の村', ...SITES.village, major: true },
   { name: '神殿跡', x: 0, z: -4, major: true },
-  { name: '静律の祭壇', ...SITES.law, major: true },
-  { name: '渦動の祭壇', ...SITES.chaos, major: true },
   { name: '青銅喰いの窪', ...SITES.lair, major: true },
   { name: '略奪者の野営地', ...SITES.camp },
   { name: '見張り塔の跡', ...SITES.fort },
@@ -66,6 +52,8 @@ export const PLACE_NAMES: County['placeNames'] = [
   { name: '狩人の小屋', x: -112, z: 55 },
   { name: '立石の丘', x: 84, z: -112 },
   { name: '黒枝の森', x: -150, z: 14 },
+  { name: '枯れ木の窪地', ...SITES.hollow },
+  { name: '風哭き丘', ...SITES.windHill },
   { name: '斧置きの集落', ...SITES.axeRest },
   { name: '轍の集落', ...SITES.wheelRuts },
   { name: '灰街道', x: -48, z: 85 }
@@ -74,6 +62,5 @@ export const PLACE_NAMES: County['placeNames'] = [
 export const HALLS: County['halls'] = [
   { x: 0, z: -8, radius: 26, echo: 0.3 },
   { ...SITES.fort, radius: 17, echo: 0.16 },
-  { ...SITES.lair, radius: 34, echo: 0.24 },
-  { ...SITES.chaos, radius: 24, echo: 0.2 }
+  { ...SITES.lair, radius: 34, echo: 0.24 }
 ]

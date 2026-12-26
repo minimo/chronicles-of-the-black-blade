@@ -1,4 +1,4 @@
-"""村、祭壇、野営地、獣のねぐらの構造物を作り、当たり判定と、戸や炉の位置を JSON に書き出す。
+"""村、野営地、獣のねぐらの構造物を作り、当たり判定と、戸や炉の位置を JSON に書き出す。
 使い方: blender -b -P build_structures.py -- 出力glb 当たり判定json 戸と部屋json [作る物の名前...]
 家は homes.py、家の外の暮らしの道具は homestead.py で作る。材質は名前だけを持たせ、画像は描画側で割り当てる。"""
 import math
@@ -260,23 +260,6 @@ def dish(k, material, center, radius, depth, turn=None, bite=0.0, segments=36, r
     return lambda t, a, inside=False: place(point(t, np.asarray(a, float), np.interp(np.asarray(a) % (2 * np.pi), angle, reach), inside))
 
 
-def chain(k, material, a, b, link, sag=0.0, thick=0.16):
-    """a から b へ渡した鎖。輪を交互に 90 度ひねる"""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    count = max(2, round(np.linalg.norm(b - a) / (link * 0.72)))
-    t = np.linspace(0, 1, count + 1)
-    path = a + (b - a) * t[:, None] - np.outer(np.sin(t * np.pi) * sag, [0, 0, 1])
-    for i in range(count):
-        along = s.unit(path[i + 1] - path[i])
-        side = s.unit(np.cross(along, (0.31, 0.95, 0.05)))
-        if i % 2:
-            side = np.cross(along, side)
-        q = np.linspace(0, 2 * np.pi, 9)
-        middle = (path[i] + path[i + 1]) / 2
-        loop = middle + np.outer(np.cos(q) * link * 0.5, along) + np.outer(np.sin(q) * link * 0.3, side)
-        k.tube(material, loop, np.full(9, link * thick * 0.5), 5, up=np.cross(along, side))
-
-
 def goddess_base():
     """村の広場の女神像の台座。像は ruins.glb の statue を上に載せる。高さは data/counties/grauen/buildings.ts の GODDESS と合わせる"""
     k = Kit('goddess_base', 23)
@@ -425,150 +408,6 @@ def standard():
     return k
 
 
-# ---- 祭壇 ----
-
-def crystal(k, base, direction, length, radius):
-    """六角の結晶"""
-    direction = s.unit(np.asarray(direction, float))
-    side = s.unit(np.cross(direction, [0.31, 0.2, 0.9]))
-    lift = np.cross(side, direction)
-    base = np.asarray(base, float)
-    rings = []
-    for t, r in ((-0.15, 1), (0.74, 0.92), (1.0, 0.0)):
-        angle = np.arange(6) / 6 * 2 * np.pi
-        rings.append(base + direction * length * t + (np.outer(np.cos(angle), side) + np.outer(np.sin(angle), lift)) * radius * r)
-    # 面ごとに点を分け、角を鋭く見せる
-    vertices, faces, uvs = [], [], []
-    for j in range(2):
-        for i in range(6):
-            n = (i + 1) % 6
-            quad = [rings[j][i], rings[j][n], rings[j + 1][n], rings[j + 1][i]] if j == 0 else [rings[1][i], rings[1][n], rings[2][0]]
-            faces.append(range(len(vertices), len(vertices) + len(quad)))
-            vertices += quad
-            uvs += [(p @ side, p @ direction) for p in quad]
-    k.add('crystal', vertices, faces, uvs)
-
-
-def prism(k, material, center, radius, low, high, sides=6, turn=0.0, taper=1.0, step=0.5):
-    """角柱。角がきっちり立つよう、面ごとに点を分ける"""
-    levels = np.linspace(low, high, max(2, int((high - low) / step) + 1))
-    for i in range(sides):
-        a, b = ((i + d) / sides * 2 * np.pi + turn for d in (0, 1))
-        grid, uv = [], []
-        for z in levels:
-            r = radius * (1 + (taper - 1) * (z - low) / (high - low))
-            grid.append([(center[0] + math.sin(q) * r, center[1] - math.cos(q) * r, z) for q in (a, b)])
-            edge = 2 * r * math.sin(math.pi / sides)
-            uv.append([(i * 0.37 - edge / 5.2, z / 2.6), (i * 0.37 + edge / 5.2, z / 2.6)])
-        k.surface(material, grid, uv)
-    r = radius * taper
-    ring = [(center[0] + math.sin(i / sides * 2 * np.pi + turn) * r, center[1] - math.cos(i / sides * 2 * np.pi + turn) * r, high) for i in range(sides)]
-    k.add(material, ring, [range(sides)], np.array(ring)[:, :2] / 2.6)
-
-
-def law_altar():
-    """静律の祭壇。寸分違わぬ間隔で並ぶ白い石柱と環。根元に結晶が育つ"""
-    k = Kit('law_altar', 53)
-    for i, r in enumerate((6.6, 5.5, 4.4)):
-        z = 0.24 * (i + 1)
-        profile = [(r, -SUNK if i == 0 else z - 0.3), (r, z - 0.05), (r - 0.05, z), (max(0.01, r - 1.4) if i < 2 else 0.01, z)]
-        k.lathe('pale', profile, segments=72)
-        k.solid_cylinder((0, 0, -1.0), r, z + 1.0)
-    floor = 0.72
-    for i in range(12):
-        a = i / 12 * 2 * np.pi
-        x, y = math.sin(a) * 4.95, -math.cos(a) * 4.95
-        # 入口に当たる正面と裏は開けておく
-        if i in (0, 6):
-            continue
-        prism(k, 'pale', (x, y), 0.36, 0.4, 0.86, 6, a)
-        prism(k, 'pale', (x, y), 0.27, 0.86, 4.1, 6, a, 0.92)
-        prism(k, 'pale', (x, y), 0.35, 4.1, 4.36, 6, a)
-        k.solid_cylinder((x, y, 0.2), 0.32, 4.3)
-        for j in range(5):
-            b = a + k.rng.uniform(-0.09, 0.09)
-            r = 4.95 + k.rng.choice([-1, 1]) * k.rng.uniform(0.3, 0.52)
-            length = k.rng.uniform(0.18, 0.62)
-            crystal(k, (math.sin(b) * r, -math.cos(b) * r, 0.44 if r > 4.95 else 0.7), (math.sin(b) * k.rng.uniform(-0.5, 0.5), -math.cos(b) * k.rng.uniform(-0.5, 0.5), 1), length, length * 0.16)
-    # 柱の上を巡る環。表と裏の入口の上で途切れない
-    k.lathe('pale', [(4.62, 4.36), (5.28, 4.36), (5.32, 4.42), (5.32, 4.82), (5.24, 4.88), (4.66, 4.88), (4.58, 4.82), (4.58, 4.42), (4.62, 4.36)], segments=72)
-    for r, z in ((5.33, 4.62), (4.57, 4.62)):
-        k.lathe('rune', [(r, z - 0.03), (r, z + 0.03)] if r > 5 else [(r, z + 0.03), (r, z - 0.03)], segments=72)
-    # 床に刻まれた輪
-    for r in (3.7, 2.5):
-        k.lathe('rune', [(r, floor + 0.006), (r - 0.05, floor + 0.006)], segments=64)
-    # 祭壇と、宙に吊られた継ぎ目のない金の輪
-    k.box('pale', (0, 0, floor + 0.14), (2.3, 1.3, 0.28), bevel=0.02, wobble=0)
-    k.box('pale', (0, 0, floor + 0.58), (1.8, 0.86, 0.62), bevel=0.02, wobble=0)
-    k.box('pale', (0, 0, floor + 0.98), (2.15, 1.15, 0.2), bevel=0.03, wobble=0)
-    k.box('rune', (0, -0.435, floor + 0.58), (1.3, 0.01, 0.045), bevel=0, wobble=0)
-    k.solid_box((0, 0, floor + 0.5), (2.2, 1.2, 1.15))
-    for sign in (-1, 1):
-        prism(k, 'pale', (sign * 1.7, 0.75), 0.26, floor, 3.7, 6, 0.0, 0.85)
-        k.solid_cylinder((sign * 1.7, 0.75, 0.5), 0.27, 3.3)
-    k.box('pale', (0, 0.75, 3.84), (4.1, 0.5, 0.34), bevel=0.03, wobble=0)
-    k.lathe('gilt', [(0.012, 3.7), (0.012, 3.36), (0.05, 3.34), (0.05, 3.28), (0.01, 3.26)], (0, 0.75, 0), 12)
-    for radius, thick, around in ((0.66, 0.05, 72), (0.44, 0.022, 56)):
-        q = np.linspace(0, 2 * np.pi, around + 1)
-        k.tube('gilt', np.stack([np.sin(q) * radius, np.full(around + 1, 0.75), 2.62 + np.cos(q) * radius], 1), np.full(around + 1, thick), 12, up=(0, 1, 0))
-    for i in range(12):
-        a = i / 12 * 2 * np.pi
-        k.log((math.sin(a) * 0.44, 0.75, 2.62 + math.cos(a) * 0.44), (math.sin(a) * 0.63, 0.75, 2.62 + math.cos(a) * 0.63), 0.01, 'gilt', 6, rough=0)
-    for i in range(16):
-        a = k.rng.uniform(0, 2 * np.pi)
-        r = k.rng.uniform(1.5, 2.0)
-        length = k.rng.uniform(0.2, 0.75)
-        crystal(k, (math.sin(a) * r, -math.cos(a) * r * 0.75, floor - 0.02), (math.sin(a) * 0.4, -math.cos(a) * 0.4, 1), length, length * 0.15)
-    return k
-
-
-def chaos_altar():
-    """渦動の祭壇。窪地の底で、黒い岩の爪が渦を巻いて傾ぐ"""
-    k = Kit('chaos_altar', 59)
-    # 渦を描いて高さと傾きを変えていく黒い爪
-    for i in range(11):
-        t = i / 11
-        a = t * 2 * np.pi * 1.32 + 0.5
-        r = 6.6 - t * 2.3
-        height = 2.0 + 4.6 * t ** 1.2 + k.rng.uniform(-0.3, 0.3)
-        foot = np.array([math.sin(a) * r, -math.cos(a) * r, -0.6])
-        inward, along = -foot[:2] / r, np.array([math.cos(a), math.sin(a)])
-        knee = np.array([*(foot[:2] - inward * 0.55 + along * 0.3), height * 0.45])
-        tip = np.array([*(foot[:2] + inward * height * 0.4 + along * height * 0.36), height])
-        bend = np.array([*(foot[:2] - inward * 0.1 + along * height * 0.16), height * 0.78])
-        path = s.curve([foot, knee, bend, tip], 22)
-        size = 0.5 + 0.34 * t
-        seed = i * 7
-        # 爪はほぼ真上へ伸びる。基準の向きを上にすると途中で裏返って裂けるため、水平に取る
-        k.tube('black', path, size * (1 - np.linspace(0, 1, 22) ** 1.7 * 0.95), 12, up=np.cross([*inward, 0], [*along, 0]) * 0.05 + [*(along * 0.5 - inward), 0],
-               bump=lambda f, q, seed=seed: 1 + 0.22 * noise3([math.cos(q) * 1.2, math.sin(q) * 1.2, f * 5], 1.2, seed) + 0.1 * math.cos(q * 3 + f * 9))
-        middle = path[7]
-        k.solid_hull([p + [dx, dy, 0] for p, w in ((path[0], size), (path[7], size * 0.9), (path[13], size * 0.62)) for dx in (-w * 0.7, w * 0.7) for dy in (-w * 0.7, w * 0.7)])
-        if i % 2 == 0:
-            crystal(k, foot + [inward[0] * size, inward[1] * size, 0.7], (*(inward * 0.7 + along * 0.2), 0.8), 0.5 + t * 0.5, 0.09)
-    # 噛み合わない石を積んだ祭壇
-    heights = [(2.5, 1.9, 0.5, 14), (1.95, 1.5, 0.45, -21), (1.7, 1.15, 0.4, 32), (1.9, 0.95, 0.22, 9)]
-    z = -0.2
-    for i, (w, d, h, a) in enumerate(heights):
-        k.box('black', (k.rng.uniform(-0.12, 0.12), k.rng.uniform(-0.1, 0.1), z + h / 2), (w, d, h), rotation('Z', a) @ rotation('X', k.rng.uniform(-3, 3)), bevel=0.07, wobble=0.07, step=0.3, grain=2)
-        z += h * 0.97
-    k.solid_box((0, 0, 0.55), (2.1, 1.6, 1.6), math.radians(8))
-    # 突き刺さった青銅の盾の破片と、千切れた鎖
-    for a, r, size, lean in ((0.4, 2.4, 1.15, 68), (2.5, 3.0, 1.5, 104), (4.4, 2.7, 0.95, 60), (5.5, 4.1, 0.75, 112)):
-        turn = rotation('Z', math.degrees(a) + 40) @ rotation('X', lean)
-        at = np.array([math.sin(a) * r, -math.cos(a) * r, size * 0.35])
-        dish(k, 'bronze', at, size, size * 0.34, turn, bite=0.62, segments=48, rows=8, thick=0.045)
-        k.solid_hull([turn @ np.array([x * size * 0.62, y * size * 0.62, z_]) + at for x in (-1, 1) for y in (-1, 1) for z_ in (0, size * 0.24)])
-    for a, r, height in ((1.35, 4.7, 2.6), (3.4, 4.5, 3.3)):
-        top = np.array([math.sin(a) * r, -math.cos(a) * r, height])
-        chain(k, 'iron', top, top * [0.82, 0.82, 0] + [0.2, 0.1, 0.06], 0.26, sag=0.25, thick=0.2)
-    for i in range(26):
-        a, r = k.rng.uniform(0, 2 * np.pi), k.rng.uniform(1.4, 6.8)
-        size = k.rng.uniform(0.15, 0.55)
-        k.rock('black', (math.sin(a) * r, -math.cos(a) * r, -0.12), (size, size * 0.8, size * k.rng.uniform(0.5, 1.4)), a * 3, k.rng.uniform(-0.4, 0.4, 2), 0.2, 6, 0.4, 3)
-    return k
-
-
 # ---- 獣のねぐらと道端 ----
 
 def fallen_shield():
@@ -663,7 +502,7 @@ BUILDERS = {
     'smithy': smithy, 'well': well, 'stall': stall, 'cart': cart, 'cart_broken': lambda: cart('cart_broken', True),
     'fence': fence, 'palisade': palisade, 'palisade_broken': lambda: palisade('palisade_broken', True), 'gate_wood': gate, 'goddess_base': goddess_base,
     'haystack': haystack, 'woodpile': woodpile, 'signpost': signpost, 'tent': tent, 'lookout': lookout, 'stakes': stakes, 'standard': standard,
-    'law_altar': law_altar, 'chaos_altar': chaos_altar, 'fallen_shield': fallen_shield, 'bones': bones, 'debris': debris, 'shrine': shrine,
+    'fallen_shield': fallen_shield, 'bones': bones, 'debris': debris, 'shrine': shrine,
     'menhir_a': lambda: menhir('menhir_a', 73, (1.0, 0.62, 2.7), (0.05, 0.03)), 'menhir_b': lambda: menhir('menhir_b', 74, (0.78, 0.66, 1.9), (-0.12, 0.05)),
     'menhir_c': lambda: menhir('menhir_c', 75, (1.3, 0.7, 3.5), (0.03, -0.06))
 }

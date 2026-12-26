@@ -80,9 +80,6 @@ function createGlow (color: number, strength: number): MeshStandardMaterial {
   return new MeshStandardMaterial({ color: 0x0a0806, emissive: color, emissiveIntensity: strength, roughness: 1 })
 }
 
-/** 法の祭壇の、刻まれた文字と結晶の光の強さ */
-const RUNE_GLOW = 1.6
-const CRYSTAL_GLOW = 0.55
 /** 外から見た窓の灯りと、部屋の中から見た油紙の明るさ */
 const WINDOW_GLOW = 1.5
 const PANE_GLOW = 0.55
@@ -95,7 +92,7 @@ function createPlain (color: number, roughness = 0.9, twoSided = false): MeshSta
 /** 艶のない無地の材質。色を頂点に移し、plain の1つにまとめて描く */
 const FLAT = new Set(['bread', 'meat', 'coal', 'sawdust', 'straw', 'herb', 'leaf', 'turnip', 'grain', 'flower'])
 /** 影を落とさなくてよい材質。光る面と、壁や穴の奥に張った面 */
-const SHADOWLESS = new Set(['glow', 'rune', 'ember', 'dark', 'pane'])
+const SHADOWLESS = new Set(['glow', 'ember', 'dark', 'pane'])
 
 /** 部品を材質ごとに1つの形へまとめ、描画の回数を抑える。形は置く場所へ動かしたものを渡し、まとめた後に解放する */
 export function mergeParts (parts: readonly { name: string, geometry: BufferGeometry }[], materials: Record<string, Material>): Mesh[] {
@@ -123,7 +120,7 @@ function tint (geometry: BufferGeometry, { r, g, b }: Color): void {
 export type BuildingMaterials = ReturnType<typeof createBuildingMaterials>
 
 /** 部品に付けた材質の名前から、実際の材質を引く表。構造物と、手に入る武具や均衡で育つ物で共有する */
-export function createBuildingMaterials (assets: GameAssets, time: IUniform<number>, chaos: IUniform<number>) {
+export function createBuildingMaterials (assets: GameAssets, time: IUniform<number>, veinGlow: IUniform<number>) {
   const { surfaces, cloth } = assets
   return {
     timber: createSurfaceMaterial(surfaces.timber, { color: 0x9c8a76, fade: 0.25 }),
@@ -134,23 +131,17 @@ export function createBuildingMaterials (assets: GameAssets, time: IUniform<numb
     masonry: createSurfaceMaterial(surfaces.masonry, { color: 0xb9b4aa, fade: 0.25 }),
     rock: createSurfaceMaterial(surfaces.rock, { color: 0xb2b2ac, fade: 0.2 }),
     pale: createSurfaceMaterial(surfaces.rock, { color: 0xf2ede2, fade: 0.88, roughness: 0.78, normalScale: 0.75, stain: 0.45 }),
-    black: createSurfaceMaterial(surfaces.rock, { color: 0x34303c, fade: 0.9, roughness: 0.62, normalScale: 1.3, veins: { color: 0x8a3dff, time, strength: chaos } }),
     bronze: createSurfaceMaterial(surfaces.bronze, { color: 0xb0aa98, fade: 0.2, roughness: 0.58, normalScale: 0.3, stain: 0.55, metal: true }),
     cloth: createSurfaceMaterial(cloth, { color: 0xc06a4c, fade: 0.8, roughness: 0.97, twoSided: true }),
     hide: createSurfaceMaterial(cloth, { color: 0x9a7452, fade: 0.8, roughness: 0.95, stain: 0.7, twoSided: true }),
     bone: createSurfaceMaterial(surfaces.plaster, { color: 0xd8cbaa, fade: 0.6, roughness: 0.7, normalScale: 0.6, stain: 0.7 }),
     iron: new MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.58, metalness: 0.85, vertexColors: true }),
-    gilt: new MeshStandardMaterial({ color: 0xb99a5c, roughness: 0.34, metalness: 0.95, vertexColors: true }),
-    crystal: new MeshStandardMaterial({
-      color: 0xdfe9f5, emissive: 0xb9d4ff, emissiveIntensity: CRYSTAL_GLOW, roughness: 0.12, metalness: 0.05, vertexColors: true, flatShading: true
-    }),
-    rune: createGlow(0xcfe0ff, RUNE_GLOW),
-    // 道端に育つ結晶。祭壇の物より小さいため、白く飛ばないよう暗くする
+    // 道端に育つ結晶。白く飛ばないよう暗くする
     frost: new MeshStandardMaterial({
       color: 0x8ea6c4, emissive: 0x6f9fe0, emissiveIntensity: 0.22, roughness: 0.14, metalness: 0.05, vertexColors: true, flatShading: true
     }),
     tendril: createSurfaceMaterial(surfaces.timber, {
-      color: 0x5a3560, fade: 0.75, roughness: 0.45, normalScale: 1.4, stain: 0.5, veins: { color: 0xb23dff, time, strength: chaos }
+      color: 0x5a3560, fade: 0.75, roughness: 0.45, normalScale: 1.4, stain: 0.5, veins: { color: 0xb23dff, time, strength: veinGlow }
     }),
     spore: createGlow(0xb35cff, 2.4),
     glow: createGlow(0xff9a45, WINDOW_GLOW),
@@ -183,10 +174,4 @@ export function createBuildingMaterials (assets: GameAssets, time: IUniform<numb
 export function setWindowLight (materials: BuildingMaterials, lit: number, open: number): void {
   materials.glow.emissiveIntensity = WINDOW_GLOW * lit
   materials.pane.emissiveIntensity = PANE_GLOW * open
-}
-
-/** 法の祭壇の光を、均衡に応じた倍率で変える */
-export function setLawGlow (materials: BuildingMaterials, strength: number): void {
-  materials.rune.emissiveIntensity = RUNE_GLOW * strength
-  materials.crystal.emissiveIntensity = CRYSTAL_GLOW * strength
 }

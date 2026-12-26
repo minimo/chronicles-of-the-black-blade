@@ -305,7 +305,7 @@ describe('触れられる物', () => {
     for (const fire of GRAUEN.campfires.filter((fire) => !RESTING_FIRES.includes(fire))) expect(beside(fire)).toBeUndefined()
   })
 
-  it('朝や夜まで過ごすと、傷が癒えて加護が切れ、住人はその時刻の居場所に、敵は元の場所にいる', async () => {
+  it('朝や夜まで過ごすと、傷が癒え、住人はその時刻の居場所に、敵は元の場所にいる', async () => {
     sim.dispose()
     await start([{ kind: 'hound', x: 0, z: 22 }, { kind: 'hound', x: 6, z: 22 }])
     const [{ x, z }] = RESTING_FIRES as [typeof RESTING_FIRES[number]]
@@ -315,7 +315,6 @@ describe('触れられる物', () => {
     Object.assign(wounded, { health: 5 })
     place(x, z - 1.6, 0)
     Object.assign(sim.player, { health: 20, mana: 5, stamina: 10 })
-    sim.adventure.pray('law')
     const activities = () => new Set(sim.villagers.map((villager) => villager.getPose(1).activity))
 
     sim.clock.reset(1)
@@ -323,7 +322,7 @@ describe('触れられる物', () => {
     run(DT)
     expect(sim.clock.hour).toBe(7)
     expect([sim.player.health, sim.player.mana, sim.player.stamina]).toEqual([PLAYER_COMBAT.maxHealth, MAGIC.maxMana, PLAYER_COMBAT.maxStamina])
-    expect([sim.adventure.boon, count('boonEnd'), count('rest')]).toEqual([null, 1, 1])
+    expect(count('rest')).toBe(1)
     expect(sim.villagers.every(({ phase }) => phase === 'day')).toBe(true)
     expect([wounded.health, slain.alive]).toEqual([HOUND.maxHealth, true])
     expect(Math.hypot(wounded.body.position.x, wounded.body.position.z - 22)).toBeLessThan(1)

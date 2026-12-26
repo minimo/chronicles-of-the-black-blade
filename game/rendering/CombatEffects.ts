@@ -3,7 +3,6 @@ import {
   Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, RingGeometry, ShaderMaterial, Vector3, type Camera
 } from 'three'
 import type { Ground } from '../../data/audio'
-import type { AltarId } from '../../data/balance'
 import { ATTACKS } from '../../data/combat'
 import { EFFECTS } from '../../data/effects'
 import { SPELLS } from '../../data/magic'
@@ -45,9 +44,8 @@ export interface EffectScene {
   bolts: readonly Vec3[]
   /** 主人公の左手のひらの位置 */
   palm: Vec3
-  /** 障壁の残り時間 (秒) と、受けている加護 */
+  /** 障壁の残り時間 (秒) */
   barrier: number
-  boon: AltarId | null
   /** 選択中の敵の目印を出す位置 */
   marker: Vec3 | null
   camera: Camera
@@ -85,7 +83,6 @@ export class CombatEffects {
   private readonly magic = new MagicEffects()
   private readonly wisps = new Wisps()
   private readonly barrier = new BarrierEffect()
-  private sinceBoonWisp = 0
   private readonly marker = this.createMarker()
 
   private readonly matrix = new Matrix4()
@@ -140,9 +137,9 @@ export class CombatEffects {
     }
   }
 
-  /** 魔術や祈りに合わせて流れる光の粒 */
+  /** 魔術や、祠と石板に触れたのに合わせて流れる光の粒 */
   private scatterWisps (event: CombatEvent): void {
-    const { spells, altars, soul, gold, ember } = EFFECTS.colors
+    const { spells, tablet, soul, gold, ember } = EFFECTS.colors
     const { x, y, z } = event.position
     const above = (height: number): Vec3 => ({ x, y: y + height, z })
     switch (event.type) {
@@ -154,25 +151,17 @@ export class CombatEffects {
       case 'heal': return this.wisps.stream({ from: above(0.3), to: above(2.1), color: spells.heal, count: 26, spread: 0.7, life: 1.1, stagger: 0.3 })
       case 'barrierEnd': return this.wisps.stream({ from: above(1), to: above(1.7), color: spells.barrier, count: 18, spread: 1.1, life: 0.7 })
       case 'soul': return this.wisps.stream({ from: above(0.9), color: soul, count: 34, spread: 0.6, life: 0.85, stagger: 0.35, size: 1.2, swirl: 0.8 })
-      case 'pray': return this.wisps.stream({ from: above(1.8), color: altars[event.altar], count: 70, spread: 3.2, life: 1.3, stagger: 1, swirl: 0.9 })
-      case 'boonEnd': return this.wisps.stream({ from: above(1), to: above(2.6), color: altars[event.altar], count: 16, spread: 0.6, life: 1.2 })
       case 'rest': return this.wisps.stream({ from: above(0.8), color: ember, count: 36, spread: 0.5, life: 1.1, stagger: 0.7 })
       case 'openChest': return this.wisps.stream({ from: above(0.35), to: above(1.2), color: gold, count: 22, spread: 0.45, life: 1.1, stagger: 0.5, size: 0.7 })
-      case 'read': return this.wisps.stream({ from: above(0.8), color: altars.law, count: 14, spread: 0.45, life: 1.2, stagger: 0.6, size: 0.7 })
+      case 'read': return this.wisps.stream({ from: above(0.8), color: tablet, count: 14, spread: 0.45, life: 1.2, stagger: 0.6, size: 0.7 })
     }
   }
 
-  /** 加護を受けている間、体から光を立ちのぼらせる。撃った弾には尾を引かせる */
-  private trailWisps (dt: number, { player: { position: { x, y, z } }, bolts, boon }: EffectScene): void {
+  /** 撃った弾に尾を引かせる */
+  private trailWisps (bolts: readonly Vec3[]): void {
     for (const from of bolts) {
       this.wisps.stream({ from, to: from, color: EFFECTS.colors.spells.bolt, count: 1, spread: 0.12, life: 0.3, size: 1.1, swirl: 0.05 })
     }
-    this.sinceBoonWisp += dt
-    if (!boon || this.sinceBoonWisp < EFFECTS.boonInterval) return
-    this.sinceBoonWisp = 0
-    this.wisps.stream({
-      from: { x, y: y + 0.4, z }, to: { x, y: y + 1.9, z }, color: EFFECTS.colors.altars[boon], count: 1, spread: 0.5, life: 1.5, size: 0.6, swirl: 0.2
-    })
   }
 
   private burst (position: Vec3, direction: Vec3, count: number, color: number): void {
@@ -225,7 +214,7 @@ export class CombatEffects {
       orbs, bolts,
       charge: charging ? { position: scene.palm, color: EFFECTS.colors.spells[player.spell], ratio: player.actionTime / casting.castTime } : null
     }, camera, time)
-    this.trailWisps(dt, scene)
+    this.trailWisps(bolts)
     const { x, y, z } = player.position
     this.wisps.update(dt, { x, y: y + 1.15, z })
     this.barrier.update(dt, scene.barrier, player.position, time)

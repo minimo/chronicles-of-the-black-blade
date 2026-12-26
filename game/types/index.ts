@@ -1,4 +1,3 @@
-import type { AltarId } from '../../data/balance'
 import type { ItemId } from '../../data/items'
 import type { SpellId } from '../../data/magic'
 import type { PlaceName } from '../../data/places'
@@ -109,7 +108,6 @@ export interface PlaySnapshot {
   gold: number
   /** -100 (法) から 100 (混沌)。黒の剣を手に入れるまでは null で、画面に出さない */
   balance: number | null
-  boon: { id: AltarId, ratio: number } | null
   /** 目の前の物に対してできること。出ている間、interactOrDodge は回避にならない */
   hint: { label: string, name: string } | null
   armed: boolean

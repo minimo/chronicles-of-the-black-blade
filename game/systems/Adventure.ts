@@ -1,4 +1,3 @@
-import { BOONS, type AltarId } from '../../data/balance'
 import { DISCARDABLE_KINDS, ITEMS, SHOPS, type ItemId } from '../../data/items'
 import { LOOT } from '../../data/loot'
 import { CHESTS, type ChestId, type InscriptionId } from '../../data/places'
@@ -12,36 +11,20 @@ import { Inventory, type ItemCounts } from './Inventory'
 import { QuestLog, type QuestFacts } from './QuestLog'
 import type { SaveData } from './saveData'
 
-/** 加護による、主人公の能力の倍率 */
-export interface Modifiers {
-  dealt: number
-  taken: number
-  cost: number
-  staminaRegen: number
-}
-
-export const NO_MODIFIERS: Modifiers = { dealt: 1, taken: 1, cost: 1, staminaRegen: 1 }
-
 export type ShopId = keyof typeof SHOPS
 
-/** 旅の進み具合。所持品、依頼、均衡、開けた箱、加護をまとめ、報酬の受け渡しを行う */
+/** 旅の進み具合。所持品、依頼、均衡、開けた箱をまとめ、報酬の受け渡しを行う */
 export class Adventure {
   readonly inventory = new Inventory()
   readonly balance = new CosmicBalance()
   readonly quests = new QuestLog()
   readonly openedChests = new Set<ChestId>()
   beastSlain = false
-  /** 祭壇で得た加護と、残り時間 (秒) */
-  boon: { id: AltarId, remaining: number } | null = null
 
   /** where は、出来事の起きた位置として知らせる主人公の位置 */
   constructor (
     private readonly emit: (event: CombatEvent) => void, private readonly random: () => number, private readonly where: () => Vec3
   ) {}
-
-  get modifiers (): Modifiers {
-    return this.boon ? BOONS[this.boon.id] : NO_MODIFIERS
-  }
 
   /** 黒の剣を手に入れたか。均衡は人には分からないものなので、それを傾ける剣を手に入れるまで画面に出さない */
   get hasBlackSword (): boolean {
@@ -51,14 +34,6 @@ export class Adventure {
   /** 依頼の達成に関わる、依頼の外の状況 */
   get facts (): QuestFacts {
     return { has: (item) => this.inventory.count(item) > 0, beastSlain: this.beastSlain }
-  }
-
-  update (dt: number): void {
-    if (!this.boon) return
-    this.boon.remaining -= dt
-    if (this.boon.remaining > 0) return
-    this.emit({ type: 'boonEnd', altar: this.boon.id, position: this.where() })
-    this.boon = null
   }
 
   /** 敵を倒した。落とした物を荷物に入れ、依頼を進める。持ち切れなかった物は失う */
@@ -90,11 +65,6 @@ export class Adventure {
   read (id: InscriptionId): void {
     this.quests.inscriptions.add(id)
     this.settleQuests()
-  }
-
-  pray (altar: AltarId): void {
-    this.boon = { id: altar, remaining: BOONS[altar].duration }
-    this.emit({ type: 'pray', altar, position: this.where() })
   }
 
   accept (id: QuestId): boolean {
@@ -164,7 +134,6 @@ export class Adventure {
     this.quests.reset()
     this.openedChests.clear()
     this.beastSlain = false
-    this.boon = null
   }
 
   restore (data: SaveData): void {

@@ -39,12 +39,6 @@ export function createTrialCounty (size: number): County {
     chests: {},
     inscriptions: {},
     shrines: [{ name: '試しの祠', x: 8, z: -9, yaw: 0.3 }],
-    altars: {
-      law: {
-        name: '試しの祭壇', x: half * 0.45, z: half * 0.4, reach: 2.7,
-        glow: { height: 2.6, color: 0xd8e6ff, intensity: 22, distance: 16 }, influence: { inner: 8, outer: 34 }
-      }
-    },
     placeNames: [{ name: '試しの集落', x: 0, z: 0 }],
     halls: [],
     enemies: [{ kind: 'hound', x: half * 0.5, z: 0 }, { kind: 'wraith', x: -half * 0.5, z: 20 }]

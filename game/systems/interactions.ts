@@ -2,7 +2,7 @@ import { INTERACTION } from '../../data/places'
 import { wrapAngle } from '../core/math'
 import type { Vec3 } from '../types'
 
-export type SpotKind = keyof typeof INTERACTION.reach | 'altar'
+export type SpotKind = keyof typeof INTERACTION.reach
 /** 手を伸ばす演技。話しかけるときは使わない */
 export type Gesture = keyof typeof INTERACTION.gestures
 
@@ -20,7 +20,7 @@ export interface Spot {
   act: () => void
 }
 
-export const reachOf = (kind: Exclude<SpotKind, 'altar'>): number => INTERACTION.reach[kind]
+export const reachOf = (kind: SpotKind): number => INTERACTION.reach[kind]
 
 /** 目の前にある、最も近い物を選ぶ */
 export function findSpot (spots: readonly Spot[], from: Vec3, yaw: number): { spot: Spot, yaw: number } | null {

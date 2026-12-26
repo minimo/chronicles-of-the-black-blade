@@ -1,8 +1,6 @@
 import type { EnemyKind } from './world'
 
-export type AltarId = 'law' | 'chaos'
-
-/** 宇宙の均衡。負が法、正が混沌、0 付近が均衡。人の手で動かせるのは黒の剣だけで、祈りや依頼では動かない */
+/** 宇宙の均衡。負が法、正が混沌、0 付近が均衡。人の手で動かせるのは黒の剣だけで、依頼では動かない */
 export const BALANCE = {
   limit: 100,
   /**
@@ -15,23 +13,6 @@ export const BALANCE = {
   /** 見た目が今の値に追い付く早さ (1/秒) */
   easing: 0.5
 } as const
-
-/** 祭壇で得る一時的な加護 */
-export interface BoonData {
-  name: string
-  description: string
-  duration: number
-  /** 受けるダメージ、与えるダメージ、魔力の消費に掛ける倍率と、スタミナの回復の倍率 */
-  taken: number
-  dealt: number
-  cost: number
-  staminaRegen: number
-}
-
-export const BOONS: Record<AltarId, BoonData> = {
-  law: { name: '静律の加護', description: '受ける傷が浅くなり、息が乱れない。', duration: 150, taken: 0.72, dealt: 1, cost: 1, staminaRegen: 1.5 },
-  chaos: { name: '渦動の加護', description: '刃が荒ぶり、斬る傷が深くなる。', duration: 150, taken: 1, dealt: 1.28, cost: 0.6, staminaRegen: 1 }
-}
 
 /** 均衡に応じた光。法は冷たい白金、混沌は紫へ寄せる。0 のときは data/rendering.ts の値のまま */
 export const BALANCE_LIGHT = {
@@ -46,9 +27,6 @@ export const BALANCE_LIGHT = {
   }
 } as const
 
-/** 傾きに応じた、祭壇の光の倍率。自分の側へ傾き切ると toward、逆へ傾き切ると away */
-export const ALTAR_GLOW = { toward: 2.3, away: 0.4 } as const
-
 /** 傾くほど育つ結晶と異形の草。どちらも当たり判定はない */
 export const GROWTH = {
   seed: 503,
@@ -58,5 +36,7 @@ export const GROWTH = {
   /** 芽を出し始める傾き (絶対値) の範囲。この幅だけ傾くと育ち切る */
   sprout: { from: 12, to: 88, span: 16 },
   scale: { min: 0.45, max: 1.15 },
+  /** 混沌へ傾き切ったときの、異形の草の脈の光の倍率 */
+  veinGlow: 2.3,
   range: 85
 } as const

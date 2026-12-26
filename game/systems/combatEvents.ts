@@ -1,4 +1,3 @@
-import type { AltarId } from '../../data/balance'
 import type { SpellId } from '../../data/magic'
 import type { QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
@@ -32,8 +31,6 @@ export type CombatEvent =
   | { type: 'bolt' | 'boltBurst' | 'barrier' | 'absorb' | 'barrierEnd', position: Vec3 }
   /** 黒の剣が、倒した相手の魂を啜る。position は倒れた相手の位置 */
   | { type: 'soul', position: Vec3 }
-  /** 祭壇で祈る、加護が切れる */
-  | { type: 'pray' | 'boonEnd', position: Vec3, altar: AltarId }
   /** 祠で祈るか焚き火で休む、宝箱を開ける、刻文に触れる、売り買い、装備の変更、道具を捨てる */
   | { type: 'rest' | 'openChest' | 'read' | 'trade' | 'equip' | 'discard', position: Vec3 }
   /** 荷物に入り切らず、宝箱を開けられない。剣を身に着けていないのに斬ろうとした */

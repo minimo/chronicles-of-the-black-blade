@@ -23,7 +23,7 @@ export class GroundView {
       map.needsUpdate = true
       return map
     })
-    const material = createGroundMaterial(assets, terrain.county.altars, { map: this.maps[0]!, grass: this.maps[1]!, size: terrain.size })
+    const material = createGroundMaterial(assets, { map: this.maps[0]!, grass: this.maps[1]!, size: terrain.size })
     for (let startX = 0; startX < terrain.segments; startX += CHUNK) {
       for (let startZ = 0; startZ < terrain.segments; startZ += CHUNK) {
         const mesh = new Mesh(this.createChunk(startX, startZ), material)

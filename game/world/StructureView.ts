@@ -18,7 +18,7 @@ const FURNISHING_RANGE = 130
 const FLAG = { height: 4, width: 0.95, length: 2.4 }
 const FLAG_COLORS = [0x4a1712, 0x39424d, 0x4d3c22]
 
-/** 村、野営地、祭壇などの構造物と、樽や焚き火などの小物 */
+/** 村、野営地などの構造物と、樽や焚き火などの小物 */
 export class StructureView {
   readonly object = new Group()
   private readonly furnishings: { object: Object3D, x: number, z: number, range: number }[] = []

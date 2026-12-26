@@ -45,7 +45,7 @@ stack([shaded(n, 1024) for n in GROUND]).save(f'{output}/ground_color.webp', qua
 stack([detail(n, 1024) for n in GROUND]).save(f'{output}/ground_detail.jpg', quality=90, subsampling=0)
 SURFACES = (
     ('wall', 'medieval_blocks_03', 2048), ('floor', 'mossy_cobblestone', 1024), ('cloth', 'rough_linen', 1024),
-    # 村と祭壇の建材
+    # 村の建材
     ('plaster', 'worn_mossy_plasterwall', 1024), ('timber', 'rough_wood', 1024), ('planks', 'weathered_planks', 1024),
     ('thatch', 'thatch_roof_angled', 1024), ('masonry', 'old_stone_wall', 1024), ('rock', 'mossy_rock', 1024)
 )

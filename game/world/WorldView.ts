@@ -2,7 +2,7 @@ import {
   Color, CylinderGeometry, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, TorusGeometry, type PerspectiveCamera
 } from 'three'
 import { AUDIO, type Ground } from '../../data/audio'
-import { ALTAR_GLOW } from '../../data/balance'
+import { GROWTH } from '../../data/balance'
 import { ABANDONED } from '../../data/dwellings'
 import type { ChestId } from '../../data/places'
 import { PALETTE, RENDERING } from '../../data/rendering'
@@ -15,8 +15,8 @@ import { disposeObject } from '../rendering/disposeObject'
 import type { FireSound } from '../audio/Ambience'
 import type { Vec3 } from '../types'
 import { Backdrop } from './Backdrop'
-import { createBuildingMaterials, setLawGlow, setWindowLight, type BuildingMaterials } from './buildingMaterials'
-import { createMotes, Fire, LightPool, type LightSource } from './fire'
+import { createBuildingMaterials, setWindowLight, type BuildingMaterials } from './buildingMaterials'
+import { Fire, LightPool, type LightSource } from './fire'
 import { DwellingView } from './DwellingView'
 import { FieldView } from './FieldView'
 import { ForestView } from './ForestView'
@@ -54,9 +54,8 @@ export class WorldView {
   private readonly growth: GrowthView
   /** 構造物の材質。住人の持つ道具とも共用する */
   readonly materials: BuildingMaterials
-  /** 混沌の祭壇の割れ目から漏れる光の強さ */
-  private readonly chaosGlow = { value: 1 }
-  private readonly altars: { source: LightSource, intensity: number, sign: number }[] = []
+  /** 異形の草の脈の光の強さ */
+  private readonly veinGlow = { value: 1 }
   private readonly rocks: InstancePool[]
   private readonly cover: GroundCover
   private readonly fires: { object: Group, x: number, z: number }[] = []
@@ -70,7 +69,7 @@ export class WorldView {
     const { seed, ruins } = terrain.county
     const backdrop = new Backdrop(terrain, assets)
     this.ground = new GroundView(terrain, cover, assets)
-    this.materials = createBuildingMaterials(assets, this.time, this.chaosGlow)
+    this.materials = createBuildingMaterials(assets, this.time, this.veinGlow)
     this.structures = new StructureView(layout, assets, this.time, this.materials)
     this.dwellings = new DwellingView(layout, doors, assets.structures, this.materials, this.time)
     this.fireSounds.push(...this.dwellings.fireSounds)
@@ -80,7 +79,7 @@ export class WorldView {
     this.forest = new ForestView(seed, layout.trees, backdrop.trees, assets, this.time)
     this.plants = new PlantField(terrain, cover, assets, this.time)
     this.rocks = this.createRocks(layout)
-    this.lights = new LightPool([...this.addTorches(), ...this.addCampfires(), ...this.addVotiveLights(), ...this.addGlows()])
+    this.lights = new LightPool([...this.addTorches(), ...this.addCampfires(), ...this.addVotiveLights()])
     this.object.add(
       this.ground.object, backdrop.object, ...(ruins ? [new RuinsView(ruins, terrain, assets, this.time).object] : []), this.structures.object,
       this.dwellings.object, this.fields.object, createSmoke(layout.chimneys.filter(({ model }) => !ABANDONED.includes(model)), this.time),
@@ -92,13 +91,7 @@ export class WorldView {
   updateProgress (dt: number, eye: Vec3, opened: ReadonlySet<ChestId>, balance: number): void {
     this.relics.update(dt, eye, opened)
     this.growth.update(eye, balance)
-    const glowOf = (sign: number) => {
-      const lean = (balance / 100) * sign
-      return lerp(1, lean > 0 ? ALTAR_GLOW.toward : ALTAR_GLOW.away, Math.abs(lean))
-    }
-    for (const { source, intensity, sign } of this.altars) source.intensity = intensity * glowOf(sign)
-    setLawGlow(this.materials, glowOf(-1))
-    this.chaosGlow.value = glowOf(1)
+    this.veinGlow.value = lerp(1, GROWTH.veinGlow, Math.max(0, balance / 100))
   }
 
   /** 窓を時刻に合わせる */
@@ -237,18 +230,6 @@ export class WorldView {
       const middle = spots[Math.floor(spots.length / 2)]!
       const position = { x: middle.x + Math.sin(yaw) * reach.front, y: middle.y + reach.up, z: middle.z + Math.cos(yaw) * reach.front }
       return { position, color, intensity, distance, flicker }
-    })
-  }
-
-  private addGlows (): LightSource[] {
-    return Object.entries(this.terrain.county.altars).map(([id, { x, z, glow: { height, color, intensity, distance } }]) => {
-      const y = this.terrain.heightAt(x, z)
-      const motes = createMotes(this.time, color, 7)
-      motes.position.set(x, y, z)
-      this.object.add(motes)
-      const source = { position: { x, y: y + height, z }, color, intensity, distance, flicker: 0.12 }
-      this.altars.push({ source, intensity, sign: id === 'chaos' ? 1 : -1 })
-      return source
     })
   }
 }

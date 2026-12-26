@@ -1,8 +1,6 @@
 import {
   Color, DoubleSide, MeshStandardMaterial, ShaderChunk, Vector2, type IUniform, type Texture, type WebGLProgramParametersWithUniforms
 } from 'three'
-import type { AltarId } from '../../data/balance'
-import type { County } from '../../data/county'
 import { PALETTE } from '../../data/rendering'
 import { WORLD } from '../../data/world'
 import type { GameAssets, Surface } from '../rendering/AssetLibrary'
@@ -70,25 +68,11 @@ export function createStoneMaterial (surface: Surface, brightness: number): Mesh
   return material
 }
 
-const ALTAR_IDS: readonly AltarId[] = ['law', 'chaos']
-
-/** 祭壇の力が、地面を染める範囲。祭壇のない郡では染まらない */
-const influenceOf = (altars: County['altars']): string => ALTAR_IDS.map((id) => {
-  const altar = altars[id]
-  return `
-  float ${id}Influence (vec2 place) {
-    return ${altar ? `smoothstep(${altar.influence.outer.toFixed(1)}, ${altar.influence.inner.toFixed(1)}, distance(place, vec2(${altar.x.toFixed(1)}, ${altar.z.toFixed(1)})))` : '0.0'};
-  }`
-}).join('')
-
 /**
  * 5種類の地面を、高さの差で噛み合わせて混ぜる。
  * cover を渡すとその画像から、渡さなければ頂点の属性 cover から種類の割合を読む
  */
-export function createGroundMaterial (
-  assets: GameAssets, altars: County['altars'], cover?: { map: Texture, grass: Texture, size: number }
-): MeshStandardMaterial {
-  const influence = influenceOf(altars)
+export function createGroundMaterial (assets: GameAssets, cover?: { map: Texture, grass: Texture, size: number }): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: 0.96 })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGroundColor = { value: assets.groundColor }
@@ -112,7 +96,6 @@ export function createGroundMaterial (
       varying vec3 vPlace;
       varying vec3 vFacing;
       ${NOISE}
-      ${influence}
       vec4 groundCover;
       vec3 groundNormal;
       float groundHeight;
@@ -207,9 +190,6 @@ export function createGroundMaterial (
         float blotch = softNoise(upright * 0.11 + 3.0) * 0.6 + softNoise(flat_ * 0.043 + 9.0) * 0.4;
         color *= mix(1.0, mix(0.5, 1.12, strata * 0.45 + blotch * 0.55), cliff);
         color = mix(color, vec3(0.055, 0.066, 0.03), cliff * smoothstep(0.62, 0.85, facing.y + softNoise(flat_ * 0.6) * 0.3) * 0.7);
-        float pale = lawInfluence(flat_ + broad * 9.0);
-        float violet = chaosInfluence(flat_ + broad * 14.0);
-        float light = dot(color, vec3(0.3, 0.6, 0.1));
         // 草を描かない遠くは、草に覆われた色へ寄せる。近くでも株の間を暗い草の色で埋める
         ${cover
           ? `vec4 sward = texture2D(uGrass, flat_ / ${cover.size.toFixed(1)} + 0.5);
@@ -221,8 +201,6 @@ export function createGroundMaterial (
         // 草むらは空を映さない。浅い角度で白く光るのを抑える
         groundSheen = 1.0 - covered;
         color = mix(color, sward.rgb * mix(0.09, 0.22, tuft), covered);
-        color = mix(color, vec3(light) * vec3(1.32, 1.26, 1.12), pale * 0.6);
-        color = mix(color, vec3(light) * vec3(0.62, 0.46, 0.72), violet * 0.75);
         diffuseColor.rgb = color * 0.95;
         groundNormal = normalize(facing + bend / total * 1.15);
       }`)
@@ -235,8 +213,8 @@ export function createGroundMaterial (
       material.specularColorBlended *= groundSheen;
       material.specularF90 *= groundSheen * 0.6;`)
   }
-  // 郡の広さと祭壇の位置をシェーダーに直接書き込むため、違えば別のプログラムにする
-  material.customProgramCacheKey = () => `ground-${cover?.size ?? 0}-${influence}`
+  // 郡の広さをシェーダーに直接書き込むため、違えば別のプログラムにする
+  material.customProgramCacheKey = () => `ground-${cover?.size ?? 0}`
   return material
 }
 

@@ -1,8 +1,7 @@
-import type { AltarId } from './balance'
 import type { Homestead } from './homesteads'
 import type { Herd } from './livestock'
 import type { PersonId } from './people'
-import type { AltarData, ChestData, ChestId, InscriptionData, InscriptionId, PlaceName, ShrineData } from './places'
+import type { ChestData, ChestId, InscriptionData, InscriptionId, PlaceName, ShrineData } from './places'
 import type { Routine } from './routines'
 import type { BlockSpec, EnemySpawn, PillarSpec, Placement, RampSpec } from './world'
 
@@ -123,7 +122,6 @@ export interface County {
   chests: Partial<Record<ChestId, ChestData>>
   inscriptions: Partial<Record<InscriptionId, InscriptionData>>
   shrines: readonly ShrineData[]
-  altars: Partial<Record<AltarId, AltarData>>
   /** 地図に載せる地名 */
   placeNames: readonly PlaceName[]
   /** 石に囲まれた場所。残響を足し、低い持続音の曲に替える */

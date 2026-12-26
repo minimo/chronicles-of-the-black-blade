@@ -69,7 +69,7 @@ export class Backdrop {
     geometry.setAttribute('cover', new Float32BufferAttribute(cover, 4))
     geometry.setIndex(indices)
     geometry.computeVertexNormals()
-    this.object.add(new Mesh(geometry, createGroundMaterial(assets, this.terrain.county.altars)))
+    this.object.add(new Mesh(geometry, createGroundMaterial(assets)))
   }
 
   private placeTrees (): TreePlacement[] {
