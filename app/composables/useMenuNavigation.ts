@@ -2,21 +2,29 @@ import { watch, type Ref } from 'vue'
 import type { MenuCommand } from '~~/game/types'
 import { useGameStore } from '~/stores/game'
 
-/** コントローラーの操作で、表示中のメニューの項目を移り、値を変え、決定する */
+/** 移る先がないとき、上下で1回に頁を送る量 (px) */
+const SCROLL_STEP = 80
+
+/** コントローラーの操作で、表示中のメニューの項目を移り、値を変え、決定する。手帳ではキーボードの操作も受ける */
 export function useMenuNavigation (root: Ref<HTMLElement | null>) {
   const store = useGameStore()
 
-  // 押せない物も、tabindex を付ければ移れる。長い一覧を下まで送るために使う
-  const items = () => [...(root.value?.querySelectorAll<HTMLElement>('button:enabled, input, select, [tabindex="0"]') ?? [])]
+  /** 項目の間を移れる範囲。data-layer を付けた範囲があれば、最も手前に開いた物の中だけを移り、手帳の見出しなどへは出ない */
+  const layer = () => [...(root.value?.querySelectorAll<HTMLElement>('[data-layer]') ?? [])].at(-1) ?? root.value
+  const items = () => [...(layer()?.querySelectorAll<HTMLElement>('button:enabled, input, select') ?? [])]
   const currentIndex = () => items().findIndex((item) => item === document.activeElement)
+  /** 移れる物を何も選んでいない。項目がない頁で、頁の全体を選んでいるときは含めない */
+  const isIdle = () => currentIndex() < 0 && !(items().length === 0 && document.activeElement === layer())
 
-  const focusDefault = () => root.value?.querySelector<HTMLElement>('[data-default]')?.focus()
+  const focusDefault = () => {
+    const target = layer()?.querySelector<HTMLElement>('[data-default]') ?? (items().length === 0 ? layer() : null)
+    target?.focus()
+  }
 
   const move = (step: number) => {
     const list = items()
-    const index = currentIndex()
-    if (index < 0) focusDefault()
-    else list[(index + step + list.length) % list.length]?.focus()
+    if (isIdle()) focusDefault()
+    else list[(currentIndex() + step + list.length) % list.length]?.focus()
   }
 
   /**
@@ -44,7 +52,9 @@ export function useMenuNavigation (root: Ref<HTMLElement | null>) {
     const beyond = nearest(others, aligned)
     const target = nearest(inside(group), aligned) ??
       (beyond && (beyond.querySelector<HTMLElement>('[data-default]') ?? inside(beyond)[0])) ?? nearest(inside(group), () => true)
-    target?.focus()
+    if (target) target.focus()
+    // 端まで来ていれば、隠れている所を読めるように頁を送る
+    else layer()?.scrollBy({ top: y * SCROLL_STEP })
     return true
   }
 
@@ -70,24 +80,35 @@ export function useMenuNavigation (root: Ref<HTMLElement | null>) {
 
   const confirm = () => {
     const item = items()[currentIndex()]
-    if (!item) focusDefault()
+    const { activeElement } = document
+    // キーボードの Tab で、手帳の見出しなどを選んでいるときは、それを押す
+    if (isIdle() && store.device === 'keyboardMouse' && activeElement instanceof HTMLButtonElement) activeElement.click()
+    else if (isIdle()) focusDefault()
+    else if (!item) return
     // 選択肢の一覧はスクリプトから開けないため、次の値へ進める
     else if (item instanceof HTMLSelectElement) select(item, (item.selectedIndex + 1) % item.length)
     else item.click()
   }
 
+  /** 上下に移る。選べる物がない頁では、下まで読めるように送る */
+  const moveVertically = (step: 1 | -1) => {
+    if (items().length === 0) layer()?.scrollBy({ top: step * SCROLL_STEP })
+    else moveToward(0, step) || move(step)
+  }
+
   // メニューが開いたときと、コントローラーに持ち替えたときに、主な項目を選んでおく
   watch(() => [store.state, store.device, store.journal?.page], () => {
-    if (store.device !== 'keyboardMouse' && currentIndex() < 0) focusDefault()
+    if (store.device !== 'keyboardMouse' && isIdle()) focusDefault()
   }, { flush: 'post' })
 
   return {
     navigate (command: MenuCommand): void {
-      if (command === 'up') moveToward(0, -1) || move(-1)
-      else if (command === 'down') moveToward(0, 1) || move(1)
+      if (command === 'up') moveVertically(-1)
+      else if (command === 'down') moveVertically(1)
       else if (command === 'left') moveToward(-1, 0) || adjust(-1)
       else if (command === 'right') moveToward(1, 0) || adjust(1)
       else if (command === 'confirm') confirm()
+      else if (command === 'back') root.value?.querySelector<HTMLElement>('[data-close]')?.click()
     }
   }
 }

@@ -1,5 +1,5 @@
-import { KEY_BINDINGS, MOUSE_BINDINGS } from '../../data/input'
-import type { GameAction } from '../types'
+import { KEY_BINDINGS, KEY_MENU_BINDINGS, MOUSE_BINDINGS } from '../../data/input'
+import type { GameAction, MenuCommand } from '../types'
 import type { InputSource } from './InputSource'
 
 const ACTION_BY_CODE = new Map(
@@ -10,6 +10,8 @@ const ACTION_BY_CODE = new Map(
 
 export class KeyboardMouseInput implements InputSource {
   private readonly heldCodes = new Set<string>()
+  /** メニューの操作に使い、まだ離していないキー */
+  private readonly menuCodes = new Set<string>()
   private readonly heldMouseActions = new Set<GameAction>()
   private readonly pressedHandlers = new Set<(action: GameAction) => void>()
   private readonly abort = new AbortController()
@@ -17,19 +19,31 @@ export class KeyboardMouseInput implements InputSource {
   private lookY = 0
   private zoomSteps = 0
   private enabled = false
+  /** Esc を押している。離したことを受け取れなくても、次のキーかクリックで解ける */
+  private escapeHeld = false
+  /** Esc を離したら、マウスを固定する */
+  private lockWaiting = false
 
   constructor (
     private readonly canvas: HTMLCanvasElement,
     private readonly onLockChanged: (locked: boolean) => void,
     /** キーボードかマウスのボタンが使われるたびに、割り当ての有無によらず呼ぶ */
-    onUsed: () => void
+    onUsed: () => void,
+    /** メニューの操作に当たるキーが押されるたびに呼ぶ。使わない画面では false を返す */
+    private readonly onMenu: (command: MenuCommand) => boolean
   ) {
     const { signal } = this.abort
     // メニューのボタンが反応するより先に知らせる
-    window.addEventListener('keydown', onUsed, { signal, capture: true })
-    window.addEventListener('pointerdown', onUsed, { signal, capture: true })
+    window.addEventListener('keydown', (event) => {
+      this.escapeHeld = event.code === 'Escape'
+      onUsed()
+    }, { signal, capture: true })
+    window.addEventListener('pointerdown', () => {
+      this.escapeHeld = false
+      onUsed()
+    }, { signal, capture: true })
     window.addEventListener('keydown', this.handleKeyDown, { signal })
-    window.addEventListener('keyup', (event) => this.heldCodes.delete(event.code), { signal })
+    window.addEventListener('keyup', this.handleKeyUp, { signal })
     window.addEventListener('blur', () => this.clear(), { signal })
     document.addEventListener('mousemove', this.handleMouseMove, { signal })
     document.addEventListener('pointerlockchange', () => this.onLockChanged(this.locked), { signal })
@@ -46,8 +60,13 @@ export class KeyboardMouseInput implements InputSource {
     return document.pointerLockElement === this.canvas
   }
 
-  /** Esc の直後などブラウザが拒否した場合は false を返す。画面のクリックで再試行できる */
+  /**
+   * まだ固定できないか、ブラウザが拒否した場合は false を返す。画面のクリックで再試行できる。
+   * ブラウザは、固定中の Esc の押し続けや離したことでも固定を解く。画面を閉じた Esc でそうならないよう、離すまで待つ
+   */
   async requestLock (): Promise<boolean> {
+    this.lockWaiting = this.escapeHeld
+    if (this.lockWaiting) return false
     try {
       await this.canvas.requestPointerLock()
       return true
@@ -57,6 +76,7 @@ export class KeyboardMouseInput implements InputSource {
   }
 
   releaseLock (): void {
+    this.lockWaiting = false
     if (this.locked) document.exitPointerLock()
   }
 
@@ -102,6 +122,7 @@ export class KeyboardMouseInput implements InputSource {
 
   private clear (): void {
     this.heldCodes.clear()
+    this.menuCodes.clear()
     this.heldMouseActions.clear()
     this.lookX = 0
     this.lookY = 0
@@ -112,6 +133,7 @@ export class KeyboardMouseInput implements InputSource {
     const action = ACTION_BY_CODE.get(event.code)
     // 名前の入力中は、文字として打たれたキーを操作にしない
     if (event.target instanceof HTMLInputElement && event.target.type === 'text') return
+    if (this.handleMenuKey(event)) return
     // macOS では Command 併用時に keyup が届かないため、ショートカットとして無視する
     if (!action || event.metaKey) return
     if (this.enabled) {
@@ -119,6 +141,27 @@ export class KeyboardMouseInput implements InputSource {
       this.heldCodes.add(event.code)
     }
     if (!event.repeat) this.pressedHandlers.forEach((handler) => handler(action))
+  }
+
+  private readonly handleKeyUp = (event: KeyboardEvent): void => {
+    this.heldCodes.delete(event.code)
+    // Space は離したときにもボタンを押す。開いたばかりの一覧で、続けて決定されるのを防ぐ
+    if (this.menuCodes.delete(event.code)) event.preventDefault()
+    if (event.code !== 'Escape') return
+    this.escapeHeld = false
+    if (this.lockWaiting && this.enabled) void this.requestLock()
+    this.lockWaiting = false
+  }
+
+  /** メニューの操作として使ったら true を返す。押し続けたときは、移動だけを繰り返す */
+  private handleMenuKey (event: KeyboardEvent): boolean {
+    const command = KEY_MENU_BINDINGS[event.code]
+    if (this.enabled || !command || event.metaKey || event.ctrlKey || event.altKey) return false
+    const ignored = event.repeat && (command === 'confirm' || command === 'back')
+    if (ignored ? !this.menuCodes.has(event.code) : !this.onMenu(command)) return false
+    event.preventDefault()
+    this.menuCodes.add(event.code)
+    return true
   }
 
   private readonly handleMouseDown = (event: MouseEvent): void => {

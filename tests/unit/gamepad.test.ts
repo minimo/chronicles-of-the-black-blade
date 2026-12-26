@@ -210,8 +210,8 @@ describe('メニューと操作の切り替え', () => {
   it('停止中はアクションの代わりにメニューの操作を伝える', () => {
     input.setEnabled(false)
     poll()
-    for (const index of [0, 1, 9, 12, 13, 14, 15]) tap(index)
-    expect(commands).toEqual(['confirm', 'back', 'start', 'up', 'down', 'left', 'right'])
+    for (const index of [0, 1, 8, 9, 12, 13, 14, 15]) tap(index)
+    expect(commands).toEqual(['confirm', 'back', 'close', 'start', 'up', 'down', 'left', 'right'])
     expect(pressed).toEqual([])
     expect(input.getMove()).toEqual({ x: 0, y: 0 })
   })

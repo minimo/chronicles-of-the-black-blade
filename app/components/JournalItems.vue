@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { BAG_SLOTS, DISCARDABLE_KINDS, ITEMS, STACK_LIMITS, USABLE_KINDS, type EquipSlot, type ItemId, type ItemKind } from '~~/data/items'
 import type { JournalView } from '~~/game/types'
 import { useGameStore } from '~/stores/game'
 import { gamepadLabel } from '~/utils/gamepadLabel'
 
 const props = defineProps<{ journal: JournalView }>()
-const emit = defineEmits<{ equip: [id: ItemId], unequip: [id: ItemId], use: [id: ItemId], discard: [id: ItemId] }>()
+const emit = defineEmits<{ equip: [id: ItemId], unequip: [id: ItemId], use: [id: ItemId], discard: [id: ItemId], menu: [open: boolean] }>()
 const store = useGameStore()
 const root = ref<HTMLElement | null>(null)
 
@@ -19,10 +19,10 @@ const UNWORN: Record<EquipSlot, string> = {
 }
 
 const selectedId = ref(props.journal.items[0]?.id)
-/** 捨ててよいかを確かめている間 */
-const discarding = ref(false)
+/** 操作の一覧を開いている品物の枠。閉じている間は null */
+const opened = shallowRef<HTMLElement | null>(null)
 const empty = computed(() => Math.max(0, BAG_SLOTS - props.journal.items.length))
-const confirmKey = computed(() => store.device === 'keyboardMouse' ? null : gamepadLabel(store.device, 'confirm'))
+const confirmKey = computed(() => store.device === 'keyboardMouse' ? 'Space' : gamepadLabel(store.device, 'confirm'))
 
 const selected = computed(() => {
   const entry = props.journal.items.find(({ id }) => id === selectedId.value)
@@ -35,6 +35,14 @@ const selected = computed(() => {
   }
 })
 const healthy = computed(() => props.journal.health >= props.journal.maxHealth)
+/** 装備する、使う、捨てるのどれかができる。依頼の品には、できる操作がない */
+const operable = computed(() => selected.value !== null && (selected.value.slot !== null || selected.value.usable || selected.value.discardable))
+const note = computed(() => {
+  const item = selected.value
+  if (item?.slot && item.equipped) return UNWORN[item.slot]
+  if (item?.usable) return healthy.value ? '傷がないので、今は使えない。' : '使うと手帳を閉じ、その場で飲む。'
+  return null
+})
 
 /** その部位の値が next になったときの、全体の攻撃力か防御力の変化 */
 function changeOf (slot: EquipSlot, next: number): { from: number, to: number } {
@@ -47,56 +55,54 @@ function changeOf (slot: EquipSlot, next: number): { from: number, to: number } 
 function select (id: ItemId): void {
   if (id === selectedId.value) return
   selectedId.value = id
-  discarding.value = false
+  opened.value = null
 }
 
-async function focusOn (selector: string): Promise<void> {
-  await nextTick()
-  root.value?.querySelector<HTMLElement>(selector)?.focus()
-}
-
-/** キーボードとコントローラーで決定したら、右側の操作へ移る。マウスのクリックでは、選ぶだけ */
+/** 決定かクリックで選ぶと、その枠の右に操作の一覧を開く。同じ物をもう一度選ぶと閉じる */
 function choose (event: MouseEvent, id: ItemId): void {
   select(id)
-  if (event.detail === 0) void focusOn('[data-action]:enabled')
+  if (opened.value) closeMenu()
+  else if (operable.value) opened.value = event.currentTarget as HTMLElement
 }
 
-function toggle ({ id, equipped }: { id: ItemId, equipped: boolean }): void {
-  if (equipped) emit('unequip', id)
-  else emit('equip', id)
+/** 操作の一覧を閉じ、品物の選択へ戻る */
+function closeMenu (): void {
+  opened.value = null
+  void nextTick(() => root.value?.querySelector<HTMLElement>('[data-default]')?.focus())
 }
 
-function askDiscard (asking: boolean): void {
-  discarding.value = asking
-  void focusOn(asking ? '[data-testid="cancel-discard"]' : '[data-testid="discard"]')
+/** 操作を決めたら、一覧を閉じてから伝える */
+function act (action: 'equip' | 'unequip' | 'use' | 'discard', id: ItemId): void {
+  closeMenu()
+  if (action === 'equip') emit('equip', id)
+  else if (action === 'unequip') emit('unequip', id)
+  else if (action === 'use') emit('use', id)
+  else emit('discard', id)
 }
 
-function discard (id: ItemId): void {
-  emit('discard', id)
-  askDiscard(false)
-}
+watch(opened, (slot) => emit('menu', slot !== null))
 
 // 最後の1つを捨てたら、空いた所へ詰まってきた隣の物を選ぶ
 watch(() => props.journal.items, (items, before) => {
   if (items.some(({ id }) => id === selectedId.value)) return
   const index = before.findIndex(({ id }) => id === selectedId.value)
   selectedId.value = items[Math.min(index, items.length - 1)]?.id
-  void focusOn('[data-default]')
+  closeMenu()
 })
 </script>
 
 <template>
-  <div ref="root" data-spatial class="grid min-h-full gap-x-9 gap-y-6 md:grid-cols-2">
+  <div ref="root" data-spatial class="relative grid min-h-full gap-x-9 gap-y-6 md:grid-cols-2">
     <section data-group aria-label="荷物" class="grid content-start gap-3">
       <h2 class="flex items-baseline gap-4 text-sm tracking-widest text-[#6b2412]">
         荷物
-        <span v-if="confirmKey" data-testid="action-hint" class="text-xs tracking-normal"><span class="mr-2 font-bold">{{ confirmKey }}</span>操作を選ぶ</span>
+        <span v-if="operable" data-testid="action-hint" class="text-xs tracking-normal"><span class="mr-2 font-bold">{{ confirmKey }}</span>操作を選ぶ</span>
         <span data-testid="bag" class="ml-auto tabular-nums" :class="{ 'font-bold': empty === 0 }">{{ journal.items.length }} / {{ BAG_SLOTS }}</span>
       </h2>
       <ul class="bag-tray grid grid-cols-6 gap-1.5 p-2.5">
         <li v-for="{ id, count, equipped } in journal.items" :key="id">
           <button
-            type="button" :data-testid="`item-${id}`" :data-default="id === selectedId || undefined" :aria-current="id === selectedId || undefined"
+            type="button" :data-testid="`item-${id}`" :data-default="id === selectedId || undefined" :aria-current="id === selectedId || undefined" :aria-expanded="id === selectedId && opened !== null"
             :data-equipped="equipped" :aria-label="`${ITEMS[id].name}${count > 1 ? ` ${count}個` : ''}${equipped ? ' 装備中' : ''}`"
             class="slot-well grid aspect-square w-full cursor-pointer place-items-center outline-offset-1! focus-visible:outline-2 focus-visible:outline-ember"
             :class="{ 'slot-chosen': id === selectedId }" :style="{ '--tint': TINTS[ITEMS[id].kind] }"
@@ -115,7 +121,7 @@ watch(() => props.journal.items, (items, before) => {
     </section>
 
     <section
-      v-if="selected" data-group data-testid="item-detail" :data-item="selected.id" aria-label="選んだ物" aria-live="polite"
+      v-if="selected" data-testid="item-detail" :data-item="selected.id" aria-label="選んだ物" aria-live="polite"
       class="grid content-start gap-4"
     >
       <div class="flex items-center gap-5">
@@ -130,8 +136,9 @@ watch(() => props.journal.items, (items, before) => {
         </div>
       </div>
       <div class="ornate-rule" />
-      <p class="leading-relaxed">{{ selected.description }}</p>
-      <dl class="grid grid-cols-[1fr_auto] gap-y-1.5 text-sm">
+      <!-- 選び直しても下の線が動かないよう、説明は3行分、数値は2行分の高さをいつも取る -->
+      <p data-testid="item-description" class="min-h-[3lh] leading-relaxed">{{ selected.description }}</p>
+      <dl class="grid min-h-11.5 grid-cols-[1fr_auto] content-start gap-y-1.5 text-sm">
         <template v-if="selected.gear">
           <dt>{{ selected.gear.label }}</dt><dd class="text-right tabular-nums">{{ selected.gear.power }}</dd>
           <dt>{{ selected.equipped ? '外すと' : '装備すると' }}</dt>
@@ -147,27 +154,16 @@ watch(() => props.journal.items, (items, before) => {
           <dt>依頼に関わる物</dt><dd class="text-right">捨てられない</dd>
         </template>
       </dl>
-      <div class="ornate-rule" />
-
-      <div v-if="discarding" role="group" aria-label="捨てる前の確かめ" class="grid gap-3">
-        <p class="text-sm">{{ selected.name }}を1つ捨てる。捨てた物は戻らない。</p>
-        <div class="flex gap-3">
-          <button type="button" data-testid="confirm-discard" class="button-ink" @click="discard(selected.id)">捨てる</button>
-          <button type="button" data-testid="cancel-discard" class="button-ink" @click="askDiscard(false)">やめる</button>
-        </div>
-      </div>
-      <div v-else class="grid gap-3">
-        <div class="flex gap-3">
-          <!-- 押しても選択が外れないよう、装備と取り外しは同じボタンで表す -->
-          <button v-if="selected.slot" type="button" data-action :data-testid="selected.equipped ? 'unequip' : 'equip'" class="button-ink" @click="toggle(selected)">
-            {{ selected.equipped ? '外す' : '装備する' }}
-          </button>
-          <button v-if="selected.usable" type="button" data-action data-testid="use" :disabled="healthy" class="button-ink" @click="emit('use', selected.id)">使う</button>
-          <button v-if="selected.discardable" type="button" data-action data-testid="discard" class="button-ink" @click="askDiscard(true)">捨てる</button>
-        </div>
-        <p v-if="selected.slot && selected.equipped" class="text-xs opacity-80">{{ UNWORN[selected.slot] }}</p>
-        <p v-if="selected.usable" class="text-xs opacity-80">{{ healthy ? '傷がないので、今は使えない。' : '手帳を閉じて、その場で飲む。' }}</p>
-      </div>
+      <template v-if="note">
+        <div class="ornate-rule" />
+        <p data-testid="item-note" class="text-xs opacity-80">{{ note }}</p>
+      </template>
     </section>
+
+    <JournalItemMenu
+      v-if="selected && opened" :key="selected.id" :item="selected" :healthy="healthy" :anchor="opened"
+      @equip="act('equip', selected.id)" @unequip="act('unequip', selected.id)" @use="act('use', selected.id)" @discard="act('discard', selected.id)"
+      @close="closeMenu"
+    />
   </div>
 </template>

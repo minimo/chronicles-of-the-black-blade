@@ -64,12 +64,14 @@ const settle = (page: Page) => page.evaluate(() => new Promise<void>((resolve) =
   requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
 }))
 
-async function tap (page: Page, index: number): Promise<void> {
-  await setButton(page, index, 1)
-  await settle(page)
-  await setButton(page, index, 0)
-  await settle(page)
-}
+/** 押して、すぐに離す。画面とのやり取りが遅れて押し続けた扱いにならないよう、画面の側で続けて行う */
+const tap = (page: Page, index: number) => page.evaluate(async (index) => {
+  const { buttons } = (window as unknown as PadWindow).pad!
+  for (const value of [1, 0]) {
+    buttons[index] = value
+    await new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())) })
+  }
+}, index)
 
 /** ブラウザは最初のボタンが押された時点で機器を知らせるため、押した状態で現れて、すぐに離す */
 async function connect (page: Page, id: string, button: number): Promise<void> {
@@ -276,6 +278,19 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   const item = page.getByTestId('item-wardenShield')
   await expect(item).toBeVisible()
   await expect(page.getByTestId('action-hint')).toHaveText('✕操作を選ぶ')
+  // タブの両端に L1 と R1 が出る。キーボードへ持ち替えると消えるが、タブの位置は変わらない
+  const glyphs = [page.getByTestId('tab-previous'), page.getByTestId('tab-next')] as const
+  await expect(glyphs[0]).toHaveText('L1')
+  await expect(glyphs[1]).toHaveText('R1')
+  const tabs = () => Promise.all(['items', 'status', 'quests', 'map'].map((id) => page.getByTestId(`tab-${id}`).boundingBox()))
+  const before = await tabs()
+  expect((await glyphs[0].boundingBox())!.x).toBeLessThan(before[0]!.x)
+  expect((await glyphs[1].boundingBox())!.x).toBeGreaterThan(before[3]!.x + before[3]!.width - 1)
+  await page.keyboard.press('KeyZ')
+  for (const glyph of glyphs) await expect(glyph).toBeHidden()
+  expect(await tabs()).toEqual(before)
+  await tap(page, BUTTON.l3)
+  for (const glyph of glyphs) await expect(glyph).toBeVisible()
   // 1段目は 鉄の剣、鋼の長剣、使い古しの盾、門番の丸盾、革鎧、鎖と鋼の鎧。並びのとおり上下左右に移れる
   await expect(page.getByTestId('item-ironSword')).toBeFocused()
   for (const id of ['steelSword', 'kiteShield', 'wardenShield']) {
@@ -283,13 +298,29 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
     await expect(page.getByTestId(`item-${id}`)).toBeFocused()
   }
   await expect(page.getByTestId('item-detail')).toHaveAttribute('data-item', 'wardenShield')
-  // ✕で右側の操作へ移り、もう一度押すと装備する。左へ戻ると、選んでいた物に戻る
+  // ✕で操作の一覧が開き、○で閉じて品物へ戻る。タブへは移らない
+  const back = page.getByTestId('close-journal')
+  const menu = page.getByTestId('item-menu')
+  await expect(back).toHaveText('○閉じる')
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('equip')).toBeFocused()
+  await expect(back).toHaveText('○戻る')
+  // 一覧が開いている間は、その中だけを移る
+  for (const button of [BUTTON.up, BUTTON.left, BUTTON.right]) {
+    await tap(page, button)
+    await expect(page.getByTestId('equip')).toBeFocused()
+  }
+  await tap(page, BUTTON.down)
+  await expect(page.getByTestId('close-menu')).toBeFocused()
+  await tap(page, BUTTON.east)
+  await expect(menu).toBeHidden()
+  await expect(item).toBeFocused()
+  await expect(back).toHaveText('○閉じる')
+  // 操作を✕で決めると装備し、品物の選択へ戻る
   await tap(page, BUTTON.south)
-  await expect(page.getByTestId('unequip')).toBeFocused()
+  await tap(page, BUTTON.south)
   await expect(item).toHaveAccessibleName(/装備中/)
-  await tap(page, BUTTON.left)
+  await expect(menu).toBeHidden()
   await expect(item).toBeFocused()
   // 2段目は 磨き鋼の鎧、薬、小鳥、青銅の指
   await tap(page, BUTTON.down)
@@ -300,23 +331,67 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   await expect(page.getByTestId('item-leatherArmor')).toBeFocused()
   await tap(page, BUTTON.down)
   await expect(page.getByTestId('item-bronzeFinger')).toBeFocused()
-  // 隣が空の枠なら、右側の操作へ移る。捨てる前の確かめでは、やめる方が選ばれている
-  await tap(page, BUTTON.right)
+  // 捨てる前の確かめでは、やめる方が選ばれている
+  await tap(page, BUTTON.south)
   await expect(page.getByTestId('discard')).toBeFocused()
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('cancel-discard')).toBeFocused()
-  await tap(page, BUTTON.left)
+  // ○でもやめられる
+  await tap(page, BUTTON.east)
+  await expect(page.getByTestId('discard')).toBeFocused()
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('cancel-discard')).toBeFocused()
+  await tap(page, BUTTON.up)
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('item-bronzeFinger')).toBeHidden()
   await expect(page.getByTestId('item-woodenBird')).toBeFocused()
+
+  // どの頁でも、十字キーと左スティックではタブへ移れない。めくれるのは L1 と R1 だけ
+  const focusOnTab = () => page.evaluate(() => document.activeElement?.closest('header') !== null)
+  const stayOffTabs = async () => {
+    expect(await focusOnTab()).toBe(false)
+    for (const button of [BUTTON.up, BUTTON.up, BUTTON.left, BUTTON.right, BUTTON.down]) {
+      await tap(page, button)
+      expect(await focusOnTab()).toBe(false)
+    }
+    await tilt(page, 0, -1, 0, 0)
+    await settle(page)
+    await tilt(page, 0, 0, 0, 0)
+    await settle(page)
+    expect(await focusOnTab()).toBe(false)
+  }
+  await stayOffTabs()
+  await expect(page.getByTestId('bag')).toBeVisible()
   await tap(page, BUTTON.r1)
-  await expect(page.getByTestId('tab-status')).toBeFocused()
   await expect(page.getByTestId('defense')).toHaveText('14')
+  await stayOffTabs()
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('defense')).toBeVisible()
+  await tap(page, BUTTON.l1)
+  await expect(page.getByTestId('item-woodenBird')).toBeVisible()
   await tap(page, BUTTON.r1)
-  await expect(page.getByTestId('tab-quests')).toBeFocused()
+  await tap(page, BUTTON.r1)
+  await expect(page.getByTestId('tab-quests')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('no-quests')).toHaveText('依頼はない')
+  await page.screenshot({ path: 'test-results/quests-none.png' })
+  await stayOffTabs()
   await tap(page, BUTTON.r1)
   await expect(page.getByTestId('map')).toBeVisible()
+  await stayOffTabs()
+  // 戻る先のない所では、○で閉じる
+  await expect(back).toHaveText('○閉じる')
   await tap(page, BUTTON.east)
+  await expect(page.getByTestId('journal')).toBeHidden()
+  await tap(page, BUTTON.share)
+  await expect(page.getByTestId('item-ironSword')).toBeFocused()
+  await tap(page, BUTTON.east)
+  await expect(page.getByTestId('journal')).toBeHidden()
+  // SHARE は、操作を選んでいる途中でも1回で閉じる
+  await tap(page, BUTTON.share)
+  await expect(page.getByTestId('item-ironSword')).toBeFocused()
+  await tap(page, BUTTON.south)
+  await expect(back).toHaveText('○戻る')
+  await tap(page, BUTTON.share)
   await expect(page.getByTestId('journal')).toBeHidden()
 
   await expect(page.getByTestId('spell-switch')).toHaveText('十字キー左右切り替え')

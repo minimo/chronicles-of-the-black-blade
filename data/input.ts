@@ -33,6 +33,22 @@ export const KEY_BINDINGS: Record<GameAction, readonly string[]> = {
   toggleDebug: ['KeyL']
 }
 
+/** 手帳を開いている間の、KeyboardEvent.code とメニューの操作の対応 */
+export const KEY_MENU_BINDINGS: Readonly<Partial<Record<string, MenuCommand>>> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  KeyW: 'up',
+  KeyS: 'down',
+  KeyA: 'left',
+  KeyD: 'right',
+  Space: 'confirm',
+  Enter: 'confirm',
+  NumpadEnter: 'confirm',
+  Escape: 'back'
+}
+
 /** MouseEvent.button とアクションの対応 */
 export const MOUSE_BINDINGS: Readonly<Record<number, GameAction>> = {
   0: 'attack',
@@ -70,7 +86,7 @@ export const GAMEPAD_MENU_BINDINGS: Readonly<Record<number, MenuCommand>> = {
   1: 'back',
   4: 'previousTab',
   5: 'nextTab',
-  8: 'back',
+  8: 'close',
   9: 'start'
 }
 

@@ -356,7 +356,7 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
   await expect(page.getByTestId('defense')).toHaveText('14')
 })
 
-test('所持品を選ぶと右に詳しく出て、武具は着け外しでき、道具は使うことも捨てることもできる', async ({ page }) => {
+test('所持品を選ぶと詳細と操作の一覧が出て、武具は着け外しでき、道具は使うことも捨てることもできる', async ({ page }) => {
   await placeSave(page, {
     ...facing(SHRINES[0]!, 1.7), health: 40,
     items: { ironSword: 1, steelSword: 1, kiteShield: 1, leatherArmor: 1, potion: 2, starPlate: 1 }
@@ -373,12 +373,51 @@ test('所持品を選ぶと右に詳しく出て、武具は着け外しでき�
   await expect.poll(() => images.evaluateAll((list) => list.every((image) => (image as HTMLImageElement).naturalWidth > 0))).toBe(true)
   expect(new Set(await images.evaluateAll((list) => list.map((image) => (image as HTMLImageElement).src))).size).toBe(6)
 
+  // 操作は選んだ枠のすぐ右に出て、詳細にはボタンがない。どれを選んでも、説明の高さと下の線の位置は変わらない
+  const menu = page.getByTestId('item-menu')
+  await expect(menu).toBeHidden()
+  const places = new Set<string>()
+  for (const id of ['ironSword', 'steelSword', 'kiteShield', 'leatherArmor', 'potion', 'starPlate']) {
+    await page.getByTestId(`item-${id}`).click()
+    await expect(detail).toHaveAttribute('data-item', id)
+    const description = await page.getByTestId('item-description').boundingBox()
+    const numbers = await detail.locator('dl').boundingBox()
+    places.add(`${description!.height} ${numbers!.y + numbers!.height}`)
+    const slot = (await page.getByTestId(`item-${id}`).boundingBox())!
+    const plate = (await menu.boundingBox())!
+    expect(plate.x - slot.x - slot.width).toBeGreaterThan(0)
+    expect(plate.x - slot.x - slot.width).toBeLessThan(12)
+    expect(Math.abs(plate.y - slot.y)).toBeLessThan(2)
+    // 一覧は隣の枠に重なるので、閉じてから次を選ぶ
+    await page.getByTestId('close-menu').click()
+    await expect(menu).toBeHidden()
+  }
+  expect([...places]).toHaveLength(1)
+  await expect(detail.getByRole('button')).toHaveCount(0)
+  // 同じ物をもう一度押すか、外を押すと閉じる。Esc は、手帳より先に一覧を閉じる
+  await page.getByTestId('item-starPlate').click()
+  await expect(menu).toBeVisible()
+  await page.getByTestId('item-starPlate').click()
+  await expect(menu).toBeHidden()
+  await page.getByTestId('item-starPlate').click()
+  await detail.click()
+  await expect(menu).toBeHidden()
+  await page.getByTestId('item-starPlate').click()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(page.getByTestId('journal')).toBeVisible()
+
   await page.getByTestId('item-steelSword').click()
   await expect(detail).toHaveAttribute('data-item', 'steelSword')
   await expect(page.getByTestId('gear-change')).toContainText('10 → 13')
   await expect(page.getByTestId('discard')).toBeHidden()
   await page.getByTestId('equip').click()
-  await expect(page.getByTestId('unequip')).toBeFocused()
+  // 操作を決めると一覧が閉じ、品物の選択へ戻る
+  await expect(menu).toBeHidden()
+  await expect(page.getByTestId('item-steelSword')).toBeFocused()
+  await expect(page.getByTestId('item-steelSword')).toHaveAccessibleName(/装備中/)
+  await page.getByTestId('item-steelSword').click()
   await page.getByTestId('unequip').click()
   await expect(page.getByTestId('item-steelSword')).not.toHaveAccessibleName(/装備中/)
   await page.getByTestId('tab-status').click()
@@ -398,6 +437,8 @@ test('所持品を選ぶと右に詳しく出て、武具は着け外しでき�
   await expect(page.getByTestId('bag')).toHaveText(`5 / ${BAG_SLOTS}`)
   await expect(detail).toHaveAttribute('data-item', 'potion')
   await expect(page.getByTestId('item-count')).toHaveText('2 / 9')
+  await page.getByTestId('item-potion').click()
+  await expect(menu).toBeVisible()
   await page.screenshot({ path: 'test-results/items.png' })
 
   // 使うと手帳が閉じ、飲み終えると傷が癒える
@@ -414,6 +455,97 @@ test('所持品を選ぶと右に詳しく出て、武具は着け外しでき�
   await expect(page.getByTestId('action-help')).toContainText('X盾を背負う')
   await expect(page.getByTestId('action-help')).not.toContainText('納刀')
   await page.mouse.up({ button: 'right' })
+})
+
+test('手帳は、矢印キーと WASD で選び、Space か Enter で決め、Esc で1つずつ戻れる', async ({ page }) => {
+  await placeSave(page, {
+    ...facing(SHRINES[0]!, 1.7),
+    items: { ironSword: 1, steelSword: 1, kiteShield: 1, wardenShield: 1, leatherArmor: 1, mailArmor: 1, plateArmor: 1, potion: 1 }
+  })
+  await page.goto('/')
+  await resume(page)
+  await page.keyboard.press('KeyI')
+  const menu = page.getByTestId('item-menu')
+  const back = page.getByTestId('close-journal')
+  await expect(page.getByTestId('item-ironSword')).toBeFocused()
+  await expect(page.getByTestId('action-hint')).toHaveText('Space操作を選ぶ')
+  await expect(page.getByTestId('tab-previous')).toBeHidden()
+  // 1段目は6つ。その下に、磨き鋼の鎧と薬がある
+  for (const [key, id] of [
+    ['ArrowRight', 'steelSword'], ['KeyD', 'kiteShield'], ['ArrowLeft', 'steelSword'], ['KeyA', 'ironSword'],
+    ['ArrowDown', 'plateArmor'], ['ArrowUp', 'ironSword'], ['KeyS', 'plateArmor'], ['KeyW', 'ironSword'], ['KeyD', 'steelSword']
+  ] as const) {
+    await page.keyboard.press(key)
+    await expect(page.getByTestId(`item-${id}`)).toBeFocused()
+  }
+  await expect(page.getByTestId('item-detail')).toHaveAttribute('data-item', 'steelSword')
+
+  // 開いた一覧の中も、同じキーで移る。Esc では一覧だけが閉じる
+  await page.keyboard.press('Space')
+  await expect(page.getByTestId('equip')).toBeFocused()
+  await expect(back).toHaveText('Esc戻る')
+  await page.keyboard.press('KeyS')
+  await expect(page.getByTestId('close-menu')).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByTestId('equip')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(page.getByTestId('item-steelSword')).toBeFocused()
+  await expect(back).toHaveText('Esc閉じる')
+
+  // 押し続けても、開いたばかりの一覧では決定されない
+  await page.keyboard.down('Enter')
+  await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  await expect(page.getByTestId('equip')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toBeHidden()
+  await expect(page.getByTestId('item-steelSword')).toHaveAccessibleName(/装備中/)
+  await expect(page.getByTestId('item-steelSword')).toBeFocused()
+
+  // 一覧が開いている間の「戻る」は、マウスで押しても一覧だけを閉じる
+  await page.keyboard.press('Space')
+  await expect(menu).toBeVisible()
+  await back.click()
+  await expect(menu).toBeHidden()
+  await expect(page.getByTestId('journal')).toBeVisible()
+  // Tab で選んだ見出しも、Enter で開ける
+  await page.getByTestId('tab-status').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('attack')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('journal')).toBeHidden()
+})
+
+test('手帳と会話を Esc で閉じると、ポーズにならず、マウスを固定して操作に戻る', async ({ page }) => {
+  // 試験用の Chromium は、固定中の Esc で固定を解かない。実際のブラウザと同じように、押し続けと離したことで解く
+  await page.addInitScript(() => {
+    for (const type of ['keydown', 'keyup'] as const) {
+      window.addEventListener(type, ({ code }) => {
+        if (code === 'Escape' && document.pointerLockElement) document.exitPointerLock()
+      }, true)
+    }
+  })
+  await placeSave(page, { ...facing(ROUTINES.keeper.stops[0]!, 2.2) })
+  await page.goto('/')
+  await resume(page)
+  const locked = () => page.evaluate(() => document.pointerLockElement?.tagName)
+  await expect.poll(locked).toBe('CANVAS')
+  for (const [key, screen] of [['KeyI', 'journal'], ['KeyE', 'dialogue']] as const) {
+    await page.keyboard.press(key)
+    await expect(page.getByTestId(screen)).toBeVisible()
+    await page.keyboard.down('Escape')
+    await expect(page.getByTestId(screen)).toBeHidden()
+    // 押し続けている間に届く繰り返し
+    await page.waitForTimeout(250)
+    await page.keyboard.down('Escape')
+    await page.keyboard.up('Escape')
+    await expect.poll(locked).toBe('CANVAS')
+    await expect(page.getByTestId('pause-menu')).toBeHidden()
+  }
+  // 操作中の Esc では、これまでどおりポーズになる
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('pause-menu')).toBeVisible()
 })
 
 test('宝箱を開けると依頼の品が手に入り、届け先が示される', async ({ page }) => {
@@ -436,8 +568,9 @@ test('宝箱を開けると依頼の品が手に入り、届け先が示され�
   // 黒の剣を手に入れるまで、均衡は画面にも手帳にも出ない
   await expect(page.getByTestId('balance')).toBeHidden()
   await page.keyboard.press('KeyI')
-  // 依頼の品は、捨てられない
+  // 依頼の品は、捨てられない。できる操作がないので、一覧も出ない
   await page.getByTestId('item-woodenBird').click()
+  await expect(page.getByTestId('item-menu')).toBeHidden()
   await expect(page.getByTestId('item-detail')).toContainText('捨てられない')
   await expect(page.getByTestId('discard')).toBeHidden()
   await page.getByTestId('tab-status').click()
@@ -445,7 +578,65 @@ test('宝箱を開けると依頼の品が手に入り、届け先が示され�
   await expect(page.getByTestId('journal-balance')).toBeHidden()
   await page.getByTestId('tab-quests').click()
   await expect(page.getByTestId('quest-woodenBird')).toHaveAttribute('data-stage', 'ready')
-  await expect(page.getByTestId('quest-woodenBird')).toContainText('リウに報告する')
+  await expect(page.getByTestId('quest-status')).toHaveText('リウに報告する')
+})
+
+test('手帳の依頼は左の一覧で選び、終えた依頼も右に詳しく出る', async ({ page }) => {
+  await placeSave(page, {
+    ...facing(SHRINES[0]!, 1.7), beastSlain: true,
+    quests: {
+      hounds: { stage: 'done', count: 5 }, marauders: { stage: 'active', count: 2 }, ruins: { stage: 'done', count: 0 },
+      woodenBird: { stage: 'active', count: 0 }, bronzeEater: { stage: 'done', count: 0 }
+    }
+  })
+  await page.goto('/')
+  await resume(page)
+  await page.keyboard.press('KeyI')
+  await page.getByTestId('tab-quests').click()
+  const detail = page.getByTestId('quest-detail')
+  const status = page.getByTestId('quest-status')
+  // 受けた依頼、終えた依頼の順に並び、最初の依頼が選ばれている
+  await expect(page.getByTestId('quest-marauders')).toBeFocused()
+  await expect(status).toHaveText('受けた依頼')
+  await expect(page.getByTestId('no-quests')).toBeHidden()
+  await expect(detail).toContainText('2 / 4')
+  await expect(detail).toContainText('頼まれたときの言葉')
+  await expect(detail).not.toContainText('果たしたときの言葉')
+  // 礼は、終えた依頼にだけ出る
+  await expect(page.getByTestId('quest-reward')).toHaveCount(0)
+  const list = (await page.getByTestId('quest-marauders').boundingBox())!
+  expect((await detail.boundingBox())!.x).toBeGreaterThan(list.x + list.width)
+  // 終えた依頼へも、そのまま下へ移れる。詳細は送らずに読める高さに収まる
+  for (const [id, title] of [['woodenBird', '木彫りの小鳥'], ['hounds', '門の外の野犬'], ['ruins', '神殿跡の刻文'], ['bronzeEater', '青銅喰い']] as const) {
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByTestId(`quest-${id}`)).toBeFocused()
+    await expect(detail.getByRole('heading')).toHaveText(title)
+    expect(await detail.evaluate((element) => {
+      const body = element.closest('[data-layer]')!
+      return body.scrollHeight - body.clientHeight
+    })).toBe(0)
+  }
+  await page.getByTestId('quest-hounds').click()
+  await expect(status).toHaveText('終えた依頼')
+  await expect(detail).toContainText('5 / 5')
+  await expect(page.getByTestId('quest-reward')).toContainText('金貨 60')
+  await expect(page.getByTestId('quest-reward')).toContainText('×2')
+  await expect(detail).toContainText('昨夜は静かだった')
+  await page.screenshot({ path: 'test-results/quests.png' })
+})
+
+test('受けた依頼がなければ、手帳に依頼はないと出て、終えた依頼はその下で選べる', async ({ page }) => {
+  await placeSave(page, { ...facing(SHRINES[0]!, 1.7), quests: { hounds: { stage: 'done', count: 5 } } })
+  await page.goto('/')
+  await resume(page)
+  await page.keyboard.press('KeyI')
+  await page.getByTestId('tab-quests').click()
+  const none = page.getByTestId('no-quests')
+  await expect(none).toHaveText('依頼はない')
+  await expect(page.getByTestId('quest-hounds')).toBeFocused()
+  expect((await none.boundingBox())!.y).toBeLessThan((await page.getByTestId('quest-hounds').boundingBox())!.y)
+  await expect(page.getByTestId('quest-detail')).toContainText('門の外の野犬')
+  await page.screenshot({ path: 'test-results/quests-done.png' })
 })
 
 test('癒やしの魔術で傷が塞がり、祠で祈ると全快して旅が記録される', async ({ page }) => {

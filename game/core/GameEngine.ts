@@ -157,7 +157,7 @@ export class GameEngine {
       this.setDevice('keyboardMouse')
       // コントローラーの操作では音の再生を許可しないブラウザがあるため、ここでも試みる
       if (this.state === 'playing') this.sound.unlock()
-    })
+    }, (command) => this.handleMenuKey(command))
     this.gamepad = new GamepadInput({
       onUsed: (kind) => this.setDevice(kind),
       onMenu: (command) => this.handleMenu(command),
@@ -440,11 +440,11 @@ export class GameEngine {
     if (this.device !== 'keyboardMouse') this.pause()
   }
 
-  /** 開始ボタンはどのメニューでも、開始、再開、やり直しとして働く。項目の選択は UI に任せる */
+  /** 開始ボタンはどのメニューでも、開始、再開、やり直しとして働く。項目の選択と、手帳の中で1つ戻ることは UI に任せる */
   private handleMenu (command: MenuCommand): void {
     const { state } = this
     if (command === 'start' && (state === 'title' || state === 'defeated')) this.continueSaved()
-    else if (command === 'start' || command === 'back') {
+    else if (command === 'start' || command === 'close' || (command === 'back' && state !== 'journal')) {
       if (state === 'title' || state === 'defeated') this.events.emit('menuCommand', command)
       else this.closeOverlay()
     } else if (state === 'journal' && command === 'previousTab') this.turnPage(-1)
@@ -469,10 +469,17 @@ export class GameEngine {
     else this.simulation.press(action)
   }
 
-  /** 手帳は、開いたキーか Esc で閉じ、別の頁のキーで頁をめくる */
+  /** 手帳の中の移動、決定、1つ戻ることは、キーボードでもコントローラーと同じに扱う。ほかの画面では、キーを元の働きのまま使う */
+  private handleMenuKey (command: MenuCommand): boolean {
+    if (this.state !== 'journal') return false
+    this.events.emit('menuCommand', command)
+    return true
+  }
+
+  /** 手帳は、開いたキーで閉じ、別の頁のキーで頁をめくる */
   private handleJournalKey (action: GameAction): void {
     const page = action === 'inventory' ? 'items' : action === 'map' ? 'map' : null
-    if (action === 'pause' || page === this.journalPage) this.closeOverlay()
+    if (page === this.journalPage) this.closeOverlay()
     else if (page) this.openJournal(page)
   }
 

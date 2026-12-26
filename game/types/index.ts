@@ -55,7 +55,7 @@ export type InputDevice = 'keyboardMouse' | GamepadKind
 export type GamepadKind = 'xbox' | 'playstation'
 
 /** コントローラーによるメニューの操作 */
-export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'start' | 'previousTab' | 'nextTab'
+export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'close' | 'start' | 'previousTab' | 'nextTab'
 
 /** prologue は新しい旅の序文、talking は会話や刻文、resting は焚き火で過ごす間の暗転、journal は手帳を開いている間 */
 export type GameState = 'title' | 'prologue' | 'playing' | 'talking' | 'resting' | 'journal' | 'paused' | 'defeated'
