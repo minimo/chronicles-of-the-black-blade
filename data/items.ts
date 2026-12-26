@@ -23,7 +23,7 @@ export interface ItemData {
 }
 
 export const ITEMS: Record<ItemId, ItemData> = {
-  ironSword: { name: '鉄の剣', kind: 'sword', power: 10, description: '破片拾いなら誰もが提げている、飾り気のない剣。' },
+  ironSword: { name: '鉄の剣', kind: 'sword', power: 10, description: '旅人なら誰もが提げている、飾り気のない剣。' },
   soldierSword: { name: '王国の長剣', kind: 'sword', power: 12, description: '滅びた王国の兵の長剣。長く櫃に眠っていたのに、刃は鈍っていない。' },
   steelSword: { name: '鋼の長剣', kind: 'sword', power: 13, price: 250, description: 'ドゥランが折り返して鍛えた幅広の刃。重さを乗せて斬れる。' },
   blackSword: {

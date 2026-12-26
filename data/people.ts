@@ -35,7 +35,7 @@ export const PEOPLE: Record<PersonId, PersonData> = {
   merchant: {
     name: 'オルベ', role: '商人', model: 'merchant', shop: 'merchant',
     greeting: {
-      even: 'やあ、破片拾いの旦那。薬は煮詰めたばかりだ。遺跡の拾い物があるなら、いい値で引き取るよ。',
+      even: 'やあ、旅の旦那。薬は煮詰めたばかりだ。遺跡の拾い物があるなら、いい値で引き取るよ。',
       law: '見てくれ、薬瓶の縁に霜みたいな結晶が付くんだ。きれいだが、触ると指が切れる。',
       chaos: '昨日しまった縄が、今朝は根を張ってた。商売あがったりだよ。',
       peace: '窪の獣を仕留めたって? これで北の道にも荷が出せる。あんた様々だ。',

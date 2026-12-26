@@ -61,7 +61,7 @@ async function askName (): Promise<void> {
       </div>
       <form v-else class="grid gap-3" @submit.prevent="emit('start', name, chosen)">
         <label class="grid gap-1.5 text-sm">
-          <span class="text-parchment-dim">冒険者の名前</span>
+          <span class="text-parchment-dim">旅人の名前</span>
           <input
             ref="field" v-model="name" data-testid="hero-name" type="text" :maxlength="NAME_LENGTH" :placeholder="DEFAULT_NAME"
             autocomplete="off" spellcheck="false"
