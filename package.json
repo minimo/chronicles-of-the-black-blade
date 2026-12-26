@@ -10,7 +10,8 @@
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck && tsc --noEmit -p tests/tsconfig.json",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "measure:duels": "vitest run --config vitest.duel.config.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

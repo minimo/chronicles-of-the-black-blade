@@ -99,6 +99,7 @@ USB か Bluetooth でつなぎ、ゲームの画面を開いた状態でどれ�
 ```bash
 npm run typecheck
 npm test
+npm run measure:duels   # 敵との自動の戦いで難しさを測り、表で出す (約1分15秒)
 npx playwright install chromium
 npm run test:e2e
 ```

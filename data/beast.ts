@@ -19,7 +19,7 @@ export interface BeastPart {
 
 /** 青銅喰い。神々の武具の破片を食べ続けて異形になった獣 */
 export const BEAST = {
-  maxHealth: 1080,
+  maxHealth: 1300,
   body: { radius: 1.05, height: 2.7 },
   /** 部位ごとの当たり判定とダメージの倍率。位置は動きから書き出した beastParts.json に従う */
   parts: [
@@ -53,12 +53,12 @@ export const BEAST = {
 
   moves: {
     // 前脚を振りかぶり、内側へ薙ぎ払う
-    swipeL: { trackUntil: 0.7, turnRate: 1.7, activeFrom: 0.85, activeTo: 1.1, duration: 1.95, damage: 26, force: 1.7 },
-    swipeR: { trackUntil: 0.7, turnRate: 1.7, activeFrom: 0.85, activeTo: 1.1, duration: 1.95, damage: 26, force: 1.7 },
+    swipeL: { trackUntil: 0.7, turnRate: 1.7, activeFrom: 0.85, activeTo: 1.1, duration: 1.95, damage: 30, force: 1.7 },
+    swipeR: { trackUntil: 0.7, turnRate: 1.7, activeFrom: 0.85, activeTo: 1.1, duration: 1.95, damage: 30, force: 1.7 },
     // 後ろに回った相手を、青銅の塊になった尾の先で打つ
-    tailSweep: { trackUntil: 0.3, turnRate: 0.6, activeFrom: 0.84, activeTo: 1.2, duration: 2.1, damage: 22, force: 1.8 },
+    tailSweep: { trackUntil: 0.3, turnRate: 0.6, activeFrom: 0.84, activeTo: 1.2, duration: 2.1, damage: 25, force: 1.8 },
     // 吼えて相手をひるませる
-    roar: { trackUntil: 0.7, turnRate: 1.2, activeFrom: 0.9, activeTo: 1.5, duration: 2.9, damage: 6, force: 1.5 }
+    roar: { trackUntil: 0.7, turnRate: 1.2, activeFrom: 0.9, activeTo: 1.5, duration: 2.9, damage: 7, force: 1.5 }
   } satisfies Record<BeastMove, object> as Record<BeastMove, {
     trackUntil: number, turnRate: number, activeFrom: number, activeTo: number, duration: number, damage: number, force: number
   }>,
@@ -88,17 +88,17 @@ export const BEAST = {
     /** 走り出してからこの時間が過ぎ、速さがこの割合を割ったら、何かにぶつかったとみなす */
     blockedAfter: 0.35, blockedRatio: 0.35,
     stop: 1.25, stopDistance: 2.6,
-    damage: 32, force: 2.4, radius: 1,
+    damage: 37, force: 2.4, radius: 1,
     /** 足音を鳴らす間隔 (秒) */
     stride: 0.36
   },
 
   /** ひるむまでに耐えられるダメージと、回復する速さ (1秒あたり) */
-  poise: { limit: 95, recovery: 6, duration: 0.75 },
+  poise: { limit: 114, recovery: 6, duration: 0.75 },
   /** 攻撃を弾かれたとき、よろける時間 (秒)。ひるみの演技の長さに合わせる。巨体は押されない */
   reel: { duration: 0.75, knockback: 0 },
   /** 脚に溜まったダメージが limit を超えると倒れる。倒れるたびに growth 倍だけ耐えるようになる */
-  topple: { limit: 78, growth: 1.35, recovery: 2.5, duration: 5.2, impactAt: 0.85, damageRatio: 1.25 },
+  topple: { limit: 94, growth: 1.35, recovery: 2.5, duration: 5.2, impactAt: 0.85, damageRatio: 1.25 },
 
   simultaneous: 1,
   acceleration: 7,
