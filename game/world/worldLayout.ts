@@ -1,10 +1,10 @@
 import { ROOM_MODELS } from '../../data/dwellings'
-import { depthInside, distanceToPath, HOMESTEADS, PATHS, PEN_AREAS, PLOTS } from '../../data/homesteads'
-import { RELICS } from '../../data/places'
+import { depthInside, distanceToPath, gatherHomesteads } from '../../data/homesteads'
+import type { ChestId, InscriptionId } from '../../data/places'
 import rockHulls from '../../data/rockHulls.json'
 import structureParts from '../../data/structureParts.json'
 import structureSolids from '../../data/structureSolids.json'
-import { RUINS, WORLD, type BlockSpec, type Placement, type RampSpec, type Solid } from '../../data/world'
+import { WORLD, type BlockSpec, type Placement, type RampSpec, type Solid } from '../../data/world'
 import { createRandom, lerp, localToWorld, wrapAngle } from '../core/math'
 import type { PhysicsWorld } from '../systems/PhysicsWorld'
 import type { Vec3, Vec3Tuple } from '../types'
@@ -106,9 +106,8 @@ export interface WorldLayout {
   /** 街道の祠に納めた小さな女神像 */
   idols: PlacedObject[]
   masonry: PlacedObject[]
-  /** 宝箱と石板。並びは data/places.ts の順 */
-  chests: PlacedObject[]
-  tablets: PlacedObject[]
+  chests: (PlacedObject & { id: ChestId })[]
+  tablets: (PlacedObject & { id: InscriptionId })[]
   rooms: Room[]
   doorways: Doorway[]
   /** 煙の出る所 */
@@ -141,30 +140,36 @@ const SOLIDS = { ...structureSolids, ...WORLD.solids } as unknown as Record<stri
 
 /** 乱数で決まる配置を含め、描画と物理の両方が参照する配置を確定する */
 export function createWorldLayout (terrain: Terrain): WorldLayout {
+  const { county } = terrain
+  const { ruins } = county
   const place = (list: readonly Placement[]) => list.map((item) => placeObject(terrain, item))
-  const sites = Object.fromEntries(Object.entries({ ...WORLD.sites, shrines: RELICS.shrines }).map(([name, list]) => [name, place(list)]))
-  const yards = Object.fromEntries(Object.entries(HOMESTEADS).map(([name, { structures }]) => [`${name}Yard`, place(structures)]))
-  const furnishings = place(WORLD.furnishings)
-  const masonry = place(WORLD.masonry)
-  // 像の当たり判定は、それを納める祠が兼ねる
-  const idols = place(RELICS.idols).map((idol) => ({ ...idol, solid: null }))
-  const chests = place(RELICS.chests)
-  const tablets = place(RELICS.tablets)
-  const blocks = [...RUINS.walls, RUINS.platform, ...RUINS.stairs]
+  const shrines = county.shrines.map(({ x, z, yaw }) => ({ model: 'shrine', x, z, yaw, sink: 0.05 }))
+  const sites = Object.fromEntries(Object.entries({ ...county.sites, shrines }).map(([name, list]) => [name, place(list)]))
+  const yards = Object.fromEntries(Object.entries(county.homesteads).map(([name, { structures }]) => [`${name}Yard`, place(structures)]))
+  const { plots, pens, paths } = gatherHomesteads(county.homesteads)
+  const furnishings = place(county.furnishings)
+  const masonry = place(county.masonry)
+  // 祠の中の小さな女神像。広場の像と同じ形で、当たり判定はそれを納める祠が兼ねる
+  const idols = place(county.shrines.map(({ x, z, yaw }) =>
+    ({ model: 'statue', x: x + Math.sin(yaw) * 0.03, z: z + Math.cos(yaw) * 0.03, yaw, scale: 0.34, sink: -0.44 }))).map((idol) => ({ ...idol, solid: null }))
+  const chests = Object.entries(county.chests).map(([id, { x, z, yaw }]) => ({ id: id as ChestId, ...placeObject(terrain, { model: 'chest', x, z, yaw }) }))
+  const tablets = Object.entries(county.inscriptions).map(([id, { x, z, yaw }]) =>
+    ({ id: id as InscriptionId, ...placeObject(terrain, { model: 'tablet', x, z, yaw, sink: 0.04 }) }))
+  const blocks = ruins ? [...ruins.walls, ruins.platform, ...ruins.stairs] : []
   const objects = [...Object.values(sites).flat(), ...furnishings, ...masonry, ...chests, ...tablets]
-  const isCleared = ({ x, z }: { x: number, z: number }) => WORLD.cleared.some((area) => Math.hypot(x - area.x, z - area.z) < area.radius)
+  const isCleared = ({ x, z }: { x: number, z: number }) => county.cleared.some((area) => Math.hypot(x - area.x, z - area.z) < area.radius)
   const isFree = createSpaceCheck(
-    terrain, blocks, objects.filter(({ position }) => !isCleared(position)), WORLD.torches.filter((torch) => !isCleared(torch))
+    terrain, blocks, objects.filter(({ position }) => !isCleared(position)), county.torches.filter((torch) => !isCleared(torch))
   )
   // 暮らしの設備は、木と岩の並びが決まった後で置く。初めから避けて並べると、離れた森や岩の並びまで変わってしまう
   const late = Object.values(yards).flat()
   const isOpen = (spot: { x: number, z: number }) => !isCleared(spot) &&
     !late.some(({ position, reach }) => Math.hypot(position.x - spot.x, position.z - spot.z) < reach + YARD_MARGIN) &&
-    [...PLOTS, ...PEN_AREAS].every((area) => depthInside(area, spot.x, spot.z) < -YARD_MARGIN) &&
-    PATHS.every((path) => distanceToPath(path, spot.x, spot.z) > YARD_MARGIN)
-  const buildings = Object.entries({ ...WORLD.sites }).flatMap(([name, list]) => list.map((spec, i) => ({ spec, placed: sites[name]![i]! })))
+    [...plots, ...pens].every((area) => depthInside(area, spot.x, spot.z) < -YARD_MARGIN) &&
+    paths.every((path) => distanceToPath(path, spot.x, spot.z) > YARD_MARGIN)
+  const buildings = Object.entries(county.sites).flatMap(([name, list]) => list.map((spec, i) => ({ spec, placed: sites[name]![i]! })))
   const rooms = buildings.flatMap(({ spec, placed }) => createRoom(spec, placed))
-  const random = createRandom(WORLD.rocks.seed)
+  const random = createRandom(county.rocks.seed)
   return {
     blocks, furnishings, idols, masonry, chests, tablets, rooms,
     sites: { ...sites, ...yards },
@@ -182,8 +187,8 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
       .filter(({ position }) => isOpen(position)),
     footprints: [
       ...blocks.map(({ x, z, width, depth, yaw = 0 }) => ({ x, z, width, depth, yaw })),
-      ...RUINS.pillars.map(({ x, z, radius }) => ({ x, z, width: radius * 2, depth: radius * 2, yaw: 0 })),
-      { x: RUINS.ramp.x, z: RUINS.ramp.z, width: RUINS.ramp.width, depth: RUINS.ramp.length, yaw: 0 },
+      ...(ruins?.pillars ?? []).map(({ x, z, radius }) => ({ x, z, width: radius * 2, depth: radius * 2, yaw: 0 })),
+      ...(ruins ? [{ x: ruins.ramp.x, z: ruins.ramp.z, width: ruins.ramp.width, depth: ruins.ramp.length, yaw: 0 }] : []),
       ...[...objects, ...late].flatMap(footprintsOf)
     ]
   }
@@ -264,23 +269,24 @@ type SpaceCheck = (x: number, z: number, road: number, structure: number) => boo
 function createSpaceCheck (
   terrain: Terrain, blocks: readonly BlockSpec[], objects: readonly PlacedObject[], torches: readonly { x: number, z: number }[]
 ): SpaceCheck {
-  const { pillars, ramp } = RUINS
-  const points = [...pillars, ...torches, WORLD.spawn]
+  const { ruins, spawn } = terrain.county
+  const points = [...(ruins?.pillars ?? []), ...torches, spawn]
   return (x, z, road, structure) => {
     if (terrain.roads.distanceTo(x, z) < road) return false
     if (objects.some(({ position, reach }) => Math.hypot(x - position.x, z - position.z) < reach + structure)) return false
-    if (Math.hypot(x, z) > 60) return points.every((point) => Math.hypot(x - point.x, z - point.z) >= 1 + structure)
+    if (points.some((point) => Math.hypot(x - point.x, z - point.z) < 1 + structure)) return false
+    if (!ruins || Math.hypot(x - ruins.x, z - ruins.z) > ruins.radius) return true
     return !blocks.some((block) =>
       Math.abs(x - block.x) < block.width / 2 + structure && Math.abs(z - block.z) < block.depth / 2 + structure
-    ) && points.every((point) => Math.hypot(x - point.x, z - point.z) >= 1 + structure) &&
-      Math.hypot(x - ramp.x, z - ramp.z) >= ramp.length + structure
+    ) && Math.hypot(x - ruins.ramp.x, z - ruins.ramp.z) >= ruins.ramp.length + structure
   }
 }
 
 function placeTrees (terrain: Terrain, isFree: SpaceCheck): TreePlacement[] {
-  const { seed, groves, spacing, maxSlope, scale, clearance, open } = WORLD.forests
+  const { spacing, maxSlope, scale, clearance } = WORLD.forests
+  const { seed, groves, open } = terrain.county.forests
   const random = createRandom(seed)
-  const limit = WORLD.terrain.rim.start
+  const limit = terrain.rim.start
   const trees: TreePlacement[] = []
   for (const { x: gx, z: gz, radius, count } of groves) {
     let placed = 0
@@ -308,8 +314,9 @@ function placeTrees (terrain: Terrain, isFree: SpaceCheck): TreePlacement[] {
 }
 
 function placeRocks (terrain: Terrain, random: () => number, isFree: SpaceCheck): RockPlacement[] {
-  const { count, spacing, radius, clearance } = WORLD.rocks
-  const limit = WORLD.terrain.rim.start
+  const { spacing, radius, clearance } = WORLD.rocks
+  const { count } = terrain.county.rocks
+  const limit = terrain.rim.start
   const centers: { x: number, z: number }[] = []
   const rocks: RockPlacement[] = []
   for (let attempt = 0; attempt < count * 8 && rocks.length < count; attempt++) {
@@ -326,19 +333,23 @@ function placeRocks (terrain: Terrain, random: () => number, isFree: SpaceCheck)
 
 /** 外周の斜面に大岩を埋め、岩壁らしい輪郭を作る */
 function placeCrags (terrain: Terrain, random: () => number): RockPlacement[] {
-  return WORLD.rocks.crags.flatMap(({ count, from, to, sink, scale }) => Array.from({ length: count }, (_, i) => {
-    const along = ((i + random() * 0.7) / count) * 8
-    const edge = lerp(from, to, random())
-    const side = Math.floor(along / 2)
-    const offset = ((along % 2) - 1) * edge
-    const [x, z] = side === 0 ? [offset, -edge] : side === 1 ? [edge, offset] : side === 2 ? [-offset, edge] : [-edge, -offset]
-    return createRock(terrain, random, x, z, lerp(scale.min, scale.max, random()) * 2, sink, true)
-  }))
+  const half = terrain.size / 2
+  return WORLD.rocks.crags.flatMap(({ density, from, to, sink, scale }) => {
+    const count = Math.round(terrain.size * 4 * density)
+    return Array.from({ length: count }, (_, i) => {
+      const along = ((i + random() * 0.7) / count) * 8
+      const edge = lerp(half - from, half - to, random())
+      const side = Math.floor(along / 2)
+      const offset = ((along % 2) - 1) * edge
+      const [x, z] = side === 0 ? [offset, -edge] : side === 1 ? [edge, offset] : side === 2 ? [-offset, edge] : [-edge, -offset]
+      return createRock(terrain, random, x, z, lerp(scale.min, scale.max, random()) * 2, sink, true)
+    })
+  })
 }
 
-/** 急な丘や、ねぐらを囲む壁を岩で覆う。opening は南に開けておく角度 */
+/** 急な丘や、ねぐらを囲む壁を岩で覆う */
 function placeOutcrops (terrain: Terrain, random: () => number): RockPlacement[] {
-  return WORLD.rocks.outcrops.flatMap(({ x, z, count, from, to, sink, scale, opening }) => Array.from({ length: count }, (_, i) => {
+  return terrain.county.rocks.outcrops.flatMap(({ x, z, count, from, to, sink, scale, opening }) => Array.from({ length: count }, (_, i) => {
     const spread = i * 2.4 + random() * 0.8
     const angle = opening > 0 ? lerp(opening, Math.PI * 2 - opening, (i + random() * 0.6) / count) : spread
     const away = lerp(from, to, opening > 0 ? random() : Math.sqrt((i + 0.5) / count))
@@ -401,10 +412,10 @@ export function buildWorldColliders (physics: PhysicsWorld, terrain: Terrain, la
     )
   }
 
-  const { ramp, pillars } = RUINS
-  const { torches, torch, forests } = WORLD
-  physics.addConvexHull(createRampPoints(ramp, terrain.heightAt(ramp.x, ramp.z)))
-  for (const pillar of pillars) {
+  const { ruins, torches } = terrain.county
+  const { torch, forests } = WORLD
+  if (ruins) physics.addConvexHull(createRampPoints(ruins.ramp, terrain.heightAt(ruins.ramp.x, ruins.ramp.z)))
+  for (const pillar of ruins?.pillars ?? []) {
     const y = terrain.heightAt(pillar.x, pillar.z) + pillar.height / 2
     physics.addCylinder({ x: pillar.x, y, z: pillar.z }, pillar.radius, pillar.height)
   }

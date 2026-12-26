@@ -1,9 +1,8 @@
 import {
   DoubleSide, Euler, Group, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3, type BufferGeometry, type IUniform, type MeshStandardMaterial
 } from 'three'
-import { RELICS } from '../../data/places'
+import type { Ruins } from '../../data/county'
 import { PALETTE } from '../../data/rendering'
-import { RUINS, WORLD } from '../../data/world'
 import { createRandom, lerp, smoothstep, valueNoise } from '../core/math'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import { createClothMaterial } from '../rendering/clothMaterial'
@@ -16,12 +15,15 @@ import { createRampPoints } from './worldLayout'
 /** 宝箱と石板のまわりで、瓦礫を置かない半径 (m) */
 const CLEARING = 1.1
 
-/** 原点にある石造りの遺跡。広間、柱の輪、基壇、瓦礫、垂れ幕 */
+/** 石造りの遺跡。広間、柱の輪、基壇、瓦礫、垂れ幕 */
 export class RuinsView {
   readonly object = new Group()
-  private readonly random = createRandom(WORLD.seed + 1)
+  private readonly random: () => number
 
-  constructor (private readonly terrain: Terrain, private readonly assets: GameAssets, private readonly time: IUniform<number>) {
+  constructor (
+    private readonly ruins: Ruins, private readonly terrain: Terrain, private readonly assets: GameAssets, private readonly time: IUniform<number>
+  ) {
+    this.random = createRandom(terrain.county.seed + 1)
     this.addStonework()
     this.addBanners()
   }
@@ -35,7 +37,7 @@ export class RuinsView {
   }
 
   private addStonework (): void {
-    const { walls, platform, stairs, pillars, ramp } = RUINS
+    const { walls, platform, stairs, pillars, ramp } = this.ruins
     const { wall, floor } = this.assets
     const height = (x: number, z: number) => this.terrain.heightAt(x, z)
     const parts = [
@@ -75,7 +77,7 @@ export class RuinsView {
 
   /** 壁と折れた柱の足元に転がる石。小さいため当たり判定は持たない */
   private createRubble (): BufferGeometry[] {
-    const { walls, pillars, rubble } = RUINS
+    const { walls, pillars, rubble } = this.ruins
     const random = this.random
     const stone = (x: number, z: number, size: number): BufferGeometry => {
       const width = size * lerp(0.8, 1.5, random())
@@ -86,7 +88,8 @@ export class RuinsView {
       const y = this.terrain.heightAt(x, z) - size * 0.22
       return geometry.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), tilt, new Vector3(1, 1, 1)))
     }
-    const relics = [...RELICS.chests, ...RELICS.tablets]
+    const { chests, inscriptions } = this.terrain.county
+    const relics = [...Object.values(chests), ...Object.values(inscriptions)]
     const scattered = (count: number, at: () => [number, number]) => Array.from({ length: count }, () => {
       const [x, z] = at()
       const geometry = stone(x, z, lerp(rubble.size.min, rubble.size.max, random() ** 2.2))
@@ -117,7 +120,7 @@ export class RuinsView {
 
   private addBanners (): void {
     const material = createClothMaterial(this.assets.cloth, { color: PALETTE.banner, hem: 1, wind: { time: this.time, length: 2.3 } })
-    for (const { x, z, y } of RUINS.banners) {
+    for (const { x, z, y } of this.ruins.banners) {
       this.addMesh(createBannerGeometry(1, 2.3, x), material).position.set(x, y - 0.5, z)
     }
   }

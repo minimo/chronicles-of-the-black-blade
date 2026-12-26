@@ -10,7 +10,6 @@ import type { QuestId } from '../../data/quests'
 import { RENDERING } from '../../data/rendering'
 import { REST, type RestChoice } from '../../data/rest'
 import { SIMULATION } from '../../data/simulation'
-import { WORLD } from '../../data/world'
 import { AdventurerView } from '../entities/AdventurerView'
 import type { CharacterView } from '../entities/CharacterView'
 import type { Enemy } from '../entities/Enemy'
@@ -129,7 +128,7 @@ export class GameEngine {
     root: string
   ) {
     this.settings = { ...settings }
-    this.sound = new SoundSystem(assets.sounds, root)
+    this.sound = new SoundSystem(assets.sounds, root, simulation.county.halls)
     this.sound.setVolumes(settings)
     const { terrain, layout, physics, enemies, villagers, livestock, doors, player } = simulation
     simulation.host = { converse: (dialogue) => this.converse(dialogue), save: () => this.save() }
@@ -148,7 +147,7 @@ export class GameEngine {
     )
 
     this.camera = new FollowCamera(physics, (x, z) => terrain.heightAt(x, z))
-    this.camera.snapTo(player.body.position, WORLD.spawn.yaw)
+    this.camera.snapTo(player.body.position, simulation.county.spawn.yaw)
 
     this.keyboard = new KeyboardMouseInput(canvas, (locked) => {
       // Esc によるマウス固定の解除は keydown が届かないため、ここで停止する
@@ -404,7 +403,7 @@ export class GameEngine {
 
   private reset (): void {
     this.simulation.reset()
-    this.settle(WORLD.spawn.yaw)
+    this.settle(this.simulation.county.spawn.yaw)
   }
 
   /** 進行を入れ替えた後、表示の側に残っている前の旅の状態を捨てる */

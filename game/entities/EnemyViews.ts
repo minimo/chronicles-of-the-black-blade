@@ -31,7 +31,7 @@ export class EnemyViews {
 
   constructor (private readonly enemies: readonly Enemy[], assets: GameAssets, footing: Footing) {
     this.views = enemies.map((enemy, i) => createView(enemy, i, assets, footing))
-    this.object.add(...this.views.map((view) => view.object))
+    for (const { object } of this.views) this.object.add(object)
   }
 
   update (dt: number, alpha: number, camera: PerspectiveCamera, focus: Vec3): void {

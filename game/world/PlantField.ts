@@ -157,7 +157,7 @@ export class PlantField {
         position.set(x, y - 0.03, z), turn.setFromAxisAngle(UP, random() * 6.28), scale.set(size, size * lerp(0.8, 1.25, random()), size)
       )
       mesh.setMatrixAt(total, matrix)
-      mesh.setColorAt(total, grassToneAt(x, z, color).multiplyScalar(0.6 + random() * 0.4))
+      mesh.setColorAt(total, grassToneAt(this.terrain.county.altars, x, z, color).multiplyScalar(0.6 + random() * 0.4))
       total++
     }
     mesh.instanceMatrix.needsUpdate = true
@@ -168,7 +168,7 @@ export class PlantField {
   }
 
   private isInside (x: number, z: number): boolean {
-    return Math.max(Math.abs(x), Math.abs(z)) < WORLD.terrain.rim.end
+    return Math.max(Math.abs(x), Math.abs(z)) < this.terrain.rim.end
   }
 }
 
@@ -205,7 +205,7 @@ class Undergrowth {
       { names: ['shrub0', 'shrub1', 'shrub2'], size: [0.6, 1.1], sway: 0.08, swayHeight: 1.8, castShadow: true, accept: inWoods, ...shrubs }
     ]
     const random = createRandom(seed + 5)
-    const half = WORLD.terrain.rim.start
+    const { county: { altars }, rim: { start: half } } = terrain
     for (const { names, density, size, sway, swayHeight, castShadow, maxSlope, accept } of kinds) {
       const materials = new Map<MeshStandardMaterial, MeshStandardMaterial>()
       for (const name of names) {
@@ -227,7 +227,7 @@ class Undergrowth {
               new Vector3(x, terrain.heightAt(x, z) - 0.02, z), new Quaternion().setFromAxisAngle(UP, random() * 6.28),
               new Vector3(scale, scale, scale)
             ),
-            color: grassToneAt(x, z, new Color()).multiplyScalar(1.3 * (0.6 + random() * 0.4))
+            color: grassToneAt(altars, x, z, new Color()).multiplyScalar(1.3 * (0.6 + random() * 0.4))
           })
         }
         const pool = new InstancePool(geometry, foliage, items, { range: viewDistance, capacity: 700 })

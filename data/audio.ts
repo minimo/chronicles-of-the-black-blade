@@ -1,8 +1,7 @@
 import type { AltarId } from './balance'
 import type { SpellId } from './magic'
-import { ALTARS } from './places'
 import type table from './soundBank.json'
-import { SITES, type EnemyKind } from './world'
+import type { EnemyKind } from './world'
 
 /** 束にまとめた音の名前。tools/assets/build_sounds.py が作る */
 export type CueName = keyof typeof table.cues
@@ -55,14 +54,7 @@ export const AUDIO = {
   /** 火の音。同時に鳴らす数、届く距離 (m)、焚き火、たいまつ、家の炉の大きさ */
   fire: { voices: 3, range: 17, campfire: 0.62, torch: 0.2, hearth: 0.24 },
 
-  /** 石に囲まれた場所。残響を足し、低い持続音の曲に替える */
-  halls: [
-    { x: 0, z: -8, radius: 26, echo: 0.3 },
-    { ...SITES.fort, radius: 17, echo: 0.16 },
-    { ...SITES.lair, radius: 34, echo: 0.24 },
-    { x: ALTARS.chaos.x, z: ALTARS.chaos.z, radius: 24, echo: 0.2 }
-  ],
-  /** open は、開けた所でも岩壁から返ってくるわずかな響き */
+  /** 残響。fade は石に囲まれた場所の縁で効き始める幅 (m)、open は、開けた所でも岩壁から返ってくるわずかな響き */
   echo: { seconds: 1.7, fade: 8, open: 0.05 },
 
   /** 弦の音を録った高さ (Hz)。ほかの高さは、速さを変えて鳴らす */

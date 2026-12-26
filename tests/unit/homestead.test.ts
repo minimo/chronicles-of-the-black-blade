@@ -1,15 +1,18 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { GRAUEN } from '../../data/counties/grauen'
+import { HOMESTEADS } from '../../data/counties/grauen/homesteads'
 import { ABANDONED, DOOR } from '../../data/dwellings'
-import { CROPS, depthInside, HOMESTEADS, PEN_AREAS, PLOTS } from '../../data/homesteads'
+import { CROPS, depthInside, gatherHomesteads } from '../../data/homesteads'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
-import { SETTLEMENTS, WORLD } from '../../data/world'
+import { WORLD } from '../../data/world'
 import { localToWorld, wrapAngle } from '../../game/core/math'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
 import type { CombatEvent } from '../../game/systems/combatEvents'
 import { roomAt, type Room } from '../../game/world/worldLayout'
 
 const DT = SIMULATION.fixedStep
+const { plots: PLOTS, pens: PEN_AREAS } = gatherHomesteads(HOMESTEADS)
 const STILL: StepIntent = { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }
 
 let sim: Simulation
@@ -114,11 +117,11 @@ describe('建物の中', () => {
 })
 
 describe('畑と設備', () => {
-  const insideOf = ({ x, z }: { x: number, z: number }) => SETTLEMENTS.some((place) => Math.hypot(place.x - x, place.z - z) < place.radius + 16)
+  const insideOf = ({ x, z }: { x: number, z: number }) => GRAUEN.settlements.some((place) => Math.hypot(place.x - x, place.z - z) < place.radius + 16)
 
   it('どの集落にも、水、火、畑、家畜の設備がそろっている', () => {
     for (const [name, { structures, plots, pens }] of Object.entries(HOMESTEADS)) {
-      const models = [...structures, ...WORLD.sites[name]!].map(({ model }) => model)
+      const models = [...structures, ...GRAUEN.sites[name]!].map(({ model }) => model)
       for (const needed of ['well', 'washtub', 'clothesline', 'outhouse', 'coop', 'trough']) expect(models, name).toContain(needed)
       expect(models.some((model) => model === 'oven' || model === 'kiln'), name).toBe(true)
       expect(plots.length, name).toBeGreaterThan(0)

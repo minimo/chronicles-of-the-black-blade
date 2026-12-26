@@ -1,4 +1,5 @@
-import { PLOTS } from '../../data/homesteads'
+import { GRAUEN } from '../../data/counties/grauen'
+import { gatherHomesteads } from '../../data/homesteads'
 import type { Stop } from '../../data/routines'
 import { SIMULATION } from '../../data/simulation'
 import { PathFinder } from '../../game/ai/PathFinder'
@@ -30,14 +31,14 @@ export interface Settlement {
 /** 住人と戸だけを動かす世界。3つの集落を一度に、敵や主人公なしで確かめる */
 export async function createSettlement (): Promise<Settlement> {
   const physics = await PhysicsWorld.create(DT)
-  const terrain = new Terrain()
+  const terrain = new Terrain(GRAUEN)
   const layout = createWorldLayout(terrain)
   buildWorldColliders(physics, terrain, layout)
   const doors = layout.doorways.map((doorway) => new Door(physics, doorway, () => {}))
   physics.step()
-  const finder = new PathFinder(physics, (x, z) => terrain.heightAt(x, z), PLOTS)
+  const finder = new PathFinder(physics, (x, z) => terrain.heightAt(x, z), gatherHomesteads(GRAUEN.homesteads).plots)
   const fed: Stop[] = []
-  const villagers = createVillagers(physics, finder, layout.rooms, createRandom(5), (stop) => { if (stop.herd) fed.push(stop) })
+  const villagers = createVillagers(physics, finder, GRAUEN.residents, layout.rooms, createRandom(5), (stop) => { if (stop.herd) fed.push(stop) })
   const clock = new Clock()
   villagers.forEach((villager) => villager.reset(clock.hour))
   physics.step()

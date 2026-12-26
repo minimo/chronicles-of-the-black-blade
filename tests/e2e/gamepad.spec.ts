@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ROUTINES } from '../../data/routines'
+import { ROUTINES } from '../../data/counties/grauen/routines'
 import { facing, placeSave } from './savedGame'
 
 // 実機の代わりに、ブラウザが返すコントローラーの状態を差し替えて確認する

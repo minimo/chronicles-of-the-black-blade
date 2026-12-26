@@ -1,6 +1,7 @@
 import {
   AUDIO, CHANT_SOUNDS, GATHER_SOUND, HIDES, PRAYER_SOUNDS, SOUNDS, VOICES, WORK_SOUNDS, type Ground, type Layer, type Note, type Walker
 } from '../../data/audio'
+import type { County } from '../../data/county'
 import { SPELLS } from '../../data/magic'
 import type { EnemyKind } from '../../data/world'
 import { Ambience, type Surroundings } from '../audio/Ambience'
@@ -50,7 +51,8 @@ export class SoundSystem {
   /** 最後に敵が倒れた時刻 */
   private lastDeath = -Infinity
 
-  constructor (private readonly bank: SoundBank, private readonly root: string) {}
+  /** halls は、残響の付く石に囲まれた場所 */
+  constructor (private readonly bank: SoundBank, private readonly root: string, private readonly halls: County['halls']) {}
 
   /** ブラウザの制限により、ユーザー操作の中で呼ぶ */
   unlock (): void {
@@ -85,7 +87,7 @@ export class SoundSystem {
       this.applyVolumes()
     }
     stage.setListener(scape.listener, scape.yaw)
-    const hall = Math.max(0, ...AUDIO.halls.map(({ x, z, radius, echo }) =>
+    const hall = Math.max(0, ...this.halls.map(({ x, z, radius, echo }) =>
       echo * clamp((radius - Math.hypot(scape.listener.x - x, scape.listener.z - z)) / AUDIO.echo.fade, 0, 1)))
     stage.setEcho(Math.max(hall, AUDIO.echo.open * (1 - scape.indoors)))
     this.ambience?.update(dt, scape)

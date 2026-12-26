@@ -30,7 +30,7 @@ export interface PersonData {
   shop?: 'merchant' | 'smith'
 }
 
-/** 住人の名前と言葉。1日の過ごし方は data/routines.ts に書く */
+/** 住人の名前と言葉。1日の過ごし方は、住む郡の routines.ts に書く */
 export const PEOPLE: Record<PersonId, PersonData> = {
   merchant: {
     name: 'オルベ', role: '商人', model: 'merchant', shop: 'merchant',

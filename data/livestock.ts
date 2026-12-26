@@ -1,5 +1,4 @@
-import { PENS, type PenId } from './homesteads'
-import { SITES } from './world'
+import { BAY, type PenSpec } from './homesteads'
 
 export type LivestockKind = 'cow' | 'sheep' | 'goat' | 'chicken'
 
@@ -44,12 +43,10 @@ export const LIVESTOCK: Record<LivestockKind, Species> = {
   }
 }
 
-export type HerdId = PenId | 'villageHens' | 'axeRestHens' | 'wheelRutsHens'
-
-/** 群れの居場所。margin は囲いの縁から残す幅 (m) */
+/** 群れの居場所 */
 export interface Herd {
-  /** 囲いの名前。放し飼いの鶏は、集落の名前から付ける */
-  id: HerdId
+  /** 住人が餌をやる群れを指すための名前。郡の中で重ならないようにする */
+  id: string
   kind: LivestockKind
   count: number
   x: number
@@ -58,20 +55,9 @@ export interface Herd {
   reach: readonly [number, number]
 }
 
-const BAY = 3.15
-const inPen = (kind: LivestockKind, count: number, id: PenId, margin: number): Herd => {
-  const { x, z, bays } = PENS[id]
-  return { id, kind, count, x, z, reach: [(bays[0] * BAY) / 2 - margin, (bays[1] * BAY) / 2 - margin] }
-}
-const loose = (id: HerdId, site: { x: number, z: number }, dx: number, dz: number, count: number, reach: Herd['reach']): Herd =>
-  ({ id, kind: 'chicken', count, x: site.x + dx, z: site.z + dz, reach })
-
-/** 家畜の居場所。鶏だけは囲わず、小屋の周りで放し飼いにする */
-export const HERDS: readonly Herd[] = [
-  inPen('sheep', 4, 'villageSheep', 1.3), inPen('cow', 2, 'villageCattle', 1.9), loose('villageHens', SITES.village, 11.4, 19.4, 5, [2.6, 2.2]),
-  inPen('goat', 2, 'axeRestGoats', 1.2), loose('axeRestHens', SITES.axeRest, -0.6, 18.4, 3, [1.9, 1.7]),
-  inPen('cow', 2, 'wheelRutsCattle', 1.9), loose('wheelRutsHens', SITES.wheelRuts, 12.2, 18, 3, [2, 1.7])
-]
+/** 囲いの中の群れ。margin は囲いの縁から残す幅 (m) */
+export const penned = (id: string, { x, z, bays }: PenSpec, kind: LivestockKind, count: number, margin: number): Herd =>
+  ({ id, kind, count, x, z, reach: [(bays[0] * BAY) / 2 - margin, (bays[1] * BAY) / 2 - margin] })
 
 export const HERDING = {
   seed: 53,

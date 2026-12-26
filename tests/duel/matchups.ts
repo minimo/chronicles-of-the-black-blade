@@ -1,5 +1,6 @@
+import { ENEMIES } from '../../data/counties/grauen/enemies'
 import type { ItemId } from '../../data/items'
-import { WORLD, type EnemyKind } from '../../data/world'
+import type { EnemyKind } from '../../data/world'
 import type { Habits, Matchup } from './duelist'
 
 /** 開けた草地で、横に並んだ敵と向かい合う */
@@ -11,7 +12,7 @@ export function meadow (kind: EnemyKind, count: number, habits: Habits): Matchup
   }
 }
 
-const den = WORLD.enemies.find(({ kind }) => kind === 'beast')!
+const den = ENEMIES.find(({ kind }) => kind === 'beast')!
 
 /** 青銅喰いのねぐらへ、開いた側から入る */
 export function lair (habits: Habits, gear?: readonly ItemId[]): Matchup {

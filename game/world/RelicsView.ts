@@ -2,7 +2,7 @@ import {
   BoxGeometry, CanvasTexture, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, type BufferGeometry,
   type IUniform, type Material, type Points
 } from 'three'
-import { CHESTS, INSCRIPTIONS, type ChestId } from '../../data/places'
+import { CHESTS, type ChestId } from '../../data/places'
 import { damp, createRandom, smoothstep, valueNoise } from '../core/math'
 import type { GameAssets, ModelPart } from '../rendering/AssetLibrary'
 import type { Vec3 } from '../types'
@@ -108,8 +108,8 @@ export class RelicsView {
   private readonly places: { object: Group, x: number, z: number }[] = []
 
   constructor (layout: WorldLayout, private readonly assets: GameAssets, stone: Material, time: IUniform<number>) {
-    this.chests = (Object.keys(CHESTS) as ChestId[]).map((id, i) => this.addChest(id, layout.chests[i]!, time))
-    Object.keys(INSCRIPTIONS).forEach((_, i) => this.addTablet(layout.tablets[i]!, i, stone))
+    this.chests = layout.chests.map((chest) => this.addChest(chest, time))
+    layout.tablets.forEach((tablet, i) => this.addTablet(tablet, i, stone))
   }
 
   update (dt: number, eye: Vec3, opened: ReadonlySet<ChestId>): void {
@@ -138,7 +138,7 @@ export class RelicsView {
     }
   }
 
-  private addChest (id: ChestId, placed: PlacedObject, time: IUniform<number>): Chest {
+  private addChest ({ id, ...placed }: WorldLayout['chests'][number], time: IUniform<number>): Chest {
     const group = this.place(placed)
     const lid = new Group()
     lid.position.set(0, HINGE.y, HINGE.z)

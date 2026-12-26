@@ -1,6 +1,8 @@
 import {
   Color, DoubleSide, MeshStandardMaterial, ShaderChunk, Vector2, type IUniform, type Texture, type WebGLProgramParametersWithUniforms
 } from 'three'
+import type { AltarId } from '../../data/balance'
+import type { County } from '../../data/county'
 import { PALETTE } from '../../data/rendering'
 import { WORLD } from '../../data/world'
 import type { GameAssets, Surface } from '../rendering/AssetLibrary'
@@ -68,17 +70,25 @@ export function createStoneMaterial (surface: Surface, brightness: number): Mesh
   return material
 }
 
-/** 二つの祭壇の力が、地面を染める範囲 */
-const INFLUENCE = Object.entries(WORLD.influence).map(([name, { x, z, inner, outer }]) => `
-  float ${name}Influence (vec2 place) {
-    return smoothstep(${outer.toFixed(1)}, ${inner.toFixed(1)}, distance(place, vec2(${x.toFixed(1)}, ${z.toFixed(1)})));
-  }`).join('')
+const ALTAR_IDS: readonly AltarId[] = ['law', 'chaos']
+
+/** 祭壇の力が、地面を染める範囲。祭壇のない郡では染まらない */
+const influenceOf = (altars: County['altars']): string => ALTAR_IDS.map((id) => {
+  const altar = altars[id]
+  return `
+  float ${id}Influence (vec2 place) {
+    return ${altar ? `smoothstep(${altar.influence.outer.toFixed(1)}, ${altar.influence.inner.toFixed(1)}, distance(place, vec2(${altar.x.toFixed(1)}, ${altar.z.toFixed(1)})))` : '0.0'};
+  }`
+}).join('')
 
 /**
  * 5種類の地面を、高さの差で噛み合わせて混ぜる。
  * cover を渡すとその画像から、渡さなければ頂点の属性 cover から種類の割合を読む
  */
-export function createGroundMaterial (assets: GameAssets, cover?: { map: Texture, grass: Texture, size: number }): MeshStandardMaterial {
+export function createGroundMaterial (
+  assets: GameAssets, altars: County['altars'], cover?: { map: Texture, grass: Texture, size: number }
+): MeshStandardMaterial {
+  const influence = influenceOf(altars)
   const material = new MeshStandardMaterial({ roughness: 0.96 })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGroundColor = { value: assets.groundColor }
@@ -102,7 +112,7 @@ export function createGroundMaterial (assets: GameAssets, cover?: { map: Texture
       varying vec3 vPlace;
       varying vec3 vFacing;
       ${NOISE}
-      ${INFLUENCE}
+      ${influence}
       vec4 groundCover;
       vec3 groundNormal;
       float groundHeight;
@@ -225,7 +235,8 @@ export function createGroundMaterial (assets: GameAssets, cover?: { map: Texture
       material.specularColorBlended *= groundSheen;
       material.specularF90 *= groundSheen * 0.6;`)
   }
-  material.customProgramCacheKey = () => `ground-${Boolean(cover)}`
+  // 郡の広さと祭壇の位置をシェーダーに直接書き込むため、違えば別のプログラムにする
+  material.customProgramCacheKey = () => `ground-${cover?.size ?? 0}-${influence}`
   return material
 }
 

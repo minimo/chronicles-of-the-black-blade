@@ -2,7 +2,6 @@ import {
   DynamicDrawUsage, Group, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry, type Material
 } from 'three'
 import { BALANCE, GROWTH } from '../../data/balance'
-import { WORLD } from '../../data/world'
 import { clamp, createRandom, lerp, smoothstep, TAU } from '../core/math'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import type { Vec3 } from '../types'
@@ -81,9 +80,10 @@ export class GrowthView {
   }
 
   private scatter (terrain: Terrain, cover: GroundCover): Sprout[] {
-    const { seed, count, road, sprout, scale } = GROWTH
+    const { seed, density, road, sprout, scale } = GROWTH
     const random = createRandom(seed)
-    const limit = WORLD.terrain.rim.start
+    const count = Math.round(density * terrain.size ** 2)
+    const limit = terrain.rim.start
     const sprouts: Sprout[] = []
     for (let attempt = 0; attempt < count * 60 && sprouts.length < count; attempt++) {
       const x = (random() * 2 - 1) * limit
@@ -103,7 +103,7 @@ export class GrowthView {
   }
 
   private createMesh (geometry: BufferGeometry, material: Material): InstancedMesh {
-    const mesh = new InstancedMesh(geometry, material, Math.ceil(GROWTH.count / 2))
+    const mesh = new InstancedMesh(geometry, material, Math.ceil(this.sprouts.length / 2))
     mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     mesh.castShadow = mesh.receiveShadow = true
     mesh.frustumCulled = false

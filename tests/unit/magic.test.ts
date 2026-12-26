@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BALANCE } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { GRAUEN } from '../../data/counties/grauen'
+import { SHRINES } from '../../data/counties/grauen/places'
 import { HOUND } from '../../data/hound'
 import { STARTING_GEAR } from '../../data/items'
 import { MAGIC, SPELLS } from '../../data/magic'
-import { CHESTS, INTERACTION, SHRINES } from '../../data/places'
-import { RESTING_FIRES } from '../../data/rest'
+import { CHESTS, INTERACTION } from '../../data/places'
+import { restingFires } from '../../data/rest'
 import { SIMULATION } from '../../data/simulation'
-import { WORLD, type EnemySpawn } from '../../data/world'
+import type { EnemySpawn } from '../../data/world'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
 import type { Enemy } from '../../game/entities/Enemy'
 import type { CombatEvent } from '../../game/systems/combatEvents'
@@ -18,6 +20,7 @@ import { loadMotions } from './loadMotions'
 
 const DT = SIMULATION.fixedStep
 const IDLE: StepIntent = { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }
+const RESTING_FIRES = restingFires(GRAUEN)
 let sim: Simulation
 let events: CombatEvent[]
 let dialogues: Dialogue[]
@@ -279,7 +282,7 @@ describe('触れられる物', () => {
       run(0.1)
     }
     expect(dialogues.map((dialogue) => dialogue instanceof Campfire)).toEqual([true, true])
-    for (const fire of WORLD.campfires.filter((fire) => !RESTING_FIRES.includes(fire))) expect(beside(fire)).toBeUndefined()
+    for (const fire of GRAUEN.campfires.filter((fire) => !RESTING_FIRES.includes(fire))) expect(beside(fire)).toBeUndefined()
   })
 
   it('朝や夜まで過ごすと、傷が癒えて加護が切れ、住人はその時刻の居場所に、敵は元の場所にいる', async () => {
@@ -413,7 +416,7 @@ describe('触れられる物', () => {
 describe('均衡で変わる敵と、保存からの再開', () => {
   beforeEach(async () => {
     sim.dispose()
-    await start(WORLD.enemies)
+    await start(GRAUEN.enemies)
   })
 
   const present = (kind: string) => sim.enemies.filter((enemy) => enemy.kind === kind && enemy.present).length
@@ -426,8 +429,8 @@ describe('均衡で変わる敵と、保存からの再開', () => {
     // 近くにいる間は現れず、離れてから現れる
     place(-160, 90, 0)
     run(0.1)
-    const index = sim.enemies.findIndex((enemy, i) => enemy.kind === 'wraith' && WORLD.enemies[i]!.balance?.from === 22)
-    const { x, z } = WORLD.enemies[index]!
+    const index = sim.enemies.findIndex((enemy, i) => enemy.kind === 'wraith' && GRAUEN.enemies[i]!.balance?.from === 22)
+    const { x, z } = GRAUEN.enemies[index]!
     place(x + 12, z, 0)
     sim.adventure.balance.value = 0
     run(0.1)

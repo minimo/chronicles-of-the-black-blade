@@ -1,6 +1,6 @@
 import { Group, Vector3, type PerspectiveCamera } from 'three'
 import { PEOPLE } from '../../data/people'
-import { ROUTINES, type Tool } from '../../data/routines'
+import type { Tool } from '../../data/routines'
 import { VILLAGER_ANIMATION } from '../../data/villagerAnimation'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import type { Vec3 } from '../types'
@@ -53,9 +53,9 @@ export class VillagerViews {
       if (head) wearHead(view.object, head)
       return view
     })
-    this.tools = villagers.map(({ id }) => {
+    this.tools = villagers.map(({ id, routine }) => {
       const { model } = PEOPLE[id]
-      const tools = new Set(ROUTINES[id].stops.flatMap(({ tool }): Tool[] => tool ? [tool] : []))
+      const tools = new Set(routine.stops.flatMap(({ tool }): Tool[] => tool ? [tool] : []))
       return new HandTools(this.shapes, assets.people[model].motions, tools, footing.groundHeight)
     })
     this.skins = villagers.map(({ id }, i) => new VillagerSkin(this.views[i]!.object, id))

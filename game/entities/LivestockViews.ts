@@ -61,7 +61,7 @@ export class LivestockViews {
   constructor (private readonly herd: readonly Livestock[], assets: GameAssets, footing: Footing) {
     this.views = herd.map(({ kind }) => new LivestockView(kind, assets, footing))
     for (const { kind } of herd) if (!this.ranges.has(kind)) this.ranges.set(kind, new ViewRange(LIVESTOCK_STEPS[kind].range))
-    this.object.add(...this.views.map((view) => view.object))
+    for (const { object } of this.views) this.object.add(object)
   }
 
   update (dt: number, alpha: number, camera: PerspectiveCamera, focus: Vec3): void {

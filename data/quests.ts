@@ -1,7 +1,7 @@
+import { SITES } from './counties/grauen/sites'
 import type { ItemId } from './items'
 import type { PersonId } from './people'
 import type { EnemyKind } from './world'
-import { SITES } from './world'
 
 export type QuestId = 'hounds' | 'marauders' | 'ruins' | 'woodenBird' | 'bronzeEater'
 

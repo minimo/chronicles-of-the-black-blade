@@ -1,4 +1,4 @@
-import { ALTARS, INTERACTION } from '../../data/places'
+import { INTERACTION } from '../../data/places'
 import { wrapAngle } from '../core/math'
 import type { Vec3 } from '../types'
 
@@ -23,7 +23,6 @@ export interface Spot {
 }
 
 export const reachOf = (kind: Exclude<SpotKind, 'altar'>): number => INTERACTION.reach[kind]
-export const altarReach = (id: keyof typeof ALTARS): number => ALTARS[id].reach
 
 /** 目の前にある、最も近い物を選ぶ */
 export function findSpot (spots: readonly Spot[], from: Vec3, yaw: number): { spot: Spot, yaw: number } | null {

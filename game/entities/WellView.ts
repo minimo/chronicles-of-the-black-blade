@@ -79,7 +79,7 @@ export class WellView {
 
   constructor (wells: readonly Well[], shapes: ToolShapes) {
     this.buckets = wells.map((well) => new Bucket(well, shapes, this.rope, this.material))
-    this.object.add(...this.buckets.map(({ object }) => object))
+    for (const { object } of this.buckets) this.object.add(object)
   }
 
   update (dt: number, eye: Vec3, drawers: readonly Drawer[]): void {

@@ -4,7 +4,7 @@ import {
 import { AUDIO, type Ground } from '../../data/audio'
 import { ALTAR_GLOW } from '../../data/balance'
 import { ABANDONED } from '../../data/dwellings'
-import { ALTARS, SHRINES, type ChestId } from '../../data/places'
+import type { ChestId } from '../../data/places'
 import { PALETTE, RENDERING } from '../../data/rendering'
 import { WORLD } from '../../data/world'
 import { createRandom, lerp, localToWorld } from '../core/math'
@@ -67,6 +67,7 @@ export class WorldView {
 
   constructor (private readonly terrain: Terrain, layout: WorldLayout, private readonly assets: GameAssets, doors: readonly Door[]) {
     const cover = this.cover = new GroundCover(terrain, layout.footprints)
+    const { seed, ruins } = terrain.county
     const backdrop = new Backdrop(terrain, assets)
     this.ground = new GroundView(terrain, cover, assets)
     this.materials = createBuildingMaterials(assets, this.time, this.chaosGlow)
@@ -76,12 +77,12 @@ export class WorldView {
     this.fields = new FieldView(terrain, assets.structures, this.materials, this.time)
     this.relics = new RelicsView(layout, assets, this.materials.pale, this.time)
     this.growth = new GrowthView(terrain, cover, assets, this.materials)
-    this.forest = new ForestView(layout.trees, backdrop.trees, assets, this.time)
+    this.forest = new ForestView(seed, layout.trees, backdrop.trees, assets, this.time)
     this.plants = new PlantField(terrain, cover, assets, this.time)
     this.rocks = this.createRocks(layout)
     this.lights = new LightPool([...this.addTorches(), ...this.addCampfires(), ...this.addVotiveLights(), ...this.addGlows()])
     this.object.add(
-      this.ground.object, backdrop.object, new RuinsView(terrain, assets, this.time).object, this.structures.object,
+      this.ground.object, backdrop.object, ...(ruins ? [new RuinsView(ruins, terrain, assets, this.time).object] : []), this.structures.object,
       this.dwellings.object, this.fields.object, createSmoke(layout.chimneys.filter(({ model }) => !ABANDONED.includes(model)), this.time),
       this.relics.object, this.growth.object, this.forest.object, this.plants.object, ...this.rocks.map((pool) => pool.mesh), this.lights.object
     )
@@ -149,7 +150,7 @@ export class WorldView {
   }
 
   private createRocks (layout: WorldLayout): InstancePool[] {
-    const random = createRandom(WORLD.seed + 4)
+    const random = createRandom(this.terrain.county.seed + 4)
     return [...new Set(layout.rocks.map((rock) => rock.model))].map((model) => {
       const { geometry, material } = this.assets.rocks[model]!
       const items = layout.rocks.filter((rock) => rock.model === model).map((rock) => ({
@@ -162,7 +163,7 @@ export class WorldView {
   // ---- 灯り ----
 
   private addTorches (): LightSource[] {
-    const { torches, torch: { height, poleRadius } } = WORLD
+    const { height, poleRadius } = WORLD.torch
     const iron = new MeshStandardMaterial({ color: PALETTE.iron, roughness: 0.55, metalness: 0.85, side: DoubleSide })
     const pole = merge([
       new CylinderGeometry(poleRadius * 0.38, poleRadius * 0.5, height - 0.1, 10).translate(0, (height - 0.1) / 2, 0),
@@ -173,7 +174,7 @@ export class WorldView {
       ...[0, 1, 2].map((i) => new CylinderGeometry(0.016, 0.02, 0.46, 6)
         .translate(0, -0.2, 0).rotateX(-0.72).translate(0, 0.32, 0).rotateY((i * Math.PI * 2) / 3))
     ])
-    return torches.map(({ x, z }) => {
+    return this.terrain.county.torches.map(({ x, z }) => {
       const y = this.terrain.heightAt(x, z)
       const mesh = new Mesh(pole, iron)
       mesh.castShadow = mesh.receiveShadow = true
@@ -185,7 +186,7 @@ export class WorldView {
   }
 
   private addCampfires (): LightSource[] {
-    return WORLD.campfires.map(({ x, z, height, size }) => {
+    return this.terrain.county.campfires.map(({ x, z, height, size }) => {
       const y = this.terrain.heightAt(x, z)
       // 薪を中央へ向けて組む
       const parts = this.assets.ruins.log ?? []
@@ -214,13 +215,14 @@ export class WorldView {
     return { position: { ...position, y: position.y + 0.55 }, color, intensity: intensity * size, distance: distance * size, flicker }
   }
 
-  /** 街道の祠と、村の広場の女神像に供えた小さな火。広場の灯は1つの灯りにまとめる */
+  /** 祠と、広場の女神像などに供えた小さな火。1か所に並ぶ灯は1つの灯りにまとめる */
   private addVotiveLights (): LightSource[] {
     const { height, front, size, color, intensity, distance, flicker, reach } = RENDERING.votiveFlame
     const dish = new CylinderGeometry(0.075, 0.045, 0.05, 16).translate(0, -0.02, 0)
     const iron = new MeshStandardMaterial({ color: PALETTE.iron, roughness: 0.55, metalness: 0.85 })
-    const shrines = SHRINES.map((shrine) => ({ ...shrine, lamps: [{ side: 0, front, height }] }))
-    return [...shrines, WORLD.offerings].map(({ x, z, yaw, lamps }) => {
+    const { shrines, offerings } = this.terrain.county
+    const lit = shrines.map((shrine) => ({ ...shrine, lamps: [{ side: 0, front, height }] }))
+    return [...lit, ...offerings].map(({ x, z, yaw, lamps }) => {
       const ground = this.terrain.heightAt(x, z)
       const spots = lamps.map((lamp) => {
         const spot = localToWorld([lamp.side, lamp.height, lamp.front], { x, y: ground, z }, yaw)
@@ -239,13 +241,13 @@ export class WorldView {
   }
 
   private addGlows (): LightSource[] {
-    return WORLD.glows.map(({ x, z, height, color, intensity, distance }) => {
+    return Object.entries(this.terrain.county.altars).map(([id, { x, z, glow: { height, color, intensity, distance } }]) => {
       const y = this.terrain.heightAt(x, z)
       const motes = createMotes(this.time, color, 7)
       motes.position.set(x, y, z)
       this.object.add(motes)
       const source = { position: { x, y: y + height, z }, color, intensity, distance, flicker: 0.12 }
-      this.altars.push({ source, intensity, sign: x === ALTARS.chaos.x && z === ALTARS.chaos.z ? 1 : -1 })
+      this.altars.push({ source, intensity, sign: id === 'chaos' ? 1 : -1 })
       return source
     })
   }

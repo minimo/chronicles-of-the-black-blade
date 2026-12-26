@@ -44,16 +44,17 @@ export class ForestView {
   readonly object = new Group()
   private readonly pools: InstancePool[] = []
 
-  constructor (trees: readonly TreePlacement[], distant: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>) {
-    this.addNearTrees(trees, assets, time)
-    this.addFarTrees([...trees, ...distant], assets, time)
+  /** seed は郡の乱数の種。distant は、歩ける範囲の外の木 */
+  constructor (seed: number, trees: readonly TreePlacement[], distant: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>) {
+    this.addNearTrees(trees, assets, time, createRandom(seed + 3))
+    this.addFarTrees([...trees, ...distant], assets, time, createRandom(seed + 77))
   }
 
   update (view: PoolView): void {
     this.pools.forEach((pool) => pool.update(view))
   }
 
-  private addNearTrees (trees: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>): void {
+  private addNearTrees (trees: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>, random: () => number): void {
     const { bark, branch } = assets
     const wood = new MeshStandardMaterial({ map: bark.color, normalMap: bark.normal, roughness: 0.95, color: 0xb0a89c })
     const leaves = createFoliageMaterial({
@@ -63,7 +64,6 @@ export class ForestView {
     addCrossfade(wood, true)
     addCrossfade(leaves, true)
     const { capacity, detail } = WORLD.forests
-    const random = createRandom(WORLD.seed + 3)
     for (let variant = 0; variant < TREE_VARIANTS; variant++) {
       const items = trees.filter((tree) => tree.variant === variant).map((tree) => ({
         matrix: transform(tree, tree.yaw, tree.scale), color: new Color().setScalar(0.75 + random() * 0.35)
@@ -78,8 +78,7 @@ export class ForestView {
     }
   }
 
-  private addFarTrees (trees: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>): void {
-    const random = createRandom(WORLD.seed + 77)
+  private addFarTrees (trees: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>, random: () => number): void {
     const material = new MeshStandardMaterial({
       map: assets.farTree, alphaTest: 0.45, alphaToCoverage: true, roughness: 1, color: 0x6d7862, envMapIntensity: 0.7
     })

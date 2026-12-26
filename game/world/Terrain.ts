@@ -1,18 +1,25 @@
+import type { County } from '../../data/county'
 import { WORLD } from '../../data/world'
 import { clamp, lerp, smoothstep, valueNoise, wrapAngle } from '../core/math'
 import { Roads } from './Roads'
 
-/** 高さの格子。描画メッシュと物理コライダーの両方がこのデータを使う */
+/** 郡の地形を表す、高さの格子。描画メッシュと物理コライダーの両方がこのデータを使う */
 export class Terrain {
-  readonly size = WORLD.terrain.size
-  readonly segments = WORLD.terrain.segments
-  readonly cell = this.size / this.segments
+  readonly size: number
+  readonly segments: number
+  readonly cell = WORLD.cell
+  /** 外周の岩壁が立ち上がり始める所と、立ち上がり切る所。郡の中心からの距離 (m) */
+  readonly rim: { start: number, end: number }
   /** x を外側、z を内側とする (segments + 1)^2 個の高さ */
   readonly heights: Float32Array
   readonly roads: Roads
 
-  constructor () {
-    this.roads = new Roads((x, z) => this.shape(x, z))
+  constructor (readonly county: County) {
+    this.size = county.land.size
+    this.segments = this.size / this.cell
+    if (!Number.isInteger(this.segments)) throw new Error(`郡の広さが升目の倍数ではありません: ${this.size}`)
+    this.rim = { start: this.size / 2 - WORLD.rim.start, end: this.size / 2 - WORLD.rim.end }
+    this.roads = new Roads(county.roads, (x, z) => this.shape(x, z))
     const count = this.segments + 1
     this.heights = new Float32Array(count * count)
     for (let ix = 0; ix < count; ix++) {
@@ -59,15 +66,15 @@ export class Terrain {
   }
 
   private generate (x: number, z: number): number {
-    const { roadFree } = WORLD.terrain
+    const { roadFree } = this.county.land
     const height = this.shape(x, z)
-    const free = smoothstep(roadFree.radius, roadFree.radius + roadFree.blend, Math.hypot(x - roadFree.x, z - roadFree.z))
+    const free = roadFree ? smoothstep(roadFree.radius, roadFree.radius + roadFree.blend, Math.hypot(x - roadFree.x, z - roadFree.z)) : 1
     return free > 0 ? lerp(height, this.roads.level(x, z, height), free) : height
   }
 
   /** 道を通す前の地形 */
   private shape (x: number, z: number): number {
-    const { undulation, uplands, flats, hills, basin, rim, ridges } = WORLD.terrain
+    const { undulation, uplands, flats, hills, basins, ridges } = this.county.land
     let height = 0
     for (const { scale, height: rise, offset } of undulation) height += (valueNoise(x * scale + offset, z * scale + offset) - 0.42) * rise
     for (const { x: hx, z: hz, height: rise, spread } of uplands) {
@@ -87,9 +94,9 @@ export class Terrain {
       steepness = Math.max(steepness, smoothstep(0.75, 1.5, (rise * Math.sqrt(distance2)) / hill.spread ** 2) * 0.6)
     }
 
-    // 獣のねぐらを囲む岩壁
-    const away = Math.hypot(x - basin.x, z - basin.z) + (valueNoise(x * 0.16 + 5, z * 0.16 + 5) - 0.5) * 3
-    if (away > basin.inner - 3 && away < basin.outer) {
+    for (const basin of basins) {
+      const away = Math.hypot(x - basin.x, z - basin.z) + (valueNoise(x * 0.16 + 5, z * 0.16 + 5) - 0.5) * 3
+      if (away <= basin.inner - 3 || away >= basin.outer) continue
       const angle = Math.abs(wrapAngle(Math.atan2(x - basin.x, z - basin.z)))
       const closed = smoothstep(basin.opening, basin.opening + basin.openingBlend, angle)
       const ring = smoothstep(basin.inner, basin.crest, away) * smoothstep(basin.outer, basin.crest + 2, away) * closed
@@ -99,10 +106,10 @@ export class Terrain {
 
     // 外周は登れない岩壁として立ち上げる
     const edge = Math.max(Math.abs(x), Math.abs(z)) + (valueNoise(x * 0.06, z * 0.06) - 0.5) * 9
-    const wall = smoothstep(rim.start, rim.end, edge)
+    const wall = smoothstep(this.rim.start, this.rim.end, edge)
     if (wall > 0) {
       const crest = 0.7 + valueNoise(x * 0.04 + 9, z * 0.04 + 9) * 0.6
-      height += wall * rim.height * crest
+      height += wall * WORLD.rim.height * crest
       steepness = Math.max(steepness, wall)
     }
     if (steepness === 0) return height

@@ -1,13 +1,15 @@
 import { BALANCE, type AltarId } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { FIRST_COUNTY } from '../../data/counties'
+import type { County } from '../../data/county'
 import { DOOR } from '../../data/dwellings'
-import { PLOTS } from '../../data/homesteads'
-import { HERDING, HERDS } from '../../data/livestock'
+import { gatherHomesteads } from '../../data/homesteads'
+import { HERDING } from '../../data/livestock'
 import { MAGIC } from '../../data/magic'
 import { PEOPLE } from '../../data/people'
-import { ALTARS, CHESTS, INSCRIPTIONS, INTERACTION, SHRINES, type ChestId, type InscriptionId } from '../../data/places'
+import { INSCRIPTIONS, INTERACTION, type AltarData } from '../../data/places'
 import { PLAYER } from '../../data/player'
-import { REST, RESTING_FIRES } from '../../data/rest'
+import { REST, restingFires } from '../../data/rest'
 import { VILLAGER, type Stop } from '../../data/routines'
 import { SIMULATION } from '../../data/simulation'
 import { WORLD, type EnemySpawn } from '../../data/world'
@@ -28,7 +30,7 @@ import { Clock } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import { resolveCombat } from '../systems/CombatSystem'
 import { Campfire, Conversation, Reading, Slumber, type Dialogue } from '../systems/conversation'
-import { altarReach, findSpot, reachOf, type Spot } from '../systems/interactions'
+import { findSpot, reachOf, type Spot } from '../systems/interactions'
 import { PhysicsWorld } from '../systems/PhysicsWorld'
 import { Projectiles } from '../systems/Projectiles'
 import { SAVE_VERSION, type SaveData } from '../systems/saveData'
@@ -49,8 +51,8 @@ export type StepIntent = Omit<PlayerIntent, 'assistYaw' | 'focusYaw' | 'findEnem
 
 /** ゲームの進行。描画と入力機器に依存せず、単体で動かしてテストできる */
 export class Simulation {
-  readonly terrain = new Terrain()
-  readonly layout: WorldLayout = createWorldLayout(this.terrain)
+  readonly terrain: Terrain
+  readonly layout: WorldLayout
   readonly player: Player
   readonly enemies: Enemy[]
   readonly projectiles: Projectiles
@@ -77,35 +79,38 @@ export class Simulation {
   /** 構えてから、注視する敵を選び終えたか。構えを解くまで選び直さない */
   private focusChosen = false
 
-  /** spawns は敵の配置。渡さなければ世界の配置を使う */
+  /** spawns は敵の配置。渡さなければ郡の配置を使う */
   static async create (
-    emit: (event: CombatEvent) => void = () => {}, spawns: readonly EnemySpawn[] = WORLD.enemies
+    emit: (event: CombatEvent) => void = () => {}, spawns?: readonly EnemySpawn[], county: County = FIRST_COUNTY
   ): Promise<Simulation> {
-    return new Simulation(await PhysicsWorld.create(SIMULATION.fixedStep), emit, spawns)
+    return new Simulation(await PhysicsWorld.create(SIMULATION.fixedStep), county, emit, spawns ?? county.enemies)
   }
 
   private constructor (
-    readonly physics: PhysicsWorld, private readonly emit: (event: CombatEvent) => void, private readonly spawns: readonly EnemySpawn[]
+    readonly physics: PhysicsWorld, readonly county: County, private readonly emit: (event: CombatEvent) => void,
+    private readonly spawns: readonly EnemySpawn[]
   ) {
+    this.terrain = new Terrain(county)
+    this.layout = createWorldLayout(this.terrain)
     buildWorldColliders(physics, this.terrain, this.layout)
-    const { x, z, yaw } = WORLD.spawn
+    const { seed, spawn: { x, z, yaw } } = county
     const report = (event: CombatEvent) => {
       this.emit(event)
       if (event.type === 'foeDeath') this.reward(event.kind, event.position)
     }
-    this.adventure = new Adventure(report, createRandom(WORLD.seed + 6), () => this.player.body.position)
+    this.adventure = new Adventure(report, createRandom(seed + 6), () => this.player.body.position)
     this.player = new Player(physics, this.onGround(x, z), yaw, report, this.adventure.inventory)
     this.projectiles = new Projectiles(physics, report)
     this.bolts = new Bolts(physics, report)
-    this.livestock = createHerds(physics, HERDS, createRandom(WORLD.seed + HERDING.seed), (x, z) => this.onGround(x, z))
+    this.livestock = createHerds(physics, county.herds, createRandom(seed + HERDING.seed), (x, z) => this.onGround(x, z))
     this.doors = this.layout.doorways.map((doorway) => new Door(physics, doorway, report))
     // 形状クエリは直前の step で登録されたコライダーを参照する。住人の立てる所を調べる前に一度進める
     physics.step()
-    this.paths = new PathFinder(physics, (x, z) => this.terrain.heightAt(x, z), PLOTS)
-    this.villagers = createVillagers(physics, this.paths, this.layout.rooms, createRandom(WORLD.seed + 8), this.feed)
+    this.paths = new PathFinder(physics, (x, z) => this.terrain.heightAt(x, z), gatherHomesteads(county.homesteads).plots)
+    this.villagers = createVillagers(physics, this.paths, county.residents, this.layout.rooms, createRandom(seed + 8), this.feed)
     this.villagers.forEach((villager) => villager.reset(this.clock.hour))
     this.spots = this.createSpots(report)
-    const environment = { physics, random: createRandom(WORLD.seed + 2), emit: report }
+    const environment = { physics, random: createRandom(seed + 2), emit: report }
     this.enemies = spawns.map((spawn) => this.createEnemy(spawn, environment))
     this.banishStrangers()
     physics.step()
@@ -125,10 +130,9 @@ export class Simulation {
 
   /** 触れられる物の一覧。配置は見た目や当たり判定と同じデータから作る */
   private createSpots (report: (event: CombatEvent) => void): Spot[] {
-    const { adventure } = this
+    const { adventure, county, layout } = this
     const always = () => true
-    const chests = (Object.keys(CHESTS) as ChestId[]).map((id, i): Spot => {
-      const { position } = this.layout.chests[i]!
+    const chests = layout.chests.map(({ id, position }): Spot => {
       return {
         kind: 'chest', name: '宝箱', gesture: 'open', reach: reachOf('chest'), needsCalm: false,
         position: () => position, available: () => !adventure.openedChests.has(id),
@@ -137,8 +141,7 @@ export class Simulation {
         }
       }
     })
-    const tablets = (Object.keys(INSCRIPTIONS) as InscriptionId[]).map((id, i): Spot => {
-      const { position } = this.layout.tablets[i]!
+    const tablets = layout.tablets.map(({ id, position }): Spot => {
       return {
         kind: 'tablet', name: INSCRIPTIONS[id].title, gesture: 'touch', reach: reachOf('tablet'), needsCalm: false,
         position: () => position, available: always,
@@ -149,7 +152,7 @@ export class Simulation {
         }
       }
     })
-    const shrines = SHRINES.map(({ name, x, z }): Spot => {
+    const shrines = county.shrines.map(({ name, x, z }): Spot => {
       const position = this.onGround(x, z)
       return {
         kind: 'shrine', name, gesture: 'touch', reach: reachOf('shrine'), needsCalm: true, position: () => position, available: always,
@@ -160,18 +163,17 @@ export class Simulation {
         }
       }
     })
-    const campfires = RESTING_FIRES.map(({ x, z }): Spot => {
+    const campfires = restingFires(county).map(({ x, z }): Spot => {
       const position = this.onGround(x, z)
       return {
         kind: 'campfire', name: REST.name, gesture: null, reach: reachOf('campfire'), needsCalm: true, position: () => position, available: always,
         act: () => this.host?.converse(new Campfire(this.clock.hour))
       }
     })
-    const altars = (Object.keys(ALTARS) as AltarId[]).map((id): Spot => {
-      const { name, x, z } = ALTARS[id]
+    const altars = (Object.entries(county.altars) as [AltarId, AltarData][]).map(([id, { name, x, z, reach }]): Spot => {
       const position = this.onGround(x, z)
       return {
-        kind: 'altar', name, gesture: 'touch', reach: altarReach(id), needsCalm: false, position: () => position, available: always,
+        kind: 'altar', name, gesture: 'touch', reach, needsCalm: false, position: () => position, available: always,
         act: () => adventure.pray(id)
       }
     })
@@ -269,7 +271,8 @@ export class Simulation {
     this.projectiles.sweep()
     this.bolts.sweep()
 
-    if (this.player.body.position.y < WORLD.killHeight) this.player.placeAt(this.onGround(WORLD.spawn.x, WORLD.spawn.z), WORLD.spawn.yaw)
+    const { x, z, yaw } = this.county.spawn
+    if (this.player.body.position.y < WORLD.killHeight) this.player.placeAt(this.onGround(x, z), yaw)
   }
 
   /** 敵が近くにいるか、離れていても敵に気付かれていれば、戦闘中とみなす */

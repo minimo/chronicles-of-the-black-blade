@@ -1,11 +1,11 @@
 import { BALANCE } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { FIRST_COUNTY } from '../../data/counties'
 import { CLOCK } from '../../data/daylight'
 import { ITEMS, STACK_LIMITS, type EquipSlot, type ItemId } from '../../data/items'
 import { MAGIC } from '../../data/magic'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
 import { QUESTS, type QuestId } from '../../data/quests'
-import { WORLD } from '../../data/world'
 import { clamp } from '../core/math'
 import type { Vec3 } from '../types'
 import { wrapHour } from './Clock'
@@ -97,7 +97,8 @@ export function parseSave (stored: unknown): SaveData | null {
   if (!isObject(value) || value.version !== SAVE_VERSION) return null
   const { position, equipment, items, quests } = value
   if (!isObject(position) || !isNumber(position.x) || !isNumber(position.y) || !isNumber(position.z)) return null
-  const half = WORLD.terrain.size / 2
+  // 記録には今いる郡を残していないため、最初の郡の広さで確かめる
+  const half = FIRST_COUNTY.land.size / 2
   if (Math.abs(position.x) > half || Math.abs(position.z) > half) return null
   if (!isObject(equipment) || !isObject(items) || !isObject(quests)) return null
   const numbers = [value.health, value.stamina, value.mana, value.gold, value.balance, value.yaw, value.hour]

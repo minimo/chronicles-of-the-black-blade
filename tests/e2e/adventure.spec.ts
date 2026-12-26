@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
+import { GRAUEN } from '../../data/counties/grauen'
+import { SHRINES } from '../../data/counties/grauen/places'
+import { ROUTINES } from '../../data/counties/grauen/routines'
 import { ROOM } from '../../data/dwellings'
 import { BAG_SLOTS } from '../../data/items'
 import { PEOPLE } from '../../data/people'
-import { CHESTS, SHRINES } from '../../data/places'
-import { RESTING_FIRES } from '../../data/rest'
-import { ROUTINES } from '../../data/routines'
+import { CHESTS } from '../../data/places'
+import { restingFires } from '../../data/rest'
 import structureParts from '../../data/structureParts.json' with { type: 'json' }
-import { WORLD } from '../../data/world'
 import { localToWorld } from '../../game/core/math'
 import { skipPrologue } from './prologue'
 import { facing, placeSave, SAVE_KEY } from './savedGame'
@@ -221,7 +222,7 @@ test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後�
 })
 
 test('戸口から家に入るとカメラが寄り、戻ると外へ出られる', async ({ page }) => {
-  const { x, z, yaw = 0 } = WORLD.sites.village!.find(({ model }) => model === 'house_a')!
+  const { x, z, yaw = 0 } = GRAUEN.sites.village!.find(({ model }) => model === 'house_a')!
   const door = structureParts.house_a.doors[0]!
   const front = localToWorld([door.x + door.width / 2, 0, door.z + 2.4], { x, y: 0, z }, yaw)
   await placeSave(page, { position: { ...front, y: 0 }, yaw: yaw + Math.PI })
@@ -258,7 +259,7 @@ test('夜明けが知らされ、画面と手帳に時刻が載り、商人は�
 })
 
 test('集落の焚き火のそばで、夜まで、朝まで過ごすと、暗転の後に時刻が変わって記録される', async ({ page }) => {
-  const [{ x, z }] = RESTING_FIRES as [typeof RESTING_FIRES[number]]
+  const { x, z } = restingFires(GRAUEN)[0]!
   await placeSave(page, { position: { x, y: 0, z: z - 1.7 }, yaw: 0, health: 40 })
   await page.goto('/')
   await resume(page)

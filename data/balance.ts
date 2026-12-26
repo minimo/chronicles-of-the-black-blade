@@ -52,8 +52,8 @@ export const ALTAR_GLOW = { toward: 2.3, away: 0.4 } as const
 /** 傾くほど育つ結晶と異形の草。どちらも当たり判定はない */
 export const GROWTH = {
   seed: 503,
-  /** 生える候補の数と、道からの距離の範囲 (m) */
-  count: 520,
+  /** 1m² あたりの生える候補の数と、道からの距離の範囲 (m) */
+  density: 0.00208,
   road: { min: 2.6, max: 15 },
   /** 芽を出し始める傾き (絶対値) の範囲。この幅だけ傾くと育ち切る */
   sprout: { from: 12, to: 88, span: 16 },

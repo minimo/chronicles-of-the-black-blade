@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { BALANCE, BOONS } from '../../data/balance'
+import { GRAUEN } from '../../data/counties/grauen'
 import { CLOCK } from '../../data/daylight'
 import { BAG_SLOTS, ITEMS, SHOPS, STACK_LIMITS, STARTING_GEAR, type ItemId } from '../../data/items'
 import { LOOT } from '../../data/loot'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
 import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
-import { WORLD, type EnemyKind } from '../../data/world'
+import type { EnemyKind } from '../../data/world'
 import { createRandom } from '../../game/core/math'
 import { noticesFor, rewardFor } from '../../game/core/snapshots'
 import { Adventure } from '../../game/systems/Adventure'
@@ -173,7 +174,7 @@ describe('依頼', () => {
     for (const id of QUEST_ORDER) {
       const { goal } = QUESTS[id]
       if (goal.type === 'slay') {
-        const always = WORLD.enemies.filter(({ kind, balance }) => kind === goal.kind && !balance)
+        const always = GRAUEN.enemies.filter(({ kind, balance }) => kind === goal.kind && !balance)
         expect(always.length, id).toBeGreaterThanOrEqual(goal.count)
       }
       if (goal.type === 'inspect') expect(goal.count).toBe(Object.keys(INSCRIPTIONS).length)
@@ -321,7 +322,7 @@ describe('宇宙の均衡', () => {
     expect([adventure.balance.value, adventure.balance.leaning]).toEqual([-BALANCE.limit, 'law'])
     const present = (value: number, kind: string) => {
       adventure.balance.value = value
-      return WORLD.enemies.filter((spawn) => spawn.kind === kind && adventure.balance.allows(spawn.balance)).length
+      return GRAUEN.enemies.filter((spawn) => spawn.kind === kind && adventure.balance.allows(spawn.balance)).length
     }
     expect(present(90, 'wraith')).toBeGreaterThan(present(0, 'wraith') + 4)
     expect(present(-90, 'wraith')).toBeLessThan(present(0, 'wraith'))

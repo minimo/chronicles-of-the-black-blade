@@ -1,6 +1,7 @@
 import type { AltarId } from '../../data/balance'
 import type { ItemId } from '../../data/items'
 import type { SpellId } from '../../data/magic'
+import type { PlaceName } from '../../data/places'
 import type { QuestId } from '../../data/quests'
 import type { DialogueView } from '../systems/conversation'
 import type { Equipment } from '../systems/Inventory'
@@ -163,6 +164,8 @@ export interface JournalView {
   items: { id: ItemId, count: number, equipped: boolean }[]
   equipment: Equipment
   quests: JournalQuest[]
+  /** 今いる郡の地図。extent は収める範囲の半分 (m) */
+  chart: { county: string, extent: number, places: readonly PlaceName[] }
   position: { x: number, z: number }
   yaw: number
   marks: MapMark[]

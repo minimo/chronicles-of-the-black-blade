@@ -1,6 +1,5 @@
 import { Color, Group, Matrix4, Quaternion, Vector3, type IUniform, type Material, type MeshStandardMaterial } from 'three'
-import { CROPS, PLOTS, type Crop, type Plot } from '../../data/homesteads'
-import { WORLD } from '../../data/world'
+import { CROPS, gatherHomesteads, type Crop, type Plot } from '../../data/homesteads'
 import { createRandom, lerp, localToWorld } from '../core/math'
 import type { ModelPart } from '../rendering/AssetLibrary'
 import { patch } from '../rendering/shaderPatch'
@@ -41,7 +40,9 @@ export class FieldView {
   constructor (
     private readonly terrain: Terrain, structures: Record<string, ModelPart[]>, materials: Record<string, Material>, wind: IUniform<number>
   ) {
-    const random = createRandom(WORLD.seed + 21)
+    const { seed, homesteads } = terrain.county
+    const random = createRandom(seed + 21)
+    const { plots } = gatherHomesteads(homesteads)
     const partsOf = (model: string) => {
       const parts = structures[model]
       if (!parts) throw new Error(`素材がありません: ${model}`)
@@ -51,11 +52,11 @@ export class FieldView {
         return { geometry, material }
       })
     }
-    const furrows = PLOTS.flatMap((plot) => this.layFurrows(plot, random))
+    const furrows = plots.flatMap((plot) => this.layFurrows(plot, random))
     for (const { geometry, material } of partsOf('furrow')) this.add(new InstancePool(geometry, material, furrows, { minimumSize: MINIMUM_SIZE }))
     for (const crop of Object.keys(CROPS) as Crop[]) {
       const { model, sway, height } = CROPS[crop]
-      const items = PLOTS.filter((plot) => plot.crop === crop).flatMap((plot) => this.sow(plot, random))
+      const items = plots.filter((plot) => plot.crop === crop).flatMap((plot) => this.sow(plot, random))
       if (items.length === 0) continue
       for (const { geometry, material } of partsOf(model)) {
         const own = sway > 0 ? swaying(material as MeshStandardMaterial, wind, sway, height) : material

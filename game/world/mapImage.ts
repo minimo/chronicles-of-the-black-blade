@@ -1,29 +1,29 @@
 import { MAP } from '../../data/map'
-import { RUINS, WORLD } from '../../data/world'
 import { clamp, createRandom, smoothstep, valueNoise } from '../core/math'
 import type { Terrain } from './Terrain'
 import type { WorldLayout } from './worldLayout'
 
-/** 世界の座標を、地図の中の位置 (0 から 1) に直す。北 (-Z) が上 */
-export function toMap (value: number): number {
-  return (value / MAP.extent + 1) / 2
-}
+/** 地図に収める範囲の半分 (m) */
+export const mapExtent = ({ size }: Terrain): number => size / 2 - MAP.margin
 
 /** 羊皮紙に描いた地図。起伏は地形から、道と森と建物は配置から描く */
 export function paintMap (canvas: HTMLCanvasElement, terrain: Terrain, layout: WorldLayout): void {
-  const { size, extent, colors } = MAP
+  const { size, colors } = MAP
+  const extent = mapExtent(terrain)
+  const { roads, ruins } = terrain.county
   canvas.width = canvas.height = size
   const context = canvas.getContext('2d')
   if (!context) return
   paintRelief(context, terrain)
-  const at = (value: number) => toMap(value) * size
+  // 北 (-Z) が上
+  const at = (value: number) => ((value / extent + 1) / 2) * size
   const scale = size / (extent * 2)
 
   context.lineCap = context.lineJoin = 'round'
   context.strokeStyle = colors.road
   context.lineWidth = 2.6
   context.setLineDash([7, 5])
-  for (const line of WORLD.roads.lines) {
+  for (const line of roads) {
     context.beginPath()
     line.forEach(([x, z], i) => { i === 0 ? context.moveTo(at(x), at(z)) : context.lineTo(at(x), at(z)) })
     context.stroke()
@@ -56,7 +56,7 @@ export function paintMap (canvas: HTMLCanvasElement, terrain: Terrain, layout: W
     context.fillRect((-width * scale) / 2, (-depth * scale) / 2, width * scale, depth * scale)
     context.restore()
   }
-  RUINS.walls.forEach(({ x, z, width, depth, yaw = 0 }) => block(x, z, width, depth, yaw))
+  ruins?.walls.forEach(({ x, z, width, depth, yaw = 0 }) => block(x, z, width, depth, yaw))
   for (const { position: { x, z }, yaw, solid, scale: wide } of Object.values(layout.sites).flat()) {
     for (const [dx, , dz, width, , depth, turn] of solid?.boxes ?? []) {
       const sin = Math.sin(yaw)
@@ -67,7 +67,8 @@ export function paintMap (canvas: HTMLCanvasElement, terrain: Terrain, layout: W
 }
 
 function paintRelief (context: CanvasRenderingContext2D, terrain: Terrain): void {
-  const { size, extent, colors: { paper, shadow, light }, shading, contour } = MAP
+  const { size, colors: { paper, shadow, light }, shading, contour } = MAP
+  const extent = mapExtent(terrain)
   const image = context.createImageData(size, size)
   const random = createRandom(29)
   const step = (extent * 2) / size

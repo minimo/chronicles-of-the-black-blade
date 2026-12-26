@@ -1,7 +1,8 @@
+import type { County } from '../../data/county'
 import { depthInside } from '../../data/homesteads'
-import { PEOPLE, type PersonId } from '../../data/people'
+import type { PersonId } from '../../data/people'
 import { PLAYER } from '../../data/player'
-import { ROUTINES, VILLAGER, type Pastime, type Stop, type Tool } from '../../data/routines'
+import { VILLAGER, type Pastime, type Routine, type Stop, type Tool } from '../../data/routines'
 import type { PathFinder, PathSearch, Spot2 } from '../ai/PathFinder'
 import { lerp, moveToward, wrapAngle } from '../core/math'
 import { isWithin } from '../systems/Clock'
@@ -42,8 +43,7 @@ export interface Residence {
   bedWidth: number
 }
 
-export function phaseOf (id: PersonId, hour: number): Phase {
-  const { rise, home, bed } = ROUTINES[id].hours
+export function phaseOf ({ hours: { rise, home, bed } }: Routine, hour: number): Phase {
   return isWithin(hour, rise, home) ? 'day' : isWithin(hour, home, bed) ? 'evening' : 'night'
 }
 
@@ -77,10 +77,10 @@ export class Villager {
 
   /** crowd は住人の一覧で、自分を含む。arrived は仕事場に着いたことを知らせる */
   constructor (
-    physics: PhysicsWorld, private readonly finder: PathFinder, readonly id: PersonId, readonly residence: Residence,
+    physics: PhysicsWorld, private readonly finder: PathFinder, readonly id: PersonId, readonly routine: Routine, readonly residence: Residence,
     private readonly random: () => number, private readonly crowd: readonly Villager[], private readonly arrived: (stop: Stop) => void
   ) {
-    this.stops = ROUTINES[id].stops.map((stop) => ({ ...stop, perch: null }))
+    this.stops = routine.stops.map((stop) => ({ ...stop, perch: null }))
     this.goal = this.stops[0]!
     this.body = new CharacterBody(physics, this.groundAt(this.goal), this.goal.yaw, VILLAGER.radius, VILLAGER.height, VILLAGER.impulseDamping)
   }
@@ -133,7 +133,7 @@ export class Villager {
   /** 見えないほど遠くにいる間は歩かせず、時刻が移ったときだけ、いるはずの場所へ移す */
   follow (hour: number): void {
     this.hold()
-    const phase = phaseOf(this.id, hour)
+    const phase = phaseOf(this.routine, hour)
     if (phase === this.phase || this.talking) return
     this.enter(phase)
     this.settle(this.goal)
@@ -141,7 +141,7 @@ export class Villager {
 
   /** 1日の区切りを過ぎたら、次の居場所へ向かう */
   private keepHours (hour: number): void {
-    const phase = phaseOf(this.id, hour)
+    const phase = phaseOf(this.routine, hour)
     if (phase === this.phase) return
     this.enter(phase)
     this.depart()
@@ -356,7 +356,7 @@ export class Villager {
   reset (hour: number): void {
     this.talking = false
     this.look = null
-    this.enter(phaseOf(this.id, hour))
+    this.enter(phaseOf(this.routine, hour))
     this.settle(this.goal)
   }
 
@@ -366,8 +366,7 @@ export class Villager {
 }
 
 /** 住む家の、寝台と腰掛けの脇の立ち位置を決める。壁の向こう側は選ばない */
-function findResidence (id: PersonId, rooms: readonly Room[], finder: PathFinder): Residence {
-  const { x, z, bed, seat } = ROUTINES[id].home
+function findResidence (id: PersonId, { home: { x, z, bed, seat } }: Routine, rooms: readonly Room[], finder: PathFinder): Residence {
   const room = rooms.find(({ center }) => Math.hypot(center.x - x, center.z - z) < VILLAGER.home.within)
   if (!room) throw new Error(`住む家が見つかりません: ${id}`)
   const { center, width, depth, yaw } = room
@@ -383,11 +382,12 @@ function findResidence (id: PersonId, rooms: readonly Room[], finder: PathFinder
 
 /** 住人をそろえる。物理の世界を一度進めた後に呼ぶ。立ち位置は reset で決める */
 export function createVillagers (
-  physics: PhysicsWorld, finder: PathFinder, rooms: readonly Room[], random: () => number, arrived: (stop: Stop) => void
+  physics: PhysicsWorld, finder: PathFinder, residents: County['residents'], rooms: readonly Room[], random: () => number,
+  arrived: (stop: Stop) => void
 ): Villager[] {
   const crowd: Villager[] = []
-  for (const id of Object.keys(PEOPLE) as PersonId[]) {
-    crowd.push(new Villager(physics, finder, id, findResidence(id, rooms, finder), random, crowd, arrived))
+  for (const [id, routine] of Object.entries(residents) as [PersonId, Routine][]) {
+    crowd.push(new Villager(physics, finder, id, routine, findResidence(id, routine, rooms, finder), random, crowd, arrived))
   }
   return crowd
 }

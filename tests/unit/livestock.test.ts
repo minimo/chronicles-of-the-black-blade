@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { HERDING, HERDS, LIVESTOCK } from '../../data/livestock'
+import { HERDS } from '../../data/counties/grauen/livestock'
+import { HERDING, LIVESTOCK } from '../../data/livestock'
 import { LIVESTOCK_ANIMATION } from '../../data/livestockAnimation'
 import { SIMULATION } from '../../data/simulation'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'

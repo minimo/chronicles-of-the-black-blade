@@ -2,11 +2,13 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { CAMERA } from '../../data/camera'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { GRAUEN } from '../../data/counties/grauen'
+import { RUINS } from '../../data/counties/grauen/buildings'
+import type { Point } from '../../data/county'
 import { HERO_ANIMATION } from '../../data/heroAnimation'
 import { GAMEPAD } from '../../data/input'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
-import { RUINS, WORLD } from '../../data/world'
 import { createRandom, wrapAngle } from '../../game/core/math'
 import { Player, type PlayerIntent } from '../../game/entities/Player'
 import { FollowCamera } from '../../game/systems/FollowCamera'
@@ -24,7 +26,7 @@ let terrain: Terrain
 
 beforeAll(async () => {
   physics = await PhysicsWorld.create(DT)
-  terrain = new Terrain()
+  terrain = new Terrain(GRAUEN)
   buildWorldColliders(physics, terrain, createWorldLayout(terrain))
   physics.step()
 })
@@ -195,8 +197,8 @@ describe('衝突判定', () => {
   })
 
   it('緩い丘には登れ、急斜面には登れない', () => {
-    const [gentle, steep] = WORLD.terrain.hills
-    const climb = (hill: { x: number, z: number }) => {
+    const [gentle, steep] = GRAUEN.land.hills
+    const climb = (hill: Point) => {
       const yaw = Math.atan2(hill.x, hill.z)
       const start = { x: hill.x - Math.sin(yaw) * 16, z: hill.z - Math.cos(yaw) * 16 }
       const player = spawn(start.x, start.z)
@@ -205,8 +207,8 @@ describe('衝突判定', () => {
       player.dispose()
       return highest / terrain.heightAt(hill.x, hill.z)
     }
-    expect(climb(gentle)).toBeGreaterThan(0.8)
-    expect(climb(steep)).toBeLessThan(0.6)
+    expect(climb(gentle!)).toBeGreaterThan(0.8)
+    expect(climb(steep!)).toBeLessThan(0.6)
   })
 
   it('不規則に走り続けても、地面に沈まない', () => {
@@ -229,7 +231,7 @@ describe('衝突判定', () => {
 
 describe('細い物', () => {
   it('松明は通り抜けられないが、カメラは遮らない', () => {
-    const torch = WORLD.torches[3]!
+    const torch = GRAUEN.torches[3]!
     const player = spawn(torch.x + 2, torch.z)
     walk(player, 0.35, -EAST)
     expect(positionOf(player).x).toBeGreaterThan(torch.x + 0.3)

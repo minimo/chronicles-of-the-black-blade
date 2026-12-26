@@ -1,8 +1,8 @@
-import { SETTLEMENTS, WORLD } from './world'
+import type { County } from './county'
 
 /** そばで休める焚き火。敵の来ない集落の中の物だけで、野営地と砦の跡の物は含めない */
-export const RESTING_FIRES = WORLD.campfires.filter(({ x, z }) =>
-  SETTLEMENTS.some((place) => Math.hypot(place.x - x, place.z - z) < place.radius))
+export const restingFires = ({ campfires, settlements }: County) => campfires.filter(({ x, z }) =>
+  settlements.some((place) => Math.hypot(place.x - x, place.z - z) < place.radius))
 
 /** 焚き火のそばで過ごす先の時刻 */
 export interface RestChoice {

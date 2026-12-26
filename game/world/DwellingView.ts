@@ -38,7 +38,7 @@ export class DwellingView {
       this.object.add(mesh)
       return { door, mesh, yaw, swing }
     }))
-    this.object.add(...this.interiors.map(({ object }) => object))
+    for (const { object } of this.interiors) this.object.add(object)
     this.update(0, { x: 0, y: 0, z: 0 }, null)
   }
 

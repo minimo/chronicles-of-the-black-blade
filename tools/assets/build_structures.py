@@ -278,7 +278,7 @@ def chain(k, material, a, b, link, sag=0.0, thick=0.16):
 
 
 def goddess_base():
-    """村の広場の女神像の台座。像は ruins.glb の statue を上に載せる。高さは data/world.ts の GODDESS と合わせる"""
+    """村の広場の女神像の台座。像は ruins.glb の statue を上に載せる。高さは data/counties/grauen/buildings.ts の GODDESS と合わせる"""
     k = Kit('goddess_base', 23)
     top = 1.04
     for width, depth, z in ((4.5, 4.7, 0.2), (3.7, 4.0, 0.5)):

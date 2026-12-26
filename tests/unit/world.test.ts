@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { ALTARS, INTERACTION } from '../../data/places'
+import { GRAUEN } from '../../data/counties/grauen'
+import { ALTARS } from '../../data/counties/grauen/places'
+import { INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
-import { RESTING_FIRES } from '../../data/rest'
-import { SETTLEMENTS, WORLD } from '../../data/world'
+import { restingFires } from '../../data/rest'
 import { Simulation } from '../../game/core/Simulation'
 import { createRandom } from '../../game/core/math'
+import { walkFrom, type Walked } from './walkable'
 
 const DT = SIMULATION.fixedStep
 const PLACES = {
@@ -16,43 +18,16 @@ const PLACES = {
 }
 
 let sim: Simulation
-/** 1m 間隔の格子で、開始地点から歩いて届いた所 */
-let reached: Uint8Array
-const SPAN = WORLD.terrain.size
-const cell = (x: number, z: number) => Math.round(z + SPAN / 2) * (SPAN + 1) + Math.round(x + SPAN / 2)
+let walked: Walked
 
 beforeAll(async () => {
   sim = await Simulation.create()
-  const { capsule, controller } = PLAYER
-  const steep = Math.tan(controller.maxClimbAngle)
-  reached = new Uint8Array((SPAN + 1) ** 2)
-  const heights = new Map<number, number>()
-  const start = { x: Math.round(WORLD.spawn.x), z: Math.round(WORLD.spawn.z) }
-  const queue = [start]
-  reached[cell(start.x, start.z)] = 1
-  heights.set(cell(start.x, start.z), sim.terrain.heightAt(start.x, start.z))
-  // 主人公と同じ太さの球を膝の高さで滑らせ、通れて、登れる傾きの所だけへ広げる
-  for (let head = 0; head < queue.length; head++) {
-    const { x, z } = queue[head]!
-    const y = heights.get(cell(x, z))!
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-      const nx = x + dx
-      const nz = z + dz
-      if (Math.abs(nx) > SPAN / 2 - 3 || Math.abs(nz) > SPAN / 2 - 3 || reached[cell(nx, nz)]) continue
-      const next = sim.terrain.heightAt(nx, nz)
-      if (next - y > steep) continue
-      const lift = capsule.radius + 0.5
-      if (sim.physics.sweepSphere({ x, y: y + lift, z }, { x: nx, y: next + lift, z: nz }, capsule.radius) < 1) continue
-      reached[cell(nx, nz)] = 1
-      heights.set(cell(nx, nz), next)
-      queue.push({ x: nx, z: nz })
-    }
-  }
+  walked = walkFrom(sim, GRAUEN.spawn)
 })
 
 const isReached = (x: number, z: number, within = 2) => {
   for (let dx = -within; dx <= within; dx++) {
-    for (let dz = -within; dz <= within; dz++) if (reached[cell(x + dx, z + dz)]) return true
+    for (let dz = -within; dz <= within; dz++) if (walked.reached(x + dx, z + dz)) return true
   }
   return false
 }
@@ -63,7 +38,7 @@ describe('世界のつながり', () => {
   })
 
   it('すべての敵が、歩いて行ける所にいて、物に埋まっていない', () => {
-    for (const { kind, x, z } of WORLD.enemies) {
+    for (const { kind, x, z } of GRAUEN.enemies) {
       expect(isReached(x, z), `${kind} (${x}, ${z})`).toBe(true)
     }
     for (const enemy of sim.enemies) {
@@ -79,7 +54,7 @@ describe('世界のつながり', () => {
     for (let dx = -span; dx <= span; dx++) {
       for (let dz = -span; dz <= span; dz++) {
         const [cx, cz] = [Math.round(x) + dx, Math.round(z) + dz]
-        if (reached[cell(cx, cz)] && Math.hypot(cx - x, cz - z) < reach) return true
+        if (walked.reached(cx, cz) && Math.hypot(cx - x, cz - z) < reach) return true
       }
     }
     return false
@@ -102,18 +77,19 @@ describe('世界のつながり', () => {
   })
 
   it('集落の焚き火のそばに、歩いて行って立てる', () => {
-    expect(RESTING_FIRES).toHaveLength(2)
-    for (const { x, z } of RESTING_FIRES) expect(isTouchable(x, z, INTERACTION.reach.campfire), `焚き火 (${x}, ${z})`).toBe(true)
+    const fires = restingFires(GRAUEN)
+    expect(fires).toHaveLength(2)
+    for (const { x, z } of fires) expect(isTouchable(x, z, INTERACTION.reach.campfire), `焚き火 (${x}, ${z})`).toBe(true)
   })
 
   it('集落の中には木も岩もなく、敵は住人のいる所から離れている', () => {
-    for (const { x, z } of WORLD.cleared) {
-      const { radius } = SETTLEMENTS.find((place) => place.x === x && place.z === z)!
+    for (const { x, z } of GRAUEN.cleared) {
+      const { radius } = GRAUEN.settlements.find((place) => place.x === x && place.z === z)!
       const inside = [...sim.layout.trees, ...sim.layout.rocks.map(({ position }) => position)].filter((item) => Math.hypot(item.x - x, item.z - z) < radius)
       expect(inside).toEqual([])
     }
-    for (const { x, z, radius } of SETTLEMENTS) {
-      for (const spawn of WORLD.enemies) {
+    for (const { x, z, radius } of GRAUEN.settlements) {
+      for (const spawn of GRAUEN.enemies) {
         // 見回りで近づいても、集落の縁にいる人に気付かない距離
         expect(Math.hypot(spawn.x - x, spawn.z - z) - radius, `${spawn.kind} (${spawn.x}, ${spawn.z})`).toBeGreaterThan(24)
       }
@@ -121,15 +97,8 @@ describe('世界のつながり', () => {
   })
 
   it('外周の岩壁を越えられない', () => {
-    const { start } = WORLD.terrain.rim
-    let outside = 0
-    for (let i = 0; i < SPAN + 1; i++) {
-      for (let j = 0; j < SPAN + 1; j++) {
-        const [x, z] = [i - SPAN / 2, j - SPAN / 2]
-        if (Math.max(Math.abs(x), Math.abs(z)) > start + 18 && reached[cell(x, z)]) outside++
-      }
-    }
-    expect(outside).toBe(0)
+    expect(walked.farthest).toBeGreaterThan(sim.terrain.rim.start - 10)
+    expect(walked.farthest).toBeLessThan(sim.terrain.rim.start + 18)
   })
 })
 
@@ -141,8 +110,8 @@ describe('世界を走る', () => {
     }
   }
 
-  it.each(WORLD.roads.lines.map((line, index) => ({ line, index })))('街道 $index を走り抜けられ、途中で物に阻まれない', ({ line }) => {
-    const points = line.filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) < WORLD.terrain.rim.start - 6)
+  it.each(GRAUEN.roads.map((line, index) => ({ line, index })))('街道 $index を走り抜けられ、途中で物に阻まれない', ({ line }) => {
+    const points = line.filter(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) < sim.terrain.rim.start - 6)
     const [first, ...rest] = points
     const { player } = sim
     player.body.teleport({ x: first![0], y: sim.terrain.heightAt(first![0], first![1]) + 0.05, z: first![1] }, 0)

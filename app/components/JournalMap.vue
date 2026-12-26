@@ -1,24 +1,22 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { MAP } from '~~/data/map'
-import { PLACE_NAMES } from '~~/data/places'
 import type { JournalView } from '~~/game/types'
 
 const props = defineProps<{ journal: JournalView, drawMap: (canvas: HTMLCanvasElement) => void }>()
 const canvas = ref<HTMLCanvasElement | null>(null)
 
 /** 世界の座標を、地図の中の位置に直す。北 (-Z) が上 */
-const at = (value: number) => `${((value / MAP.extent + 1) / 2) * 100}%`
+const at = (value: number) => `${((value / props.journal.chart.extent + 1) / 2) * 100}%`
 const place = ({ x, z }: { x: number, z: number }) => ({ left: at(x), top: at(z) })
 
 onMounted(() => { if (canvas.value) props.drawMap(canvas.value) })
 </script>
 
 <template>
-  <figure class="relative mx-auto aspect-square w-[min(100%,calc(100vh-13rem))]" data-testid="map">
+  <figure class="relative mx-auto aspect-square w-[min(100%,calc(100vh-13rem))]" data-testid="map" :aria-label="`${journal.chart.county}の地図`">
     <canvas ref="canvas" class="absolute inset-0 size-full brightness-88" />
     <span
-      v-for="{ name, x, z, major } in PLACE_NAMES" :key="name" :style="place({ x, z })"
+      v-for="{ name, x, z, major } in journal.chart.places" :key="name" :style="place({ x, z })"
       class="absolute -translate-x-1/2 translate-y-2 whitespace-nowrap [text-shadow:0_0_4px_#c9ba94,0_0_4px_#c9ba94,0_0_8px_#c9ba94]"
       :class="major ? 'text-sm font-bold tracking-widest' : 'text-xs'"
     >{{ name }}</span>

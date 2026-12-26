@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { ROUTINES } from '../../data/counties/grauen/routines'
 import { PEOPLE, type PersonId } from '../../data/people'
-import { ROUTINES } from '../../data/routines'
 import { phaseOf } from '../../game/entities/Villager'
 import { roomAt } from '../../game/world/worldLayout'
 import { createSettlement, type Settlement } from './settlement'
@@ -66,7 +66,7 @@ describe('住人の夜', () => {
       for (const villager of place.villagers) {
         villager.follow(hour)
         const { activity } = villager.getPose(1)
-        const phase = phaseOf(villager.id, hour)
+        const phase = phaseOf(villager.routine, hour)
         if (phase === 'night') expect(activity).toBe('sleep')
         else if (phase === 'evening') expect(activity).toBe('sit')
         else expect(['sit', 'sleep']).not.toContain(activity)

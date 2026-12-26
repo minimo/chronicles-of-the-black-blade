@@ -1,9 +1,10 @@
 import { BOONS } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
+import { FIRST_COUNTY } from '../../data/counties'
 import { DAY_NOTICES } from '../../data/daylight'
 import { ITEMS, type ItemId } from '../../data/items'
 import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
-import { INTERACTION, PLACE_NAMES } from '../../data/places'
+import { INTERACTION } from '../../data/places'
 import { PEOPLE } from '../../data/people'
 import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
 import { describeHour, isWithin } from '../systems/Clock'
@@ -12,6 +13,7 @@ import type { Leaning } from '../systems/CosmicBalance'
 import type { ItemCounts } from '../systems/Inventory'
 import type { SaveData, SaveSlot } from '../systems/saveData'
 import type { JournalPage, JournalQuest, JournalView, MapMark, Notice, PlaySnapshot, Reward, SaveList, SaveSummary } from '../types'
+import { mapExtent } from '../world/mapImage'
 import type { SaveStore } from './SaveStore'
 import type { Simulation } from './Simulation'
 
@@ -62,7 +64,7 @@ function describeMarks (simulation: Simulation, quests: readonly JournalQuest[])
 
 /** 手帳に書かれている内容 */
 export function describeJournal (simulation: Simulation, name: string, page: JournalPage): JournalView {
-  const { clock, player: { body: { position, yaw }, health, stamina, mana }, adventure: { inventory, balance, hasBlackSword } } = simulation
+  const { clock, county, terrain, player: { body: { position, yaw }, health, stamina, mana }, adventure: { inventory, balance, hasBlackSword } } = simulation
   const { counts, equipment, attack, defense, gold } = inventory
   const quests = describeQuests(simulation)
   return {
@@ -73,6 +75,7 @@ export function describeJournal (simulation: Simulation, name: string, page: Jou
       id, count, equipped: Object.values(equipment).includes(id)
     })),
     quests,
+    chart: { county: county.name, extent: mapExtent(terrain), places: county.placeNames },
     position: { x: position.x, z: position.z }, yaw,
     marks: describeMarks(simulation, quests)
   }
@@ -80,7 +83,7 @@ export function describeJournal (simulation: Simulation, name: string, page: Jou
 
 /** 記録の、続きを選ぶ画面に出す分 */
 function describeSave ({ name, position, gold }: SaveData): SaveSummary {
-  const nearest = PLACE_NAMES.reduce((best, place) => {
+  const nearest = FIRST_COUNTY.placeNames.reduce((best, place) => {
     const distance = Math.hypot(place.x - position.x, place.z - position.z)
     return distance < best.distance ? { name: place.name, distance } : best
   }, { name: '', distance: Infinity })

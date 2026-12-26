@@ -1,3 +1,4 @@
+import type { County } from '../../data/county'
 import { WORLD } from '../../data/world'
 import { clamp, lerp, smoothstep } from '../core/math'
 
@@ -29,8 +30,8 @@ export class Roads {
   private readonly cells = new Map<number, Segment[]>()
 
   /** heightAt は道を通す前の地形の高さ */
-  constructor (heightAt: (x: number, z: number) => number) {
-    WORLD.roads.lines.forEach((line, index) => {
+  constructor (lines: County['roads'], heightAt: (x: number, z: number) => number) {
+    lines.forEach((line, index) => {
       const points = this.resample(line)
       let heights = points.map(({ x, z }) => heightAt(x, z))
       // 端の高さを保ったまま、道なりの凹凸をならす

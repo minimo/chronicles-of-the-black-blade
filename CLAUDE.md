@@ -29,8 +29,9 @@
 - 攻撃の軌道は演技から書き出した JSON (主人公は `data/attackPaths.json`、略奪者は `data/marauderPaths.json`、獣は `data/beastParts.json`) だけを使う。手で直さず、`tools/assets/build_*_motions.py` を変えて `.bin` と一緒に作り直す。判定と見た目を別々に作らない
 - 構造物の当たり判定 `data/structureSolids.json` と、戸、部屋、炉、煙突の位置 `data/structureParts.json` は `tools/assets/build_structures.py` が `structures.glb` と一緒に書き出す。片方だけを直さない
 - 住人の頭 `public/assets/models/heads/*.glb` と、目の位置と肌の色 `data/villagerHeads.json` は、`tools/assets/build_heads.py` と `split_people.py` が一緒に書き出す。寸法は `tools/assets/people_heads.py` を変える。片方だけを直さない
-- 敵は `EnemyBase` を継承して作る。配置は `data/world.ts` に書き、開始地点から歩いて届くことを `tests/unit/world.test.ts` で確かめる
-- 住人の家と1日は `data/routines.ts` に書く。居場所を変えたら、立てることと道が通じることを `tests/unit/villagerDay.test.ts` で確かめる
+- 地形、道、建物、敵、宝箱、人など、場所の決まった物は `data/counties/郡の名前/` に書く。どの郡でも同じ値だけを `data/world.ts` などに置く。`game/` は郡を `Simulation` か `Terrain` の `county` から読む
+- 敵は `EnemyBase` を継承して作る。配置は郡の `enemies.ts` に書き、開始地点から歩いて届くことを `tests/unit/world.test.ts` で確かめる
+- 住人の家と1日は郡の `routines.ts` に書く。居場所を変えたら、立てることと道が通じることを `tests/unit/villagerDay.test.ts` で確かめる
 - 演出、音、画面の知らせは `CombatEvent` を受けて動かす。ロジックから直接呼ばない
 - 旅の進み (所持品、依頼、均衡、開けた宝箱) は `Adventure` だけが持つ。保存する項目を変えたら `SAVE_VERSION` を上げ、`parseSave` で確かめて読む
 - 素材は利用条件を確認できる CC0 のものだけを使い、出典を `docs/ASSETS.md` に記録する。例外は主人公、村人、人型の敵の動きに使う Mixamo だけ。元データではなく加工済みの物だけを `public/assets` に置き、Mixamo の FBX はリポジトリに入れない
