@@ -72,7 +72,7 @@ AI 生成物の申告を求める配信先で公開する場合は、申告の�
 
 ### 音 (https://opengameart.org)
 
-すべて CC0。2026-12-24 に各ページの表記を確認した。`footsteps-leather-cloth-armor` は OGA-BY 3.0 と CC0 の選択制で、CC0 を選ぶ。
+すべて CC0。2026-12-24 に各ページの表記を確認した。`footsteps-leather-cloth-armor` は OGA-BY 3.0 と CC0 の選択制で、CC0 を選ぶ。`breakhit` から `bang` までの6つは、2026-12-26 に各ページの表記を確認した。
 
 | 用途 | 音源フォルダーの名前 | ページ (opengameart.org/content/ 以下) |
 | --- | --- | --- |
@@ -86,6 +86,11 @@ AI 生成物の申告を求める配信先で公開する場合は、申告の�
 | 敵の声 | `creature2` | `80-cc0-creture-sfx-2` |
 | 獣の声 | `beasts` | `monster-or-beast-sounds` |
 | 獣の唸り (monster-snarl-attack.ogg、monster-snarl-5.ogg) | `snarl4`、`snarl5` | `monster-snarls` |
+| 打撃、砕ける音 | `breakhit` | `75-cc0-breaking-falling-hit-sfx` |
+| 金属と木の打ち合い | `metalwood` | `100-cc0-metal-and-wood-sfx` |
+| 斬撃、魔術、品物 | `rpgsfx` | `80-cc0-rpg-sfx` |
+| いろいろな物音 | `sfx100`、`sfx100b` | `100-cc0-sfx`、`100-cc0-sfx-2` |
+| 低い衝撃 | `bang` | `25-cc0-bang-firework-sfx` |
 | 風 | `mildwind` | `mild-wind-background-noise` |
 | 風の唸り | `wind1` | `wind1` |
 | 焚き火 | `fire2` | `fireplace-sound-loop` |
@@ -98,6 +103,8 @@ AI 生成物の申告を求める配信先で公開する場合は、申告の�
 ```sh
 uv run --no-project --with numpy --with scipy --with soundfile python -I -B tools/assets/build_sounds.py 音源フォルダー public/assets/sounds data/soundBank.json
 ```
+
+末尾に `short` を付けると、短い音 (`bank.flac` と `soundBank.json`) だけを作り直し、環境音と曲には触れない。低い衝撃、弦、刃の響き、風切りの一部は、録音ではなくこのスクリプトが計算で作る。
 
 ### Mixamo (https://www.mixamo.com、Adobe) — CC0 ではない
 
@@ -133,7 +140,7 @@ uv run --no-project --with numpy --with scipy --with soundfile python -I -B tool
 - 野犬の動き: 2つの素材を1つの骨格へ移し替え、脚ごとの歩幅をそろえ、足が地面に埋まらないようにした
 - 樅の木: 枝を撮影した画像を板に貼って組み立て直した。遠景用の1枚絵も同じ木から作った
 - 岩: 見た目と同じ形から当たり判定の凸包 (`data/rockHulls.json`) を作った
-- 品物のアイコン (`public/assets/icons/`): 品物ごとに1枚ずつ描いた。剣、盾、鎧は、ゲームで使うモデルを同じ倍率と近い色で描き、剣は小さくしても見えるよう身幅を広げ、握りに色の違う革を巻いた。薬、木彫りの小鳥、4つの遺物、金貨は、形をスクリプトで作った。元にした画像はない
+- 品物のアイコン (`public/assets/icons/`): 品物ごとに1枚ずつ描いた。剣、盾、鎧は、ゲームで使うモデルを同じ倍率と近い色で描き、剣は小さくしても見えるよう身幅を広げ、握りに色の違う革を巻いた。薬、木彫りの小鳥、4つの遺物、7つの戦利品、金貨は、形をスクリプトで作った。元にした画像はない
 - 序文の羊皮紙 (`parchment.webp`): 縁の形、裂け目、焼け、染みをすべて計算で描いた。元にした画像はない
 - 画像: `*_detail` は赤と緑に法線、青に高さを入れている。標準の法線画像としては使えない
 

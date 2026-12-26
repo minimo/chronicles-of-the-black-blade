@@ -14,7 +14,8 @@ export type CombatEvent =
   /** 敵の唸り、飛びかかり、最期 */
   | { type: 'growl' | 'lunge' | 'foeDeath', kind: EnemyKind, position: Vec3 }
   | { type: 'swing', position: Vec3, heavy: boolean }
-  | { type: 'hit', position: Vec3, direction: Vec3, heavy: boolean }
+  /** 敵を斬った。kind は斬られた敵 */
+  | { type: 'hit', kind: EnemyKind, position: Vec3, direction: Vec3, heavy: boolean }
   | { type: 'guard' | 'guardBreak' | 'hurt', position: Vec3, direction: Vec3 }
   /** ジャストガードで攻撃を弾いた。direction は弾かれた攻撃の向き */
   | { type: 'deflect', position: Vec3, direction: Vec3 }

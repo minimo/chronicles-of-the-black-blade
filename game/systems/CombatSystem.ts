@@ -103,7 +103,7 @@ export function resolveCombat (
       }
       // 盾で受けられたら、火花は斬った側へ散る
       if (outcome === 'guarded') emit({ type: 'guard', position: contact.point, direction })
-      else emit({ type: 'hit', position: contact.point, direction, heavy })
+      else emit({ type: 'hit', kind: enemy.kind, position: contact.point, direction, heavy })
       hitStop = Math.max(hitStop, attack.hitStop)
     }
   }

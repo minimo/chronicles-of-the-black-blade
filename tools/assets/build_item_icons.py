@@ -480,6 +480,221 @@ def bronze_finger():
     return Matrix.Rotation(math.radians(20), 4, 'X') @ Matrix.Rotation(math.radians(-40), 4, 'Z')
 
 
+def fur(name, roots, flow, length, width, shades, spread=0.35, seed=3):
+    """根元から flow の向きへ伸びる毛。1本ずつ細い三角形で作り、shades の濃さを混ぜる"""
+    rng = np.random.default_rng(seed)
+    roots, flow = np.asarray(roots, float), np.asarray(flow, float)
+    count = len(roots)
+    flow = flow / np.linalg.norm(flow, axis=1, keepdims=True) + rng.normal(0, spread, (count, 3)) * 0.5
+    flow /= np.linalg.norm(flow, axis=1, keepdims=True)
+    side = np.cross(flow, rng.normal(size=(count, 3)))
+    side *= width / np.linalg.norm(side, axis=1, keepdims=True)
+    reach = flow * (np.broadcast_to(length, count) * rng.uniform(0.65, 1.2, count))[:, None]
+    # 途中から重みで垂れる
+    droop = np.array([0, 0, -0.18]) * np.linalg.norm(reach, axis=1, keepdims=True)
+    group = rng.integers(0, len(shades), count)
+    for i, shade in enumerate(shades):
+        r, s, d, w = (a[group == i] for a in (roots, side, reach, droop))
+        verts = np.stack([r - s, r + s, r + d * 0.55 + s * 0.7 + w * 0.3, r + d * 0.55 - s * 0.7 + w * 0.3, r + d + w], 1).reshape(-1, 3)
+        faces = [face for k in range(0, len(verts), 5) for face in ((k, k + 1, k + 2, k + 3), (k + 3, k + 2, k + 4))]
+        add(f'{name}{i}', verts, faces, shade)
+
+
+# 野犬の毛の色 (tools/assets/build_wolf.py で暗くした毛に近い灰と茶)
+def hound_shades():
+    return [material(f'fur{i}', color, 0.85) for i, color in enumerate((0x2c2723, 0x4a423a, 0x6b6054, 0x8d8070, 0x3a322b))]
+
+
+def hound_pelt():
+    # 張って乾かした皮。首、四つの脚、尾の付け根が残る
+    half = [(0, 0.96), (0.17, 0.98), (0.22, 0.74), (0.36, 0.66), (0.72, 0.84), (0.86, 0.66), (0.6, 0.44), (0.47, 0.2), (0.46, -0.16), (0.56, -0.42), (0.84, -0.7), (0.74, -0.92), (0.44, -0.72), (0.2, -0.74), (0.1, -0.98), (0, -1.0)]
+    outline = half + [(-x, z) for x, z in half[-2:0:-1]]
+    skin = slab('skin', outline, 0.03, material('skin', 0x7b5c40, 0.8, grain=0.4, scale=5))
+    modify(skin, 'TRIANGULATE')
+    rng = np.random.default_rng(5)
+    corners = np.array(outline)
+    spots = rng.uniform((-0.9, -1), (0.9, 1), (90000, 2))
+    x, z = spots.T
+    inside = np.zeros(len(spots), bool)
+    for (ax, az), (bx, bz) in zip(corners, np.roll(corners, -1, 0)):
+        with np.errstate(divide='ignore', invalid='ignore'):
+            inside ^= ((az > z) != (bz > z)) & (x < (bx - ax) * (z - az) / (bz - az) + ax)
+    # 縁には皮の地を残す
+    spots = spots[inside] * [0.965, 0.98]
+    roots = np.stack([spots[:, 0], np.full(len(spots), -0.02), spots[:, 1]], 1)
+    flow = np.stack([spots[:, 0] * 0.9, np.full(len(spots), -0.5), np.full(len(spots), -1.0)], 1)
+    dark, mid, pale, light, brown = hound_shades()
+    spine = np.abs(spots[:, 0]) + rng.normal(0, 0.05, len(spots))
+    for part, (low, high, shades) in enumerate(((0, 0.13, [dark, dark, brown]), (0.13, 0.34, [mid, brown, pale]), (0.34, 2, [pale, light, mid]))):
+        chosen = (spine >= low) & (spine < high)
+        fur(f'fur{part}', roots[chosen], flow[chosen], 0.15, 0.0045, shades, seed=part)
+    return Matrix.Rotation(math.radians(9), 4, 'Y') @ Matrix.Rotation(math.radians(-20), 4, 'Z')
+
+
+def hound_tail():
+    t = np.linspace(0, 1, 400)
+    path = np.stack([-0.62 + 1.25 * t, 0 * t, 0.86 - 2.0 * t + 1.05 * t ** 2.6], 1)
+    along = np.gradient(path, axis=0)
+    along /= np.linalg.norm(along, axis=1, keepdims=True)
+    thick = 0.045 + 0.075 * np.sin(np.clip(t, 0, 1) * math.pi) ** 0.8
+    shades = hound_shades()
+    tube('core', path[::12], thick[::12] * 0.8, shades[4], 12)
+    rng = np.random.default_rng(8)
+    pick = rng.integers(8, 392, 26000)
+    angle = rng.uniform(0, math.tau, len(pick))
+    side = np.cross(along[pick], [0, 1, 0])
+    out = side * np.cos(angle)[:, None] + np.array([0, 1, 0]) * np.sin(angle)[:, None]
+    roots = path[pick] + out * thick[pick, None] * 0.7
+    length = 0.12 + 0.3 * np.sin(t[pick] * math.pi) ** 0.7
+    tip = t[pick] + rng.normal(0, 0.05, len(pick)) > 0.76
+    for part, chosen, colors in ((0, ~tip, [shades[1], shades[2], shades[4], shades[3]]), (1, tip, [shades[0], shades[4], shades[0]])):
+        fur(f'fur{part}', roots[chosen], (along[pick] + out * 0.42)[chosen], length[chosen], 0.005, colors, 0.25, part)
+    # 付け根を革紐で縛る
+    cord = material('cord', 0x8a6238, 0.8)
+    turn = Vector((0, 0, 1)).rotation_difference(Vector(along[14])).to_matrix().to_4x4()
+    for k in range(4):
+        ring = tube('cord', [(0.082 * math.cos(a), 0.082 * math.sin(a), k * 0.036) for a in np.linspace(0, math.tau, 40)], 0.02, cord, 8)
+        ring.data.transform(Matrix.Translation(path[10]) @ turn)
+    loop = [(-0.62 + 0.13 * math.sin(a), 0, 1.02 + 0.17 * math.cos(a)) for a in np.linspace(math.pi * 1.02, math.pi * 2.98, 40)]
+    tube('loop', loop, 0.018, cord, 8)
+    return Matrix.Rotation(math.radians(-6), 4, 'Y')
+
+
+def silver_clasp():
+    silver = material('silver', 0x868890, 0.36, 0.95, patina=0x2b2a2c, scale=2.2, grain=0.35)
+    bright = material('bright', 0xa6a8ae, 0.28, 1, grain=0.1)
+    dark = material('dark', 0x1c1b1e, 0.7, 0.4)
+    # 切れ目のある輪に、長い針を通す
+    ring = [(0.62 * math.cos(a), 0, 0.62 * math.sin(a)) for a in np.linspace(math.radians(-68), math.radians(248), 120)]
+    twist = 0.088 + 0.012 * np.sin(np.linspace(0, 60 * math.pi, 120))
+    tube('ring', ring, twist, silver, 20)
+    for angle in (-68, 248):
+        x, z = 0.62 * math.cos(math.radians(angle)), 0.62 * math.sin(math.radians(angle))
+        ball('knob', (x, 0, z), (0.17, 0.13, 0.17), silver)
+        eye = lathe('eye', [(0.1, 0), (0.1, 0.03), (0.055, 0.045), (0.05, 0.02)], bright, 24)
+        eye.data.transform(Matrix.Translation((x, -0.115, z)) @ Matrix.Rotation(math.radians(90), 4, 'X'))
+    t = np.linspace(0, 1, 40)
+    pin = np.stack([-0.5 + 1.0 * t, -0.13 + 0.05 * np.sin(t * math.pi) * -1, 1.0 - 2.05 * t], 1)
+    tube('pin', pin, 0.052 * (1 - t ** 5 * 0.9), bright, 14)
+    head = tube('head', [(-0.27, -0.13 + 0.15 * math.cos(a), 0.55 + 0.13 * math.sin(a)) for a in np.linspace(0, math.tau, 30)], 0.05, silver, 10)
+    head.data.transform(Matrix.Translation((-0.005, 0.11, -0.01)))
+    # 名のあった所を、刃先で削った跡
+    for k in range(7):
+        a = math.radians(66 + k * 7)
+        inner, outer = 0.57 + 0.015 * (k % 2), 0.67
+        tube('scratch', [(r * math.cos(a + (r - 0.6) * 1.4), -0.088, r * math.sin(a + (r - 0.6) * 1.4)) for r in np.linspace(inner, outer, 5)], 0.009, dark, 5)
+    return Matrix.Rotation(math.radians(8), 4, 'Y') @ Matrix.Rotation(math.radians(-22), 4, 'Z')
+
+
+def wraith_ash():
+    rng = np.random.default_rng(12)
+    ash = material('ash', 0x3d4044, 0.95, grain=1.0, scale=7, patina=0x24262a)
+    pale = material('pale', 0x6d7276, 0.95)
+    cold = material('cold', 0x7d9aa6, 0.6, glow=(0x4f8ea8, 1.1))
+    cloth = material('cloth', 0x2c2a2c, 0.95, grain=0.7, scale=6)
+    # 焼け残った衣の切れ端の上に、灰が積もる
+    ragged = [(1.0 * (1 + 0.12 * math.sin(k * 5.3) + 0.09 * math.sin(k * 2.1)) * math.cos(a), 1.0 * (1 + 0.12 * math.sin(k * 5.3) + 0.09 * math.sin(k * 2.1)) * math.sin(a)) for k, a in enumerate(np.linspace(0, math.tau, 30, endpoint=False))]
+    rag = slab('rag', ragged, 0.03, cloth, 0.008)
+    rag.data.transform(Matrix.Rotation(math.radians(-90), 4, 'X'))
+    rings, sides = 26, 72
+    verts = [(0, 0, 0.62)]
+    for i in range(1, rings):
+        r = 0.86 * i / (rings - 1)
+        for a in np.linspace(0, math.tau, sides, endpoint=False):
+            lump = 0.035 * math.sin(a * 5 + r * 9) + 0.03 * math.sin(a * 3 - r * 14) + rng.normal(0, 0.012)
+            verts.append((r * math.cos(a) * (1 + 0.06 * math.sin(a * 4)), r * math.sin(a), max(0.02, 0.62 * math.exp(-(r * 1.75) ** 2) + lump * min(1, r * 4))))
+    faces = [(0, 1 + k, 1 + (k + 1) % sides) for k in range(sides)]
+    faces += [(1 + (i - 1) * sides + k, 1 + i * sides + k, 1 + i * sides + (k + 1) % sides, 1 + (i - 1) * sides + (k + 1) % sides) for i in range(1, rings - 1) for k in range(sides)]
+    add('heap', verts, faces, ash)
+    for k in range(150):
+        r, a = 0.9 * math.sqrt(rng.uniform(0, 1)), rng.uniform(0, math.tau)
+        z = 0.62 * math.exp(-(r * 1.75) ** 2) + 0.025
+        size = rng.uniform(0.012, 0.035)
+        ball('flake', (r * math.cos(a), r * math.sin(a), z), (size, size * 0.8, size * 0.5), cold if k % 9 == 0 else pale, (rng.uniform(0, 3), rng.uniform(0, 3), 0), 1)
+    # ほどけ切らない揺らぎが、細く立ち昇る
+    for start, height, sway in (((-0.12, -0.1), 0.75, 0.13), ((0.16, 0.05), 0.55, -0.1), ((0.02, 0.12), 0.95, 0.09)):
+        s = np.linspace(0, 1, 40)
+        wisp = np.stack([start[0] + sway * np.sin(s * 5.2) * (0.3 + s), np.full(40, start[1]), 0.5 + height * s], 1)
+        tube('wisp', wisp, 0.011 * np.sin(np.clip(s * 1.05, 0.02, 1) * math.pi * 0.97) + 0.002, cold, 8)
+    return Matrix.Rotation(math.radians(26), 4, 'X')
+
+
+def shimmer_drop():
+    glass = material('glass', 0x6f6694, 0.06)
+    surface = glass.node_tree.nodes['Principled BSDF']
+    surface.inputs['Transmission Weight'].default_value = 0.8
+    surface.inputs['IOR'].default_value = 1.18
+    t = np.linspace(0, 1, 46)
+    profile = [(max(0.004, 0.62 * math.sin(math.pi * v ** 0.62) * (1 - v) ** 0.42 * 1.25), -0.72 + 1.75 * v) for v in t]
+    drop = lathe('drop', profile, glass, 64)
+    # 雫はわずかに傾いで固まっている
+    at = c.coordinates(drop.data)
+    at[:, 0] += 0.16 * np.clip(at[:, 2], 0, 2) ** 2
+    c.set_coordinates(drop.data, at)
+    for k, (color, glow, radius, turns, phase) in enumerate(((0x6a6286, 0x5a4a90, 0.36, 0.9, 0), (0x68808e, 0x40687e, 0.27, 1.3, 2.2), (0x9a94ac, 0x7a6ca8, 0.2, 0.7, 4.1), (0x57506e, 0x43386e, 0.42, 0.6, 5.2))):
+        s = np.linspace(0, 1, 90)
+        swell = radius * np.sin(s * math.pi) ** 0.8 * (1 - 0.55 * s) * (1 + 0.3 * np.sin(s * 11 + phase * 2))
+        z = -0.55 + 1.2 * s
+        smoke = np.stack([swell * np.cos(s * turns * math.tau + phase) + 0.16 * np.clip(z, 0, 2) ** 2, swell * np.sin(s * turns * math.tau + phase), z], 1)
+        tube('smoke', smoke, (0.035 + 0.02 * np.sin(s * 17 + phase)) * np.sin(np.clip(s, 0.02, 0.98) * math.pi) + 0.004, material(f'smoke{k}', color, 0.9, glow=(glow, 0.8)), 10)
+    ball('heart', (0, 0, -0.28), (0.09, 0.09, 0.12), material('heart', 0xb8b0d0, 0.6, glow=(0x8c78c8, 2.2)))
+    return Matrix.Rotation(math.radians(8), 4, 'Y')
+
+
+def beast_fang():
+    ivory = material('ivory', 0xa8926c, 0.42, patina=0x6a5433, scale=2.4, grain=0.35)
+    bronze = material('bronze', 0x7a5830, 0.42, 0.92, patina=0x2f5a4e, scale=2.2, grain=0.6)
+    crack = material('crack', 0x1e150d, 0.9)
+
+    def fang(size, at, tilt):
+        t = np.linspace(0, 1, 60)
+        path = np.stack([0.62 * t ** 1.7, 0 * t, 1.7 * t - 0.42 * t ** 3], 1)
+        radii = 0.235 * (1 - t ** 1.9 * 0.97) * (1 + 0.02 * np.sin(t * 46) * (1 - t))
+        parts = [tube('fang', path, radii, ivory, 32)]
+        # 根元に、噛み砕いた青銅が食い込んでいる
+        parts.append(tube('root', [(0.02 * k, 0, -0.16 + 0.06 * k) for k in range(7)], [0.2, 0.27, 0.255, 0.27, 0.25, 0.262, 0.235], bronze, 28))
+        for angle, start, end in ((-1.7, 0.14, 0.52), (-1.2, 0.3, 0.72), (-2.1, 0.34, 0.6)):
+            line = [(path[i][0] + radii[i] * 0.99 * math.cos(angle + 0.05 * math.sin(i * 0.45)), radii[i] * 0.99 * math.sin(angle + 0.05 * math.sin(i * 0.45)), path[i][2]) for i in range(int(start * 60), int(end * 60))]
+            parts.append(tube('crack', line, 0.0045, crack, 5))
+        for part in parts:
+            part.data.transform(Matrix.Translation(at) @ Matrix.Rotation(math.radians(tilt), 4, 'Y') @ Matrix.Scale(size, 4))
+
+    fang(1, (-0.42, 0, -0.5), 12)
+    fang(0.78, (0.36, -0.35, -0.72), 30)
+    return Matrix.Rotation(math.radians(-14), 4, 'Z')
+
+
+def beast_horn():
+    horn = material('horn', 0x5c4c3c, 0.55, grain=0.9, scale=3, texture='bark_color.webp')
+    bronze = material('bronze', 0x7a5830, 0.42, 0.92, patina=0x2f5a4e, scale=1.8, grain=0.7)
+    core = material('core', 0x2a1c12, 0.9)
+    # tools/assets/build_beast.py の角と同じ曲がり方
+    points = np.array([(0.115, -0.83, 1.2), (0.235, -0.8, 1.315), (0.375, -0.86, 1.36), (0.445, -1.02, 1.33), (0.415, -1.19, 1.3), (0.33, -1.31, 1.34)]) - [0.3, -1.05, 1.31]
+    knots, fine = np.linspace(0, 1, 6), np.linspace(0, 1, 140)
+    fit = [np.polynomial.Polynomial.fit(knots, points[:, k], 5)(fine) for k in range(3)]
+    path = np.stack(fit, 1) * 3.4
+    ridge = 1 + 0.075 * np.sin(fine * 88) * (1 - fine)
+    radii = 0.078 * 3.4 * (1 - fine ** 1.6 * 0.95) * ridge
+    tube('horn', path, radii, horn, 40)
+    # 根元に染みた青銅と、折れ口
+    tube('soak', path[:30] , radii[:30] * np.linspace(1.05, 0.97, 30), bronze, 40)
+    for start, end, wide in ((26, 44, 0.05), (20, 58, 0.035), (24, 50, 0.04)):
+        angle = {26: 0.4, 20: 2.2, 24: 4.0}[start]
+        along = np.gradient(path, axis=0)
+        vein = []
+        for i in range(start, end):
+            a = Vector(along[i]).normalized()
+            u = a.cross(Vector((0, 0, 1))).normalized()
+            v = a.cross(u)
+            turn = angle + 0.25 * math.sin(i * 0.5)
+            vein.append(Vector(path[i]) + (u * math.cos(turn) + v * math.sin(turn)) * radii[i] * 0.97)
+        tube('vein', vein, wide * np.linspace(1, 0.1, len(vein)), bronze, 8)
+    a = Vector(path[1] - path[0]).normalized()
+    stump = lathe('stump', [(0.225, 0), (0.2, 0.05), (0.09, 0.02)], core, 32)
+    stump.data.transform(Matrix.Translation(Vector(path[0]) - a * 0.01) @ Vector((0, 0, 1)).rotation_difference(-a).to_matrix().to_4x4())
+    return Matrix.Rotation(math.radians(58), 4, 'X') @ Matrix.Rotation(math.radians(24), 4, 'Z')
+
+
 def gold():
     coin = material('gold', 0xf2b63c, 0.26, 1, grain=0.12, scale=6)
     rim = material('rim', 0xc98a22, 0.35, 1)
@@ -506,6 +721,8 @@ ICONS = {
     'leatherArmor': leather_armor, 'mailArmor': mail_armor, 'plateArmor': plate_armor,
     'potion': potion, 'woodenBird': wooden_bird,
     'bronzeShard': bronze_shard, 'plumbBob': plumb_bob, 'starPlate': star_plate, 'bronzeFinger': bronze_finger,
+    'houndPelt': hound_pelt, 'houndTail': hound_tail, 'silverClasp': silver_clasp, 'wraithAsh': wraith_ash, 'shimmerDrop': shimmer_drop,
+    'beastFang': beast_fang, 'beastHorn': beast_horn,
     'gold': gold
 }
 

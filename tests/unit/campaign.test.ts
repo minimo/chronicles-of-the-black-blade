@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { BALANCE } from '../../data/balance'
 import { BEAST } from '../../data/beast'
 import { PLAYER_COMBAT } from '../../data/combat'
-import type { ItemId } from '../../data/items'
+import { ITEMS, type ItemId } from '../../data/items'
 import type { PersonId } from '../../data/people'
 import { CHESTS, INSCRIPTIONS } from '../../data/places'
 import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
@@ -77,6 +77,13 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
     expect(inventory.equip(id)).toBe(true)
   }
 
+  /** 倒した敵の戦利品を、すべて商人に売る */
+  const sellSpoils = () => {
+    const talked = talk('merchant', '品物を売る')
+    for (const { id } of talked.view.shop!.entries) while (talked.sell(id)) expect(ITEMS[id].kind).toBe('spoil')
+    expect(talked.view.shop!.entries).toEqual([])
+  }
+
   const distance = ({ body }: Enemy) => Math.hypot(body.position.x - player.body.position.x, body.position.z - player.body.position.z)
   /** 近くの敵と戦う。見て避け、減れば薬を飲む。体力は戦いの前にだけ、祠で祈ったものとして戻す */
   const defeat = (target: Enemy) => {
@@ -115,6 +122,7 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
   accept('marauders')
   hunt('marauders', 'marauder')
   report('marauders')
+  sellSpoils()
   buy('smith', 'steelSword')
   accept('ruins')
   for (const tablet of Object.values(INSCRIPTIONS)) {
@@ -122,6 +130,8 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
     sim.endDialogue()
   }
   report('ruins')
+  // 野営地の宝箱は、倒した略奪者のすぐそばにある
+  touch(CHESTS.camp)
   buy('merchant', 'wardenShield')
   while (inventory.count('potion') < 4) expect(talk('merchant', '品物').buy('potion')).toBe(true)
 

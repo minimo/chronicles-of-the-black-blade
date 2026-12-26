@@ -73,8 +73,3 @@ export const QUESTS: Record<QuestId, QuestData> = {
     goal: { type: 'slay', kind: 'beast', count: 1 }, place: SITES.lair, reward: { gold: 400 }, final: true
   }
 }
-
-/** 倒した敵から得る金貨の範囲 */
-export const BOUNTY: Record<EnemyKind, { min: number, max: number }> = {
-  hound: { min: 3, max: 6 }, marauder: { min: 12, max: 20 }, wraith: { min: 14, max: 22 }, beast: { min: 200, max: 200 }
-}

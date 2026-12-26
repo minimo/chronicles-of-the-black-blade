@@ -270,7 +270,7 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   const shield = page.getByTestId('buy-wardenShield')
   for (let i = 0; i < 6 && !await shield.evaluate((element) => element === document.activeElement); i++) await tap(page, BUTTON.down)
   await tap(page, BUTTON.south)
-  await expect(page.getByTestId('shop-gold')).toHaveText('60')
+  await expect(page.getByTestId('shop-gold')).toHaveText('20')
   await tap(page, BUTTON.east)
   await expect(page.getByTestId('dialogue')).toBeHidden()
 

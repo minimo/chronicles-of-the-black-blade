@@ -36,11 +36,11 @@ export class SoundStage {
     room.buffer = this.createRoom()
     effects.connect(echo).connect(room).connect(master)
     for (const bus of [effects, ambience, music]) bus.connect(master)
-    // 音が重なっても割れないように抑える
+    // 音が重なっても割れないように抑える。効き始めを少し遅らせ、打撃の鋭い頭は通す
     const limiter = context.createDynamicsCompressor()
     limiter.threshold.value = -14
     limiter.ratio.value = 5
-    limiter.attack.value = 0.004
+    limiter.attack.value = 0.012
     limiter.release.value = 0.2
     master.connect(limiter).connect(context.destination)
   }

@@ -9,7 +9,7 @@ import type { Adventure } from './Adventure'
 import { describeHour, isWithin } from './Clock'
 import type { Leaning } from './CosmicBalance'
 
-/** 買う画面か、遺物を売る画面か */
+/** 買う画面か、売る画面か */
 export type Trade = 'buy' | 'sell'
 
 export interface ShopEntry {
@@ -100,7 +100,7 @@ export class Conversation implements Dialogue {
         return { label: `頼み事を聞く「${title}」`, choose: () => this.offer(id) }
       }),
       ...(shop ? [{ label: '品物を買う', choose: () => this.openShop('buy') }] : []),
-      ...(shop && SHOPS[shop].buysRelics ? [{ label: '遺物を売る', choose: () => this.openShop('sell') }] : []),
+      ...(shop && SHOPS[shop].buys ? [{ label: '品物を売る', choose: () => this.openShop('sell') }] : []),
       ...topics.map(({ label, text }): Option => ({ label, choose: () => this.say(text) })),
       { label: '立ち去る', choose: () => false }
     ]
@@ -153,8 +153,8 @@ export class Conversation implements Dialogue {
   private shopView (side: Trade): NonNullable<DialogueView['shop']> {
     const { inventory } = this.adventure
     if (side === 'sell') {
-      const relics = (Object.keys(ITEMS) as ItemId[]).filter((id) => ITEMS[id].value !== undefined && inventory.count(id) > 0)
-      return { side, used: inventory.used, entries: relics.map((id) => ({ id, price: ITEMS[id].value!, owned: inventory.count(id), available: true })) }
+      const goods = (Object.keys(ITEMS) as ItemId[]).filter((id) => ITEMS[id].value !== undefined && inventory.count(id) > 0)
+      return { side, used: inventory.used, entries: goods.map((id) => ({ id, price: ITEMS[id].value!, owned: inventory.count(id), available: true })) }
     }
     return {
       side,

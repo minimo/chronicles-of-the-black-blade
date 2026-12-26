@@ -84,9 +84,15 @@ it('依頼、戦い、宝箱、報酬、買い物、装備を経て、強くな�
   talk('keeper', QUESTS.hounds.title)
   leave()
   expect(quests.records.get('hounds')?.stage).toBe('done')
-  expect(inventory.gold).toBeGreaterThanOrEqual(ITEMS.wardenShield.price!)
+  // 金貨だけでは足りないが、野犬の毛皮を売れば盾が買える
+  expect(inventory.count('houndPelt')).toBe(5)
+  expect(inventory.gold).toBeLessThan(ITEMS.wardenShield.price!)
+  const shop = talk('merchant', '品物を売る')
+  for (const { id } of shop.view.shop!.entries) while (shop.sell(id)) continue
+  expect(inventory.count('houndPelt')).toBe(0)
+  leave()
 
-  expect(talk('merchant', '品物').buy('wardenShield')).toBe(true)
+  expect(talk('merchant', '品物を買う').buy('wardenShield')).toBe(true)
   leave()
   expect(inventory.equip('wardenShield')).toBe(true)
   run(0.2, true)

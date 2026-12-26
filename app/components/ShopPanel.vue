@@ -9,11 +9,11 @@ const emit = defineEmits<{ buy: [id: ItemId], sell: [id: ItemId] }>()
 <template>
   <div data-testid="shop" :data-side="shop.side" class="panel-leather grid content-start gap-2 p-5 text-sm">
     <h3 class="flex justify-between border-b border-[#6a5a43] pb-1.5 tracking-widest">
-      {{ shop.side === 'buy' ? '品物を買う' : '遺物を売る' }}
+      {{ shop.side === 'buy' ? '品物を買う' : '品物を売る' }}
       <span data-testid="shop-bag" class="ml-auto pr-5 text-parchment-dim">荷物 <span class="tabular-nums">{{ shop.used }} / {{ BAG_SLOTS }}</span></span>
       <span class="text-ember">金貨 <span data-testid="shop-gold" class="tabular-nums">{{ gold }}</span></span>
     </h3>
-    <p v-if="shop.entries.length === 0" data-testid="shop-empty" class="px-3 py-2 text-parchment-dim">売れる遺物を持っていない</p>
+    <p v-if="shop.entries.length === 0" data-testid="shop-empty" class="px-3 py-2 text-parchment-dim">売れる物を持っていない</p>
     <button
       v-for="{ id, price, owned, available } in shop.entries" :key="id" type="button" :disabled="!available" :data-testid="`${shop.side}-${id}`"
       class="group grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-3 border border-transparent bg-black/25 px-3 py-2 text-left transition-colors outline-none! focus:border-ember disabled:cursor-default disabled:opacity-45"

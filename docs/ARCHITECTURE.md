@@ -11,12 +11,12 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 | `game/input` | 入力機器をアクションへ変換。機器ごとに `InputSource` を実装し (`KeyboardMouseInput`, `GamepadInput`)、`CombinedInput` で1つにまとめる |
 | `game/systems` | 物理ワールド、追従カメラ (`FollowCamera`)、攻撃の軌道、命中判定、魔力の弾 (敵は `Projectiles`、主人公は `Bolts`)、音の入口 (`SoundSystem`)、コントローラーの震え (`rumble`)。旅の進み (`Adventure`) と、その部品の所持品 (`Inventory`)、依頼 (`QuestLog`)、均衡 (`CosmicBalance`)、会話と商店 (`conversation`)、触れられる物 (`interactions`)、保存の形式 (`saveData`)。世界の時刻 (`Clock`) |
 | `game/ai` | 敵の知覚と障害物回避、住人の道を探す `PathFinder` |
-| `game/audio` | 音の出口と残響 (`SoundStage`)、録音の再生 (`SoundBank`)、合成音 (`Synth`)、風と焚き火 (`Ambience`)、曲 (`Music`) |
+| `game/audio` | 音の出口と残響 (`SoundStage`)、録音の再生 (`SoundBank`)、風と焚き火 (`Ambience`)、曲 (`Music`) |
 | `game/animation` | 動きのファイルの再生 (`MotionSet`)、姿勢の混合 (`Pose`)、歩行 (`Locomotion`)、向きを保った歩行 (`DirectionalWalk`)、足の踏み替え (`StanceStep`、向き直るときは `StanceTurn`)、切り替え (`Inertia`)、骨の計算と IK (`Skeleton`)、接地の検出 (`FootSensor`)、坂への足の合わせ (`GroundFit`)、モデルへの書き込み (`SkinnedModel`)。主人公とすべての敵で共用する |
 | `game/entities` | 主人公 (`Player`)、敵に共通の状態機械 (`EnemyBase`) と種類ごとの戦い方 (`Hound`, `Marauder`, `Wraith`, `Beast`)、共通の体 (`CharacterBody`)、見た目 (`AdventurerView`, `HeroMotion`, `ClothCape`、敵は `EnemyViews` がまとめる)、住人 (`Villager`、`VillagerViews`。手に持つ道具 (`HandTools`)、揺れる物 (`Pendulum`)、井戸の釣瓶 (`WellView`)、まく餌と水 (`Crumbs`))、家畜 (`Livestock`、`LivestockViews`)、戸 (`Door`) |
 | `game/world` | 地形、道、配置の決定 (`worldLayout`)、コライダー、世界の描画 (`WorldView`。構造物、建物の中 (`DwellingView`)、畑 (`FieldView`)、煙突の煙 (`SmokeView`)、遺跡、宝箱と石板、均衡で育つ結晶と草、森、下草、炎、遠景、材質)、手帳の地図 (`mapImage`) |
 | `game/rendering` | 素材の読み込み、レンダラー、空、霧、時刻ごとの光 (`daylight`)、太陽と月の光と影、画面効果、解像度の自動調整、リソース解放 |
-| `data` | 調整値、世界の配置 (`world.ts`)、暮らしの設備と畑と囲い (`homesteads.ts`)、部屋と戸 (`dwellings.ts`)、家畜 (`livestock.ts`)、住人の人となり (`people.ts`)、顔 (`faces.ts`)、1日 (`routines.ts`)、時刻と光 (`daylight.ts`)、焚き火での過ごし方 (`rest.ts`)、素材と一緒に書き出した当たり判定と軌道 (`*.json`) |
+| `data` | 調整値、世界の配置 (`world.ts`)、暮らしの設備と畑と囲い (`homesteads.ts`)、部屋と戸 (`dwellings.ts`)、家畜 (`livestock.ts`)、住人の人となり (`people.ts`)、顔 (`faces.ts`)、1日 (`routines.ts`)、時刻と光 (`daylight.ts`)、焚き火での過ごし方 (`rest.ts`)、敵が落とす物 (`loot.ts`)、出来事ごとに重ねる音 (`audio.ts`)、素材と一緒に書き出した当たり判定と軌道 (`*.json`) |
 | `public/assets`, `tools/assets` | 加工済みの素材と、その生成スクリプト ([ASSETS.md](ASSETS.md)) |
 | `app` | タイトル、序文、HUD、会話と商店、手帳 (所持品、ステータス、依頼、地図)、ポーズ。エンジンの起動と破棄は `useGameEngine` |
 
@@ -96,6 +96,7 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 - **向き直るときは足を地面に残す**: 立ったまま体だけを回すと、両足が地面を滑る。体との開きが大きくなった足から、片足ずつ踏み替える
 - **足音は姿勢から決める**: 時間で鳴らすと足の動きとずれる。画面に出す姿勢の足の高さから接地を見つけ、下りる高さと上がる高さに差を付けて二重に鳴るのを防ぐ
 - **短い音は1本のファイルにまとめる**: 頭に無音が付かない FLAC に並べ、位置は `data/soundBank.json` に一緒に書き出す。曲だけは流しながら読み、2台で終わりと始まりを重ねる
+- **1つの出来事に、いくつかの音を重ねる**: 斬撃なら、刃、当たった物の材質、相手の声を別々に鳴らす。重ね方は `data/audio.ts` の表に書き、`SoundSystem` は `CombatEvent` を受けて表を引くだけにする。命中の知らせは相手の種類 (`kind`) を持ち、鎧、霊、青銅ならその材質の音を足す
 - **坂に合わせた姿勢は次のコマへ渡さない**: `GroundFit` の結果は画面に出す `Pose` にだけ書く。演技の側へ戻すと、足の踏み替えが地面の傾きに引きずられる
 - **入り切らない物は、受け取る前に断る**: `Inventory.hasSlotsFor` で枠を確かめてから、宝箱を開け、依頼を終える。受け取ってから捨てると、1つしかない剣や遺物が消えてしまう。上限ができる前の記録で枠を超えていても、減らさずに読む
 - **手帳の薬も、いつもの操作で飲む**: `GameEngine.use` は手帳を閉じて `Player.press` に渡すだけで、体力は直に変えない。途中の行動が終わるまで待てるよう、先行入力の期限だけを延ばす

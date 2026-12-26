@@ -1,7 +1,7 @@
 import { BOONS } from '../../data/balance'
 import { PLAYER_COMBAT } from '../../data/combat'
 import { DAY_NOTICES } from '../../data/daylight'
-import type { ItemId } from '../../data/items'
+import { ITEMS, type ItemId } from '../../data/items'
 import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
 import { INTERACTION, PLACE_NAMES } from '../../data/places'
 import { PEOPLE } from '../../data/people'
@@ -9,6 +9,7 @@ import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
 import { describeHour, isWithin } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Leaning } from '../systems/CosmicBalance'
+import type { ItemCounts } from '../systems/Inventory'
 import type { SaveData, SaveSlot } from '../systems/saveData'
 import type { JournalPage, JournalQuest, JournalView, MapMark, Notice, PlaySnapshot, Reward, SaveList, SaveSummary } from '../types'
 import type { SaveStore } from './SaveStore'
@@ -115,10 +116,12 @@ export const LEANING_NOTICES: Record<Leaning, string> = {
   chaos: '土地が混沌へ傾いた。異形の草が根を張り、亡霊が増える。'
 }
 
-/** 宝箱か依頼の礼で受け取った物。敵から得た金貨と、薬を持ち切れずに何も増えなかったときは null */
+const listItems = (items: ItemCounts) => (Object.entries(items) as [ItemId, number][]).map(([id, count]) => ({ id, count }))
+
+/** 宝箱か依頼の礼で受け取った物。敵が落とした物と、薬を持ち切れずに何も増えなかったときは null */
 export function rewardFor (event: CombatEvent): Reward | null {
   if (event.type !== 'gain' || event.source === 'foe') return null
-  const items = (Object.entries(event.items) as [ItemId, number][]).map(([id, count]) => ({ id, count }))
+  const items = listItems(event.items)
   if (event.gold === 0 && items.length === 0) return null
   return { title: event.source === 'chest' ? '宝箱から手に入れた' : `「${QUESTS[event.source.quest].title}」の報酬を受け取った`, gold: event.gold, items }
 }
@@ -127,7 +130,11 @@ export function rewardFor (event: CombatEvent): Reward | null {
 export function noticesFor (event: CombatEvent): Notice[] {
   switch (event.type) {
     // 宝箱と依頼の礼は、画面の中央に出す
-    case 'gain': return event.source === 'foe' ? [{ tone: 'gain', text: `金貨 +${event.gold}` }] : []
+    case 'gain': {
+      if (event.source !== 'foe') return []
+      const gained = [...(event.gold > 0 ? [`金貨 +${event.gold}`] : []), ...listItems(event.items).map(({ id, count }) => `${ITEMS[id].name} +${count}`)]
+      return gained.length > 0 ? [{ tone: 'gain', text: gained.join('、') }] : []
+    }
     case 'quest': {
       const detail = { active: '依頼を引き受けた', ready: '依頼の目的を果たした', done: '依頼を終えた' }[event.stage]
       return [{ tone: 'quest', text: QUESTS[event.id].title, detail }]

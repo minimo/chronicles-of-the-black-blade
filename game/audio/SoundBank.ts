@@ -1,6 +1,7 @@
+import { AUDIO, type CueName, type Layer, type Note } from '../../data/audio'
 import table from '../../data/soundBank.json'
+import { clamp } from '../core/math'
 
-export type CueName = keyof typeof table.cues
 export type LoopName = keyof typeof table.loops
 
 export interface PlayOptions {
@@ -8,6 +9,8 @@ export interface PlayOptions {
   /** 再生の速さ。高さも一緒に変わる */
   rate?: number
   delay?: number
+  /** 高さを毎回変えずに鳴らす。旋律に使う */
+  steady?: boolean
 }
 
 /** 高さを毎回わずかに変える幅。同じ音の繰り返しに聞こえるのを防ぐ */
@@ -34,16 +37,29 @@ export class SoundBank {
   }
 
   /** 用意した音の中から、直前とは違うものを選んで鳴らす */
-  play (context: AudioContext, out: AudioNode, name: CueName, { gain = 1, rate = 1, delay = 0 }: PlayOptions = {}): void {
+  play (context: AudioContext, out: AudioNode, name: CueName, { gain = 1, rate = 1, delay = 0, steady = false }: PlayOptions = {}): void {
     const variants = table.cues[name]
     const [start, duration] = variants[this.choose(name, variants.length)] as [number, number]
     const source = context.createBufferSource()
     source.buffer = this.bank
-    source.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * VARIATION)
+    source.playbackRate.value = rate * (steady ? 1 : 1 + (Math.random() * 2 - 1) * VARIATION)
     const volume = context.createGain()
     volume.gain.value = gain
     source.connect(volume).connect(out)
     source.start(context.currentTime + delay, start, duration)
+  }
+
+  /** 音を重ねて鳴らす */
+  layer (context: AudioContext, out: AudioNode, layers: readonly (Layer | Note)[]): void {
+    for (const layer of layers) {
+      if ('note' in layer) this.play(context, out, 'string', { ...layer, rate: layer.note / AUDIO.string, steady: true })
+      else this.play(context, out, layer.cue, layer)
+    }
+  }
+
+  /** 音が seconds で鳴り終わる速さ。高さが崩れない範囲に収める */
+  rateFor (name: CueName, seconds: number): number {
+    return clamp(table.cues[name][0]![1]! / seconds, 0.6, 1.8)
   }
 
   /** 継ぎ目なく繰り返す音源を作る。始める位置は毎回変える */

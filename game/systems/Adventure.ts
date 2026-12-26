@@ -1,7 +1,8 @@
 import { BOONS, type AltarId } from '../../data/balance'
 import { DISCARDABLE_KINDS, ITEMS, SHOPS, type ItemId } from '../../data/items'
+import { LOOT } from '../../data/loot'
 import { CHESTS, type ChestId, type InscriptionId } from '../../data/places'
-import { BOUNTY, QUESTS, type QuestId } from '../../data/quests'
+import { QUESTS, type QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
 import { lerp } from '../core/math'
 import type { Vec3 } from '../types'
@@ -60,11 +61,14 @@ export class Adventure {
     this.boon = null
   }
 
-  /** 敵を倒した。金貨を得て、依頼を進める */
+  /** 敵を倒した。落とした物を荷物に入れ、依頼を進める。持ち切れなかった物は失う */
   slay (kind: EnemyKind): void {
-    const { min, max } = BOUNTY[kind]
+    const { gold, items } = LOOT[kind]
     if (kind === 'beast') this.beastSlain = true
-    this.gain('foe', Math.round(lerp(min, max, this.random())))
+    const dropped: ItemCounts = {}
+    for (const { id, chance, count = 1 } of items) if (this.random() < chance) dropped[id] = count
+    const received = this.gain('foe', gold ? Math.round(lerp(gold.min, gold.max, this.random())) : 0, dropped)
+    if ((Object.keys(dropped) as ItemId[]).some((id) => received[id] !== dropped[id])) this.emit({ type: 'bagFull', position: this.where() })
     this.quests.countSlain(kind)
     this.settleQuests()
   }
@@ -125,7 +129,7 @@ export class Adventure {
 
   sell (id: ItemId, shop: ShopId): boolean {
     const { value } = ITEMS[id]
-    if (value === undefined || !SHOPS[shop].buysRelics || !this.inventory.remove(id)) return false
+    if (value === undefined || !SHOPS[shop].buys || !this.inventory.remove(id)) return false
     this.inventory.gold += value
     this.emit({ type: 'trade', position: this.where() })
     return true
@@ -138,7 +142,8 @@ export class Adventure {
     return true
   }
 
-  private gain (source: GainSource, gold: number, items: ItemCounts = {}): void {
+  /** 金貨と品物を受け取り、実際に増えた品物を返す */
+  private gain (source: GainSource, gold: number, items: ItemCounts = {}): ItemCounts {
     this.inventory.gold += gold
     const received: ItemCounts = {}
     for (const [id, count] of Object.entries(items) as [ItemId, number][]) {
@@ -146,6 +151,7 @@ export class Adventure {
       if (added > 0) received[id] = added
     }
     this.emit({ type: 'gain', source, gold, items: received, position: this.where() })
+    return received
   }
 
   private settleQuests (): void {
