@@ -12,7 +12,7 @@
 
 ## テストの流し方
 
-- 作業中は、変更に関係するテストだけを流す。全件 (`npm test` と `npm run test:e2e`) は、コミット前などの区切りで1回流す
+- 変更に関係するテストだけを流す。全件 (`npm test` と `npm run test:e2e`) は、依頼されたときだけ流す。コミット前でも自動では流さない。流した方がよいと判断したら、提案して返事を待つ
 - 単体テストはファイル名で選ぶ: `npx vitest run talkCamera adventure`。変更したファイルからもたどれる: `npx vitest related data/camera.ts --run`
 - E2E はテスト名の一部で選ぶ: `npx playwright test -g '台詞は|序文'`。時間の大半は E2E なので、ここを絞る
 - `related` が0件でも、確認が要らないとは限らない。`game/core/GameEngine.ts` や `app/` の画面は単体テストから参照されないので、関係する E2E で確かめる
