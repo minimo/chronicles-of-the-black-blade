@@ -374,7 +374,7 @@ export class GameEngine {
     const saved = this.store.save(this.simulation.save(this.name))
     this.announceSaves()
     if (!saved) this.events.emit('noticed', { tone: 'warning', text: 'ブラウザに記録を残せなかった', detail: 'この画面を閉じると、旅の記録は失われる' })
-    else if (announce) this.events.emit('noticed', { tone: 'record', text: '旅を記録した', detail: '体力と魔力が戻った' })
+    else if (announce) this.events.emit('noticed', { tone: 'record', text: '旅を記録した', detail: '体力が戻った' })
   }
 
   updateSettings (settings: GameSettings): void {

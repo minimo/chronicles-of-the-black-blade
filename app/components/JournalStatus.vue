@@ -8,7 +8,7 @@ const props = defineProps<{ journal: JournalView }>()
 const SLOTS: { slot: EquipSlot, label: string }[] = [{ slot: 'sword', label: '剣' }, { slot: 'shield', label: '盾' }, { slot: 'armor', label: '鎧' }]
 const gauges = computed(() => {
   const { health, maxHealth, stamina, maxStamina, mana, maxMana } = props.journal
-  return [['体力', health, maxHealth], ['スタミナ', stamina, maxStamina], ['魔力', mana, maxMana]] as const
+  return [['体力', health, maxHealth], ['スタミナ', stamina, maxStamina], ...(mana === null ? [] : [['魔力', mana, maxMana] as const])] as const
 })
 const balanceText = computed(() => {
   const value = Math.round(props.journal.balance ?? 0)

@@ -30,7 +30,7 @@ export interface BoonData {
 
 export const BOONS: Record<AltarId, BoonData> = {
   law: { name: '静律の加護', description: '受ける傷が浅くなり、息が乱れない。', duration: 150, taken: 0.72, dealt: 1, cost: 1, staminaRegen: 1.5 },
-  chaos: { name: '渦動の加護', description: '刃と魔術が荒ぶり、魔力をあまり使わない。', duration: 150, taken: 1, dealt: 1.28, cost: 0.6, staminaRegen: 1 }
+  chaos: { name: '渦動の加護', description: '刃が荒ぶり、斬る傷が深くなる。', duration: 150, taken: 1, dealt: 1.28, cost: 0.6, staminaRegen: 1 }
 }
 
 /** 均衡に応じた光。法は冷たい白金、混沌は紫へ寄せる。0 のときは data/rendering.ts の値のまま */

@@ -11,6 +11,7 @@ import { restingFires } from '../../data/rest'
 import { SIMULATION } from '../../data/simulation'
 import type { EnemySpawn } from '../../data/world'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
+import { describeJournal, describePlay } from '../../game/core/snapshots'
 import type { Enemy } from '../../game/entities/Enemy'
 import type { CombatEvent } from '../../game/systems/combatEvents'
 import { Campfire, Conversation, Slumber, type Dialogue } from '../../game/systems/conversation'
@@ -56,7 +57,24 @@ function provoke (x: number, z: number, yaw: number): void {
 
 const count = (type: CombatEvent['type']) => events.filter((event) => event.type === type).length
 
+it('ふつうの旅人は魔術を使えず、画面と手帳に魔力も魔術も出ない', () => {
+  const { player } = sim
+  place(0, 12, 0)
+  player.health = 30
+  for (const action of ['spell3', 'cast', 'nextSpell', 'cast', 'previousSpell', 'cast'] as const) {
+    sim.press(action)
+    run(0.5)
+    expect([player.action, player.spell]).toEqual(['move', 'bolt'])
+  }
+  expect([count('chant'), count('fizzle'), count('bolt'), player.health]).toEqual([0, 0, 0, 30])
+  expect(describePlay(sim).magic).toBeNull()
+  expect(describeJournal(sim, '旅人', 'status').mana).toBeNull()
+})
+
+/** 今の旅では使えない。使えるようになったときの働きを確かめておく */
 describe('魔術', () => {
+  beforeEach(() => { sim.player.knowsMagic = true })
+
   it('唱え終える時刻が、演技の長さに収まっている', () => {
     const motions = loadMotions('hero')
     for (const [spell, clip] of [['bolt', 'castBolt'], ['barrier', 'castBarrier'], ['heal', 'castHeal']] as const) {
@@ -74,6 +92,7 @@ describe('魔術', () => {
   it('数字で直に、前後の切り替えで順に魔術を選べ、唱えている途中でも効果は変わらない', () => {
     const { player } = sim
     const after = (action: GameAction) => { sim.press(action); return player.spell }
+    expect(describePlay(sim).magic).toMatchObject({ mana: MAGIC.maxMana, spell: 'bolt' })
     expect([after('spell3'), after('spell2'), after('spell1')]).toEqual(['heal', 'barrier', 'bolt'])
     expect([after('nextSpell'), after('nextSpell'), after('nextSpell')]).toEqual(['barrier', 'heal', 'bolt'])
     expect([after('previousSpell'), after('previousSpell')]).toEqual(['heal', 'barrier'])

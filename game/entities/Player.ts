@@ -81,6 +81,7 @@ const BUFFERED: readonly GameAction[] = ['attack', 'heavy', 'dodge', 'toggleWeap
 const STRIKES: readonly GameAction[] = ['attack', 'heavy', 'drawOrAttack']
 /** SPELL_ORDER と同じ並び */
 const SPELL_ACTIONS: readonly GameAction[] = ['spell1', 'spell2', 'spell3']
+const MAGIC_ACTIONS: readonly GameAction[] = ['cast', ...SPELL_ACTIONS, 'nextSpell', 'previousSpell']
 
 /**
  * 主人公の行動と移動のロジック。描画には依存しない。
@@ -90,6 +91,8 @@ export class Player {
   readonly body: CharacterBody
   health: number = COMBAT.maxHealth
   stamina: number = COMBAT.maxStamina
+  /** 魔術を使えるか。ふつうの人には使えず、使えるようになる手段はまだない */
+  knowsMagic = false
   mana: number = MAGIC.maxMana
   /** 次に唱える魔術 */
   spell: SpellId = 'bolt'
@@ -201,6 +204,7 @@ export class Player {
       this.emit({ type: 'swordless', position: this.body.position })
       return
     }
+    if (!this.knowsMagic && MAGIC_ACTIONS.includes(action)) return
     if (BUFFERED.includes(action)) this.buffer = { action, age: -patience }
     const { length } = SPELL_ORDER
     const current = SPELL_ORDER.indexOf(this.spell)

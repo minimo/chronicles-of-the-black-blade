@@ -640,20 +640,20 @@ test('受けた依頼がなければ、手帳に依頼はないと出て、終�
   await page.screenshot({ path: 'test-results/quests-done.png' })
 })
 
-test('癒やしの魔術で傷が塞がり、祠で祈ると全快して旅が記録される', async ({ page }) => {
+test('魔術は使えず画面にも出ない。祠で祈ると傷が癒えて旅が記録される', async ({ page }) => {
   await placeSave(page, { ...facing(SHRINES[0]!, 1.7), health: 30 })
   await page.goto('/')
   await resume(page)
-  await page.keyboard.press('Digit3')
-  await expect(page.getByTestId('spell-heal')).toHaveAttribute('data-selected', 'true')
-  await page.keyboard.press('KeyF')
-  await expect.poll(() => gauge(page, '体力')).toBe(72)
-  expect(await gauge(page, '魔力')).toBeLessThan(80)
   await expect(page.getByTestId('hint')).toContainText('祈る')
+  await page.keyboard.press('Digit3')
+  await page.keyboard.press('KeyF')
+  await page.waitForTimeout(1500)
+  expect(await gauge(page, '体力')).toBe(30)
+  await expect(page.getByRole('meter', { name: '魔力' })).toHaveCount(0)
+  await expect(page.getByTestId('spell-name')).toHaveCount(0)
   await page.keyboard.press('KeyE')
   await expect(page.getByTestId('notices')).toContainText('旅を記録した')
   await expect.poll(() => gauge(page, '体力')).toBe(100)
-  expect(await gauge(page, '魔力')).toBe(100)
   expect((await saved(page)).health).toBe(100)
 })
 

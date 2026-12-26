@@ -78,6 +78,17 @@ export interface GameSettings {
   quality: GraphicsQuality
 }
 
+/** 魔力と、選べる魔術 */
+export interface MagicSnapshot {
+  mana: number
+  maxMana: number
+  spell: SpellId
+  /** cooldown は、また唱えられるまでの残りの割合 */
+  spells: { id: SpellId, cooldown: number, affordable: boolean }[]
+  /** 障壁の残りの割合 */
+  barrier: number
+}
+
 /** 操作中の画面に出す、進行の状態 */
 export interface PlaySnapshot {
   /** 世界の時刻。0 以上 24 未満 */
@@ -92,17 +103,12 @@ export interface PlaySnapshot {
   stamina: number
   maxStamina: number
   exhausted: boolean
-  mana: number
-  maxMana: number
+  /** 魔術を使えるようになるまでは null で、画面に出さない */
+  magic: MagicSnapshot | null
   potions: number
   gold: number
   /** -100 (法) から 100 (混沌)。黒の剣を手に入れるまでは null で、画面に出さない */
   balance: number | null
-  spell: SpellId
-  /** cooldown は、また唱えられるまでの残りの割合 */
-  spells: { id: SpellId, cooldown: number, affordable: boolean }[]
-  /** 障壁の残りの割合 */
-  barrier: number
   boon: { id: AltarId, ratio: number } | null
   /** 目の前の物に対してできること。出ている間、interactOrDodge は回避にならない */
   hint: { label: string, name: string } | null
@@ -151,7 +157,8 @@ export interface JournalView {
   maxHealth: number
   stamina: number
   maxStamina: number
-  mana: number
+  /** 魔術を使えるようになるまでは null */
+  mana: number | null
   maxMana: number
   attack: number
   defense: number

@@ -31,7 +31,7 @@ const metrics = computed(() => {
     ['armed', String(s.armed)],
     ['health', s.health.toFixed(0)],
     ['stamina', s.stamina.toFixed(0)],
-    ['mana', s.mana.toFixed(0)],
+    ['mana', s.magic?.mana.toFixed(0) ?? '-'],
     ['balance', s.balance?.toFixed(1) ?? '-'],
     ['target', String(s.targetLocked)],
     ['kills', String(s.kills)]
@@ -47,14 +47,14 @@ const metrics = computed(() => {
         label="スタミナ" :value="store.snapshot.stamina" :max="store.snapshot.maxStamina"
         tone="stamina" :dimmed="store.snapshot.exhausted"
       />
-      <StatusGauge label="魔力" :value="store.snapshot.mana" :max="store.snapshot.maxMana" tone="mana" />
+      <StatusGauge v-if="store.snapshot.magic" label="魔力" :value="store.snapshot.magic.mana" :max="store.snapshot.magic.maxMana" tone="mana" />
       <DayClock :hour="store.snapshot.hour" :time="store.snapshot.time" class="mt-1" />
       <p v-if="store.snapshot.boon" data-testid="boon" class="relative mt-1 w-fit overflow-hidden bg-iron-950/70 px-3 py-1 text-xs">
         <span class="absolute inset-0 origin-left bg-[#8a6bc4]/30" :style="{ transform: `scaleX(${store.snapshot.boon.ratio})` }" />
         <span class="relative">{{ BOONS[store.snapshot.boon.id].name }}</span>
       </p>
-      <p v-if="store.snapshot.barrier > 0" data-testid="barrier" class="relative mt-1 w-fit overflow-hidden bg-iron-950/70 px-3 py-1 text-xs">
-        <span class="absolute inset-0 origin-left bg-[#6f9ccf]/35" :style="{ transform: `scaleX(${store.snapshot.barrier})` }" />
+      <p v-if="store.snapshot.magic && store.snapshot.magic.barrier > 0" data-testid="barrier" class="relative mt-1 w-fit overflow-hidden bg-iron-950/70 px-3 py-1 text-xs">
+        <span class="absolute inset-0 origin-left bg-[#6f9ccf]/35" :style="{ transform: `scaleX(${store.snapshot.magic.barrier})` }" />
         <span class="relative">{{ SPELLS.barrier.name }}</span>
       </p>
     </div>
@@ -70,7 +70,7 @@ const metrics = computed(() => {
     </p>
     <ActionHelp class="absolute top-5 right-6" />
     <div v-if="store.snapshot" class="absolute right-6 bottom-6 grid justify-items-end gap-3">
-      <SpellBar />
+      <SpellBar v-if="store.snapshot.magic" :magic="store.snapshot.magic" />
       <div class="flex items-baseline gap-5 border border-iron-500/50 bg-iron-950/70 px-4 py-2">
         <p class="flex items-baseline gap-3" :class="{ 'opacity-50': emptyPotion }">
           <span v-if="potionKey" data-testid="potion-key" class="text-xs text-ember">{{ potionKey }}</span>

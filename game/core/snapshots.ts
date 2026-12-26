@@ -7,15 +7,27 @@ import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
 import { INTERACTION } from '../../data/places'
 import { PEOPLE } from '../../data/people'
 import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
+import type { Player } from '../entities/Player'
 import { describeHour, isWithin } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Leaning } from '../systems/CosmicBalance'
 import type { ItemCounts } from '../systems/Inventory'
 import type { SaveData, SaveSlot } from '../systems/saveData'
-import type { JournalPage, JournalQuest, JournalView, MapMark, Notice, PlaySnapshot, Reward, SaveList, SaveSummary } from '../types'
+import type { JournalPage, JournalQuest, JournalView, MagicSnapshot, MapMark, Notice, PlaySnapshot, Reward, SaveList, SaveSummary } from '../types'
 import { mapExtent } from '../world/mapImage'
 import type { SaveStore } from './SaveStore'
 import type { Simulation } from './Simulation'
+
+function describeMagic (player: Player): MagicSnapshot | null {
+  if (!player.knowsMagic) return null
+  return {
+    mana: player.mana, maxMana: MAGIC.maxMana, spell: player.spell,
+    spells: SPELL_ORDER.map((id) => ({
+      id, cooldown: player.cooldownOf(id) / SPELLS[id].cooldown, affordable: player.mana >= player.manaCostOf(id)
+    })),
+    barrier: player.barrierTime / MAGIC.barrier.duration
+  }
+}
 
 /** 進行の状態から、操作中の画面に出す分を取り出す */
 export function describePlay (simulation: Simulation): PlaySnapshot {
@@ -26,13 +38,8 @@ export function describePlay (simulation: Simulation): PlaySnapshot {
     hour: clock.hour, time: describeHour(clock.hour), position, speed, grounded,
     health: player.health, maxHealth: PLAYER_COMBAT.maxHealth,
     stamina: player.stamina, maxStamina: PLAYER_COMBAT.maxStamina, exhausted: player.exhausted,
-    mana: player.mana, maxMana: MAGIC.maxMana,
+    magic: describeMagic(player),
     potions: player.potions, gold: inventory.gold, balance: adventure.hasBlackSword ? balance.value : null,
-    spell: player.spell,
-    spells: SPELL_ORDER.map((id) => ({
-      id, cooldown: player.cooldownOf(id) / SPELLS[id].cooldown, affordable: player.mana >= player.manaCostOf(id)
-    })),
-    barrier: player.barrierTime / MAGIC.barrier.duration,
     boon: boon && { id: boon.id, ratio: boon.remaining / BOONS[boon.id].duration },
     hint: reachable && player.action === 'move'
       ? { label: INTERACTION.labels[reachable.spot.kind], name: reachable.spot.name }
@@ -61,12 +68,12 @@ function describeMarks (simulation: Simulation, quests: readonly JournalQuest[])
 
 /** 手帳に書かれている内容 */
 export function describeJournal (simulation: Simulation, name: string, page: JournalPage): JournalView {
-  const { clock, county, terrain, player: { body: { position, yaw }, health, stamina, mana }, adventure: { inventory, balance, hasBlackSword } } = simulation
+  const { clock, county, terrain, player: { body: { position, yaw }, health, stamina, mana, knowsMagic }, adventure: { inventory, balance, hasBlackSword } } = simulation
   const { counts, equipment, attack, defense, gold } = inventory
   const quests = describeQuests(simulation)
   return {
     page, name, time: describeHour(clock.hour),
-    health, maxHealth: PLAYER_COMBAT.maxHealth, stamina, maxStamina: PLAYER_COMBAT.maxStamina, mana, maxMana: MAGIC.maxMana,
+    health, maxHealth: PLAYER_COMBAT.maxHealth, stamina, maxStamina: PLAYER_COMBAT.maxStamina, mana: knowsMagic ? mana : null, maxMana: MAGIC.maxMana,
     attack, defense, gold, balance: hasBlackSword ? balance.value : null, equipment,
     items: (Object.entries(counts) as [ItemId, number][]).map(([id, count]) => ({
       id, count, equipped: Object.values(equipment).includes(id)

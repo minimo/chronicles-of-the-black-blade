@@ -242,11 +242,10 @@ test('コントローラーからマウスへ持ち替えると、案内とマ�
   await expect(page.getByTestId('prologue')).toBeHidden()
   await page.mouse.click(640, 360)
   await expect(page.getByTestId('potion-key')).toHaveText('R')
-  await expect(page.getByTestId('spell-switch')).toBeHidden()
   await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')
 })
 
-test('コントローラーだけで、会話、買い物、装備の変更、魔術の切り替えができる', async ({ page }) => {
+test('コントローラーだけで、会話、買い物、装備の変更ができる', async ({ page }) => {
   await placeSave(page, {
     ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 200,
     items: { ironSword: 1, steelSword: 1, kiteShield: 1, leatherArmor: 1, mailArmor: 1, plateArmor: 1, potion: 2, woodenBird: 1, bronzeFinger: 1 }
@@ -393,10 +392,4 @@ test('コントローラーだけで、会話、買い物、装備の変更、�
   await expect(back).toHaveText('○戻る')
   await tap(page, BUTTON.share)
   await expect(page.getByTestId('journal')).toBeHidden()
-
-  await expect(page.getByTestId('spell-switch')).toHaveText('十字キー左右切り替え')
-  await tap(page, BUTTON.right)
-  await expect(page.getByTestId('spell-barrier')).toHaveAttribute('data-selected', 'true')
-  await tap(page, BUTTON.l1)
-  await expect(page.getByTestId('barrier')).toBeVisible()
 })
