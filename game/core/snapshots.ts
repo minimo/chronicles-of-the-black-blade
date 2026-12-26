@@ -19,7 +19,7 @@ import type { Simulation } from './Simulation'
 
 /** 進行の状態から、操作中の画面に出す分を取り出す */
 export function describePlay (simulation: Simulation): PlaySnapshot {
-  const { player, adventure, clock, reachable, reachableBlocked, pursued, enemies, kills } = simulation
+  const { player, adventure, clock, reachable, enemies, kills } = simulation
   const { boon, balance, inventory } = adventure
   const { position, speed, grounded } = player.body
   return {
@@ -35,10 +35,7 @@ export function describePlay (simulation: Simulation): PlaySnapshot {
     barrier: player.barrierTime / MAGIC.barrier.duration,
     boon: boon && { id: boon.id, ratio: boon.remaining / BOONS[boon.id].duration },
     hint: reachable && player.action === 'move'
-      ? {
-          label: INTERACTION.labels[reachable.spot.kind], refusal: INTERACTION.refusals[reachable.spot.kind],
-          name: reachable.spot.name, blocked: reachableBlocked, pursued
-        }
+      ? { label: INTERACTION.labels[reachable.spot.kind], name: reachable.spot.name }
       : null,
     armed: player.armed, hasSword: player.hasSword, hasShield: player.hasShield, action: player.action, kills,
     threatened: enemies.some((enemy) => enemy.threatening)

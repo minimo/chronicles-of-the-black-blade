@@ -17,8 +17,6 @@ export interface Spot {
   position: () => Vec3
   /** もう用が済んだ物なら false */
   available: () => boolean
-  /** 敵に追われている間は使えない */
-  needsCalm: boolean
   act: () => void
 }
 

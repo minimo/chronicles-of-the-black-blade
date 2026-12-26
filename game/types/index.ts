@@ -104,11 +104,8 @@ export interface PlaySnapshot {
   /** 障壁の残りの割合 */
   barrier: number
   boon: { id: AltarId, ratio: number } | null
-  /**
-   * 目の前の物に対してできること。pursued は敵に追われている状態、blocked はそのために使えない状態。
-   * 追われていても使える物でも、interactOrDodge では回避を優先する
-   */
-  hint: { label: string, refusal: string, name: string, blocked: boolean, pursued: boolean } | null
+  /** 目の前の物に対してできること。出ている間、interactOrDodge は回避にならない */
+  hint: { label: string, name: string } | null
   armed: boolean
   /** 剣と盾を身に着けているか */
   hasSword: boolean

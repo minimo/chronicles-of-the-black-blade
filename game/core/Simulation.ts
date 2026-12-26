@@ -7,7 +7,7 @@ import { gatherHomesteads } from '../../data/homesteads'
 import { HERDING } from '../../data/livestock'
 import { MAGIC } from '../../data/magic'
 import { PEOPLE } from '../../data/people'
-import { INSCRIPTIONS, INTERACTION, type AltarData } from '../../data/places'
+import { INSCRIPTIONS, type AltarData } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { REST, restingFires } from '../../data/rest'
 import { VILLAGER, type Stop } from '../../data/routines'
@@ -65,10 +65,6 @@ export class Simulation {
   host: SimulationHost | null = null
   /** 目の前にある、触れられる物と、その方角 */
   reachable: { spot: Spot, yaw: number } | null = null
-  /** 敵に追われていて、今は使えないか */
-  reachableBlocked = false
-  /** 近くの敵に追われているか */
-  pursued = false
   kills = 0
   private readonly spots: Spot[]
   private readonly paths: PathFinder
@@ -134,7 +130,7 @@ export class Simulation {
     const always = () => true
     const chests = layout.chests.map(({ id, position }): Spot => {
       return {
-        kind: 'chest', name: '宝箱', gesture: 'open', reach: reachOf('chest'), needsCalm: false,
+        kind: 'chest', name: '宝箱', gesture: 'open', reach: reachOf('chest'),
         position: () => position, available: () => !adventure.openedChests.has(id),
         act: () => {
           if (adventure.open(id)) report({ type: 'openChest', position })
@@ -143,7 +139,7 @@ export class Simulation {
     })
     const tablets = layout.tablets.map(({ id, position }): Spot => {
       return {
-        kind: 'tablet', name: INSCRIPTIONS[id].title, gesture: 'touch', reach: reachOf('tablet'), needsCalm: false,
+        kind: 'tablet', name: INSCRIPTIONS[id].title, gesture: 'touch', reach: reachOf('tablet'),
         position: () => position, available: always,
         act: () => {
           report({ type: 'read', position })
@@ -155,7 +151,7 @@ export class Simulation {
     const shrines = county.shrines.map(({ name, x, z }): Spot => {
       const position = this.onGround(x, z)
       return {
-        kind: 'shrine', name, gesture: 'touch', reach: reachOf('shrine'), needsCalm: true, position: () => position, available: always,
+        kind: 'shrine', name, gesture: 'touch', reach: reachOf('shrine'), position: () => position, available: always,
         act: () => {
           this.player.recover()
           report({ type: 'rest', position })
@@ -166,19 +162,19 @@ export class Simulation {
     const campfires = restingFires(county).map(({ x, z }): Spot => {
       const position = this.onGround(x, z)
       return {
-        kind: 'campfire', name: REST.name, gesture: null, reach: reachOf('campfire'), needsCalm: true, position: () => position, available: always,
+        kind: 'campfire', name: REST.name, gesture: null, reach: reachOf('campfire'), position: () => position, available: always,
         act: () => this.host?.converse(new Campfire(this.clock.hour))
       }
     })
     const altars = (Object.entries(county.altars) as [AltarId, AltarData][]).map(([id, { name, x, z, reach }]): Spot => {
       const position = this.onGround(x, z)
       return {
-        kind: 'altar', name, gesture: 'touch', reach, needsCalm: false, position: () => position, available: always,
+        kind: 'altar', name, gesture: 'touch', reach, position: () => position, available: always,
         act: () => adventure.pray(id)
       }
     })
     const people = this.villagers.map((villager): Spot => ({
-      kind: 'person', name: PEOPLE[villager.id].name, gesture: null, reach: reachOf('person'), needsCalm: true,
+      kind: 'person', name: PEOPLE[villager.id].name, gesture: null, reach: reachOf('person'),
       position: () => villager.body.position, available: always,
       act: () => {
         if (villager.asleep) return this.host?.converse(new Slumber())
@@ -218,12 +214,12 @@ export class Simulation {
   }
 
   /**
-   * 手が空いていて敵に追われていないときだけ、目の前の物を優先する。
+   * 手が空いていれば、敵に追われていても、目の前の物を回避より優先する。
    * 調べるために納刀している間と、手を伸ばしている間も含め、続けて押したときに回避で中断しないようにする
    */
   private interactOrDodge (): GameAction {
     const free = ['move', 'sheathe', 'interact'].includes(this.player.action)
-    return this.reachable && !this.pursued && free ? 'interact' : 'dodge'
+    return this.reachable && free ? 'interact' : 'dodge'
   }
 
   /** hidden の間、敵は主人公に気付かず、時刻も進まない (題名、序文、会話、焚き火の暗転の画面用) */
@@ -253,7 +249,7 @@ export class Simulation {
     this.player.update(dt, {
       ...intent, assistYaw, focusYaw, findEnemy: this.findEnemy, launchBolt: this.launchBolt,
       aimYaw: focusYaw ?? this.findBoltTarget(intent.cameraYaw)?.yaw ?? intent.cameraYaw,
-      interaction: reachable && !this.reachableBlocked ? { yaw: reachable.yaw, gesture: reachable.spot.gesture, act: reachable.spot.act } : null
+      interaction: reachable ? { yaw: reachable.yaw, gesture: reachable.spot.gesture, act: reachable.spot.act } : null
     })
     const target = hidden || !this.player.alive ? null : this.player.body.position
     this.updateEnemies(dt, target)
@@ -265,7 +261,9 @@ export class Simulation {
     this.separate()
     this.physics.step()
     this.bladeStruck = true
-    this.hitStop = resolveCombat(this.player, this.near(SIMULATION.combatDistance), this.emit, this.projectiles.active)
+    // 敵に追われたまま話しかけても、動けない会話の間に、先に放たれた塊が当たらないようにする
+    const flying = hidden ? [] : this.projectiles.active
+    this.hitStop = resolveCombat(this.player, this.near(SIMULATION.combatDistance), this.emit, flying)
     this.bladeStruck = false
     if (this.bolts.active.length > 0) this.bolts.resolve(this.near(SIMULATION.activeDistance), this.player.modifiers.dealt)
     this.projectiles.sweep()
@@ -284,8 +282,6 @@ export class Simulation {
   private updateReachable (): void {
     const { player } = this
     this.reachable = player.alive ? findSpot(this.spots, player.body.position, player.body.yaw) : null
-    this.pursued = this.near(INTERACTION.calmDistance).some((enemy) => enemy.threatening)
-    this.reachableBlocked = this.pursued && this.reachable !== null && this.reachable.spot.needsCalm
   }
 
   private updateVillagers (dt: number): void {

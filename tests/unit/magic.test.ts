@@ -46,6 +46,14 @@ function place (x: number, z: number, yaw: number, who: { body: Enemy['body'] } 
   sim.physics.step()
 }
 
+/** 敵をその場所に置き、主人公に気付くまで進める */
+function provoke (x: number, z: number, yaw: number): void {
+  const foe = sim.enemies[0]!
+  place(x, z, yaw, foe)
+  for (let i = 0; i < 120 && !foe.threatening; i++) run(DT, {}, false)
+  expect(foe.threatening).toBe(true)
+}
+
 const count = (type: CombatEvent['type']) => events.filter((event) => event.type === type).length
 
 describe('魔術', () => {
@@ -252,21 +260,14 @@ describe('触れられる物', () => {
     expect(sim.reachable?.spot.kind).not.toBe('chest')
   })
 
-  it('祠で祈ると傷が癒えて記録される。敵に追われている間は祈れない', () => {
+  it('祠で祈ると傷が癒えて記録される。敵に追われていても祈れる', () => {
     const { x, z, yaw } = SHRINES[1]!
-    const front = () => place(x + Math.sin(yaw) * 1.6, z + Math.cos(yaw) * 1.6, yaw + Math.PI)
-    front()
+    place(x + Math.sin(yaw) * 1.6, z + Math.cos(yaw) * 1.6, yaw + Math.PI)
     sim.player.health = 20
-    place(x + Math.sin(yaw) * 7, z + Math.cos(yaw) * 7, yaw + Math.PI, sim.enemies[0]!)
-    for (let i = 0; i < 120 && !sim.enemies[0]!.threatening; i++) run(DT, {}, false)
-    run(DT, {}, false)
-    expect([sim.reachable?.spot.kind, sim.reachableBlocked]).toEqual(['shrine', true])
-    sim.enemies[0]!.banish()
-    front()
-    run(DT)
-    expect(sim.reachableBlocked).toBe(false)
+    provoke(x + Math.sin(yaw) * 7, z + Math.cos(yaw) * 7, yaw + Math.PI)
+    expect(sim.reachable?.spot.kind).toBe('shrine')
     sim.player.press('interact')
-    run(1.4)
+    run(INTERACTION.gestures.touch.touchAt + 0.05, {}, false)
     expect([sim.player.health, saves]).toEqual([PLAYER_COMBAT.maxHealth, 1])
   })
 
@@ -385,31 +386,55 @@ describe('触れられる物', () => {
     expect([sim.player.action, dialogues.length]).toEqual(['dodge', 1])
   })
 
-  it('コントローラーの回避ボタンは、宝箱の前でも、敵に追われている間は回避になる', () => {
+  it('コントローラーの回避ボタンは、敵に追われていても宝箱の前では開け、構えている間は回避になる', () => {
     const { x, z, yaw } = CHESTS.camp
     const front = () => place(x + Math.sin(yaw) * 1.1, z + Math.cos(yaw) * 1.1, yaw + Math.PI)
-    const foe = sim.enemies[0]!
     front()
-    place(x + Math.sin(yaw) * 7, z + Math.cos(yaw) * 7, yaw + Math.PI, foe)
-    for (let i = 0; i < 120 && !foe.threatening; i++) run(DT, {}, false)
-    run(DT, {}, false)
-    expect([sim.reachable?.spot.kind, sim.pursued, sim.reachableBlocked]).toEqual(['chest', true, false])
-    sim.press('interactOrDodge')
-    run(DT, {}, false)
-    expect(sim.player.action).toBe('dodge')
-
-    foe.banish()
-    run(1.5)
-    front()
-    run(DT)
+    provoke(x + Math.sin(yaw) * 7, z + Math.cos(yaw) * 7, yaw + Math.PI)
+    expect(sim.reachable?.spot.kind).toBe('chest')
     // 手を伸ばしている間に続けて押しても、回避で中断しない
     for (let i = 0; i < 2; i++) {
       sim.press('interactOrDodge')
-      run(0.2)
+      run(0.2, {}, false)
       expect(sim.player.action).toBe('interact')
     }
-    run(1.5)
+    run(0.2, {}, false)
     expect(sim.adventure.openedChests.has('camp')).toBe(true)
+
+    sim.enemies[0]!.banish()
+    sim.adventure.openedChests.clear()
+    run(1.5)
+    front()
+    sim.player.press('toggleWeapon')
+    run(0.8)
+    run(0.5, { guard: true })
+    expect([sim.player.action, sim.reachable?.spot.kind]).toEqual(['guard', 'chest'])
+    sim.press('interactOrDodge')
+    run(DT, { guard: true })
+    expect(sim.player.action).toBe('dodge')
+  })
+
+  it('敵に追われていても住人と話せ、話している間は敵も、先に放たれた塊も主人公を傷付けない', () => {
+    const { x, z } = sim.villagers.find(({ id }) => id === 'keeper')!.body.position
+    place(x + 1.6, z, -Math.PI / 2)
+    provoke(x + 8, z, -Math.PI / 2)
+    expect(sim.reachable?.spot.name).toBe('セナ')
+    const shoot = () => {
+      const { position } = sim.player.body
+      sim.projectiles.launch({ x: position.x + 4, y: position.y + 1.2, z: position.z }, position)
+    }
+    shoot()
+    sim.press('interactOrDodge')
+    run(DT, {}, false)
+    expect(dialogues[0]).toBeInstanceOf(Conversation)
+    run(2)
+    expect([sim.player.health, sim.enemies[0]!.threatening]).toEqual([PLAYER_COMBAT.maxHealth, false])
+    sim.endDialogue()
+    // 操作に戻れば、同じ塊が当たる
+    sim.enemies[0]!.banish()
+    shoot()
+    run(1, {}, false)
+    expect(sim.player.health).toBeLessThan(PLAYER_COMBAT.maxHealth)
   })
 })
 

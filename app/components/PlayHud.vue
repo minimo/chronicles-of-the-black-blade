@@ -13,11 +13,6 @@ const potionKey = computed(() => {
   return store.snapshot?.armed ? null : gamepadLabel(store.device, 'sheatheOrPotion')
 })
 const interactKey = computed(() => store.device === 'keyboardMouse' ? 'E' : gamepadLabel(store.device, 'interactOrDodge'))
-/** コントローラーでは、追われている間は同じボタンが回避になるため、どの物も使えない */
-const refused = computed(() => {
-  const hint = store.snapshot?.hint
-  return hint?.blocked || (store.device !== 'keyboardMouse' && hint?.pursued)
-})
 const emptyPotion = computed(() => store.snapshot?.potions === 0)
 
 const metrics = computed(() => {
@@ -69,14 +64,9 @@ const metrics = computed(() => {
       v-if="store.snapshot?.hint" data-testid="hint"
       class="absolute inset-x-0 bottom-28 mx-auto flex w-fit items-baseline gap-3 border-y border-iron-500/50 bg-iron-950/75 px-6 py-2"
     >
-      <template v-if="refused">
-        <span class="text-sm text-parchment-dim">敵に追われている間は{{ store.snapshot.hint.refusal }}</span>
-      </template>
-      <template v-else>
-        <span class="text-ember">{{ interactKey }}</span>
-        <span>{{ store.snapshot.hint.label }}</span>
-        <span class="text-sm text-parchment-dim">{{ store.snapshot.hint.name }}</span>
-      </template>
+      <span class="text-ember">{{ interactKey }}</span>
+      <span>{{ store.snapshot.hint.label }}</span>
+      <span class="text-sm text-parchment-dim">{{ store.snapshot.hint.name }}</span>
     </p>
     <ActionHelp class="absolute top-5 right-6" />
     <div v-if="store.snapshot" class="absolute right-6 bottom-6 grid justify-items-end gap-3">
