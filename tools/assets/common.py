@@ -13,6 +13,16 @@ def main_mesh():
     return max((o for o in bpy.context.scene.objects if o.type == 'MESH'), key=lambda o: len(o.data.vertices))
 
 
+def npc_mesh(source):
+    """主人公の頭と、髪型や顔立ちが酷似した旧ケーラの素材を NPC に使わない。"""
+    from pathlib import Path
+    obj = main_mesh()
+    names = {Path(source).stem.lower(), obj.data.name.split('.')[0].lower()}
+    if names & {'hero', 'female-knight', 'female-mechanic'}:
+        raise ValueError(f'主人公と見分けがつかない顔のため NPC には使えません: {source}')
+    return obj
+
+
 def coordinates(mesh):
     out = np.empty(len(mesh.vertices) * 3, np.float32)
     mesh.vertices.foreach_get('co', out)

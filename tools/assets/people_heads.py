@@ -43,7 +43,7 @@ HEADS = {
     'woodcutter': {'body': 'merchant', 'source': 'hiker', 'eyes': (-0.035, 0.033, 1.663), 'half': (0.0135, 0.0065), 'cut': (1.614, 0.65), 'size': 1.04},
     'drover': {'body': 'merchant', 'source': 'farmer', 'eyes': (-0.0405, 0.04, 1.716), 'half': (0.0175, 0.0125), 'cut': (1.59, 0.3), 'size': 0.9},
     'cowherd': {'body': 'keeper', 'source': 'woman-base-character', 'eyes': (-0.025, 0.0405, 1.5365), 'half': (0.0148, 0.0078), 'cut': (1.395, 0.15), 'size': 1.12, 'shawl': 0x5a4030},
-    'charcoalBurner': {'body': 'keeper', 'source': 'female-mechanic', 'eyes': (-0.0325, 0.033, 1.558), 'half': (0.0142, 0.0068), 'cut': (1.42, 0.25), 'size': 1.08, 'shawl': 0x454b52},
+    'charcoalBurner': {'body': 'keeper', 'source': 'jungle-explorer', 'eyes': (-0.035, 0.035, 1.5325), 'half': (0.016, 0.0072), 'cut': (1.425, 0.445), 'size': 1.015, 'shawl': 0x454b52},
     'maid': {'body': 'keeper', 'source': 'nurse', 'eyes': (-0.046, 0.045, 1.4555), 'half': (0.023, 0.016), 'cut': (1.345, 0.1), 'size': 0.98, 'lift': -0.014, 'shawl': 0x54687a},
     'gardener': {'plain_collar': True, 'body': 'herbalist', 'source': 'judge', 'eyes': (-0.035, 0.034, 1.5425), 'half': (0.0145, 0.0065), 'cut': (1.443, 0.46), 'size': 1.04, 'neck': (0.053, 0.047, 0.05), 'shawl': 0x6e5a3e},
     'washer': {'body': 'herbalist', 'source': 'farmer-woman', 'eyes': (-0.04, 0.039, 1.546), 'half': (0.02, 0.0125), 'cut': (1.432, 0.1), 'size': 0.96, 'neck': (0.04, 0.042, 0.043), 'shawl': 0x56646e, 'hair_below': 1.33},

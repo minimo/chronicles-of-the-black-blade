@@ -20,7 +20,7 @@ TRIANGLES = {'marauder': 30000, 'wraith': 26000}[kind]
 random = np.random.default_rng(11)
 
 c.reset(source)
-obj = c.main_mesh()
+obj = c.npc_mesh(source)
 rig = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
 rig.animation_data_clear()
 rig.data.pose_position = 'REST'

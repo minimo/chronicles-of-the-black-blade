@@ -20,7 +20,7 @@ TRIANGLES = 24000
 BASE_SIZE, DETAIL_SIZE = 2048, 1024
 
 c.reset(source)
-obj = c.main_mesh()
+obj = c.npc_mesh(source)
 rig = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
 rig.animation_data_clear()
 rig.data.pose_position = 'REST'

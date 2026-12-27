@@ -70,7 +70,7 @@ def girth(tree, center, height):
 
 # ---- 頭を切り出す ----
 c.reset(source)
-obj = c.main_mesh()
+obj = c.npc_mesh(source)
 rig = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
 rig.data.pose_position = 'REST'
 bpy.context.view_layer.update()
@@ -79,6 +79,21 @@ points = c.coordinates(obj.data) @ to_world[:3, :3].T + to_world[:3, 3]
 obj.modifiers.clear()
 obj.parent = None
 obj.matrix_world.identity()
+if person == 'charcoalBurner':
+    # 広いつばを詰めて、低い作業帽に仕立てる。頬をふっくらさせ、眉尻を少し下げる
+    x, y, z = points.T
+    radius = np.hypot(x, y)
+    brim = c.smoothstep(1.47, 1.49, z) * np.maximum(0, radius - .127)
+    points[:, :2] *= (1 - .71 * brim / np.maximum(radius, .001))[:, None]
+    z += .17 * brim - .36 * np.maximum(z - 1.607, 0) + .022 * c.smoothstep(.115, .14, y)
+    crown = c.smoothstep(1.604, 1.655, z)
+    z += crown * (.017 - .019 * (radius / .105)**2)
+    front = c.smoothstep(-.035, -.085, y)
+    cheek = front * np.exp(-((z - 1.484) / .036)**2)
+    x *= 1 + .09 * cheek
+    y -= .006 * cheek * c.smoothstep(.012, .046, np.abs(x))
+    z -= .007 * front * c.smoothstep(.015, .052, np.abs(x)) * np.exp(-((z - 1.55) / .009)**2)
+    z += .004 * front * np.exp(-((z - 1.465) / .011)**2 - ((np.abs(x) - .028) / .013)**2)
 c.set_coordinates(obj.data, points)
 obj.vertex_groups.clear()
 level, slope = spec['cut']
@@ -291,6 +306,15 @@ for i, way in enumerate(outward):
 # 襟足は首よりずっと外にあるので、うなじ側では遠くまで認める
 nape = c.smoothstep(0.1, 0.45, -np.cos(angles))
 upper = around_smooth(bridge(upper, np.nanmedian(upper) * (2.4 + 1.4 * nape)), 1)
+if person == 'charcoalBurner':
+    # 編み髪を切った位置は首より外にある。襟足を丸く巻き込み、端を首の中に入れる
+    upper = np.minimum(upper, .055)
+    offset = points[:, :2] - axis
+    distance = np.linalg.norm(offset, axis=1)
+    fold = c.smoothstep(.036, 0, points[:, 2] - cut_at(points[:, 1]))
+    fold *= c.smoothstep(.012, .044, offset[:, 1]) * c.smoothstep(.052, .07, distance)
+    points[:, :2] += offset * ((.035 / np.maximum(distance, .001) - 1) * fold)[:, None]
+    points[:, 2] -= .016 * fold
 if 'neck' in spec:
     # 前後と横の太さから、だ円の首にする
     wide, ahead, behind = spec['neck']
@@ -519,6 +543,18 @@ tone = np.median(muted[usual], 0)
 muted = c.mix(muted, muted.mean(-1, keepdims=True) * tone / tone.mean(), flush * 0.62)
 # 外で働く人の肌なので、明るすぎる顔は日に焼けさせる
 color = np.clip(muted * min(1, 0.56 / tone.mean()) ** 0.7, 0, 1)
+if person == 'charcoalBurner':
+    # 帽子をくすんだ焦げ茶にし、襟足に写り込んだ元のシャツの色を髪色に戻す
+    x, y, z = (low_points - target).T
+    cap = c.smoothstep(.017, .039, z + .24 * y)
+    nape_hair = c.smoothstep(.02, .055, y) * c.smoothstep(.02, -.021, z)
+    gray = color.mean(-1, keepdims=True)
+    color = c.mix(color, gray * [.74, .63, .51], np.clip(c.paint_mask(low.data, cap, SIZE) * 2.2, 0, 1))
+    color = c.mix(color, (.20 + .50 * gray) * [.91, .49, .32], c.paint_mask(low.data, nape_hair, SIZE))
+    # 窯の煤が左頬とこめかみに残る。まぶたと口を避けて地肌の色を透かす
+    smear = np.exp(-((x - .055) / .023)**2 - ((z + .047 - .46*x) / .012)**2)
+    dust = c.paint_mask(low.data, (smear * c.smoothstep(-.03, -.07, y)).astype(np.float32), SIZE)
+    color = c.mix(color, color.mean(-1, keepdims=True) * [.27, .26, .25], c.blur(dust, 3) * .72)
 
 triangles = np.array([list(p.vertices) for p in low.data.polygons])
 loops = np.array([list(p.loop_indices) for p in low.data.polygons])
@@ -567,6 +603,10 @@ for i, way in enumerate(outward):
     ring.append(skin if found is None else found)
 ring = np.array(ring)
 seen = around_smooth(ring.T, 2).T
+if person == 'charcoalBurner':
+    # うなじの下地に元の編み髪の影を焼き込まない
+    seen = c.mix(seen, skin * .78, nape)
+    ring = c.mix(ring, skin * .86, nape)
 # 髭、髪、襟の色を拾った所は、肌の色へ寄せる
 off = np.linalg.norm(ring / np.maximum(ring.sum(1, keepdims=True), 0.05) - skin / skin.sum(), axis=1) * 6 + np.abs(ring.mean(1) - skin.mean() * 0.86) * 2.2
 ring = c.mix(ring, np.broadcast_to(skin * 0.86, ring.shape), np.clip(off, 0, 1))
@@ -657,6 +697,30 @@ if 'shawl' in spec:
 if spec.get('plain_collar'):
     parts = parts[:2]  # 頭と首。襟は仕事着に含める
 
+# 編み髪の付け根からうなじまで、短い髪を重ねる。首と肩掛けの UV の間に毛筋を描く
+hair_part = None
+if person == 'charcoalBurner':
+    profile = np.array([
+        (.016, .077, .083), (-.012, .094, .105), (-.034, .095, .109),
+        (-.059, .089, .102), (-.079, .082, .089), (-.094, .076, .071),
+        (-.104, .068, .049), (-.098, .035, .024)
+    ])
+    z, rx, ry = profile.T[:, :, None]
+    a = np.linspace(-1.5, 1.5, 65)[None]
+    curl = a + z * (1.7 + np.cos(a * 4)) + .042 * np.sin(6 * a + z * 30)
+    wave = .003 * np.cos(17 * curl) + .0018 * np.sin(31 * a - z * 27)
+    taper = 1 - .34 * c.smoothstep(1, 1.5, np.abs(a))
+    locks = np.stack([(rx + wave) * np.sin(a) * taper, (ry + wave) * np.cos(a),
+                      z + wave * 1.7 + .012 * a**2 * c.smoothstep(-.025, -.1, z)], -1)
+    h, w = locks.shape[:2]
+    coords = np.stack(np.broadcast_arrays(np.linspace(.285, .302, h)[:, None], np.linspace(.008, STRIP - .008, w)), -1)
+    hair_part = len(parts)
+    parts.append((locks.reshape(-1, 3) + target, grid(h, w)[:, ::-1], coords.reshape(-1, 2)))
+    start, end = round(.28 * SIZE), round(.308 * SIZE)
+    v, u = np.mgrid[:rows, :end-start]
+    strands = .92 + .082 * np.sin(v * .72 + u * .21) + .063 * np.sin(v * 2.4 - u * .28)
+    color[:rows, start:end] = strands[..., None] * [.29, .14, .085]
+
 # ---- 1つのメッシュにまとめる ----
 joints = len(body.joints)
 head_joint = body.joints.index('Head')
@@ -713,6 +777,9 @@ for i, (p, f, t) in enumerate(parts):
                 mixed = way[v] * (1 - share) + np.sum(found, 0) / np.linalg.norm(np.sum(found, 0)) * share
                 way[v] = mixed / np.linalg.norm(mixed)
     weights = weights_of(p, i > 1)
+    if i == hair_part:
+        weights[:] = 0
+        weights[:, head_joint] = 1
     if t is None:
         # 画像の継ぎ目で頂点を分ける
         corners = np.concatenate([f.reshape(-1, 1), (uv[loops.reshape(-1)] * 65535).round().astype(int)], 1)
