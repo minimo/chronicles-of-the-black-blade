@@ -35,6 +35,8 @@ export interface Placement {
   model: string
   x: number
   z: number
+  /** 足元の高さ (m)。省くと地面に合わせる */
+  y?: number
   yaw?: number
   scale?: number
   /** 地面へ余分に沈める深さ (m) */

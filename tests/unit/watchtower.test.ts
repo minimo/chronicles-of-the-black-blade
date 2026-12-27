@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CAMERA } from '../../data/camera'
 import { GRAUEN } from '../../data/counties/grauen'
+import { CHESTS } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { SIMULATION } from '../../data/simulation'
 import { localToWorld, wrapAngle } from '../../game/core/math'
@@ -91,6 +92,31 @@ describe('砦の見張り塔', () => {
     walkTo(at(0, 3.6), 2)
     expect(walkTo(outside, 5)).toBeLessThan(0.3)
     expect(roomAt(sim.layout.rooms, position())).toBeNull()
+  })
+
+  it('屋上の宝箱は床に載っていて、登れば開けられ、真下の床からは届かない', () => {
+    const chest = sim.layout.chests.find(({ id }) => id === 'tower')!
+    const { x, y, z } = chest.position
+    expect(y - room.center.y).toBeCloseTo(HEIGHT, 2)
+    // 箱の隣で上から球を落とし、箱と同じ高さの床に当たることを確かめる
+    const beside = { x: x + Math.sin(chest.yaw), y: y + 1, z: z + Math.cos(chest.yaw) }
+    expect(y + 1 - 1.5 * sim.physics.sweepSphere(beside, { ...beside, y: y - 0.5 }, 0.1) - 0.1).toBeCloseTo(y, 1)
+
+    const toward = wrapAngle(chest.yaw + Math.PI)
+    sim.player.respawn()
+    sim.player.placeAt({ x: beside.x, y: room.center.y + 0.02, z: beside.z }, toward)
+    sim.step(DT, STILL)
+    expect(sim.reachable).toBeNull()
+
+    stand(STAIRS.to, STAIRS.radius, HEIGHT)
+    expect(walkTo(beside, 5)).toBeLessThan(0.3)
+    walkTo(chest.position, 0.3)
+    expect(sim.reachable?.spot.kind).toBe('chest')
+    const { gold } = sim.adventure.inventory
+    sim.press('interact')
+    for (let i = 0; i < 120; i++) sim.step(DT, STILL)
+    expect(sim.adventure.openedChests.has('tower')).toBe(true)
+    expect(sim.adventure.inventory.gold).toBe(gold + CHESTS.tower.gold!)
   })
 
   it('全力疾走でも、つかえずに上り下りできる', () => {

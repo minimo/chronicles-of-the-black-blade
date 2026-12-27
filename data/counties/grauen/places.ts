@@ -13,6 +13,8 @@ export const CHESTS = {
   field: { ...near(SITES.field, 11.2, -4.2), yaw: -1.2, items: { bronzeShard: 1, potion: 1 } },
   circle: { x: 84, z: -112, yaw: 2.4, items: { plumbBob: 1, potion: 1 } },
   fort: { ...near(SITES.fort, 8.6, -5.2), yaw: -0.5, gold: 45, items: { starPlate: 1 } },
+  /** 見張り塔の屋上、胸壁の陰。略奪者が街道で奪った品を隠している */
+  tower: { ...near(SITES.fort, 14.25, -15.33), y: 19.5, yaw: -0.95, gold: 40, items: { silverClasp: 2, potion: 1 } },
   lair: { ...near(SITES.lair, -4.5, -21), yaw: 0.35, gold: 120, items: { bronzeFinger: 1 } }
 } satisfies Record<string, ChestData>
 

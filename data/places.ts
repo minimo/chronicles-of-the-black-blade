@@ -2,12 +2,14 @@ import * as grauen from './counties/grauen/places'
 import type { ItemId } from './items'
 
 /** 宝箱と石板の名前。記録に残すため、郡をまたいで重ならないようにする */
-export type ChestId = 'hall' | 'hunter' | 'camp' | 'field' | 'circle' | 'fort' | 'lair'
+export type ChestId = 'hall' | 'hunter' | 'camp' | 'field' | 'circle' | 'fort' | 'tower' | 'lair'
 export type InscriptionId = 'statue' | 'platform' | 'hall'
 
 export interface ChestData {
   x: number
   z: number
+  /** 足元の高さ (m)。建物の上に置くときに書く。省くと地面に置く */
+  y?: number
   /** 正面 (錠前のある側) の向き */
   yaw: number
   gold?: number

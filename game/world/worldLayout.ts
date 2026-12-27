@@ -163,7 +163,7 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
   // 祠の中の小さな女神像。広場の像と同じ形で、当たり判定はそれを納める祠が兼ねる
   const idols = place(county.shrines.map(({ x, z, yaw }) =>
     ({ model: 'statue', x: x + Math.sin(yaw) * 0.03, z: z + Math.cos(yaw) * 0.03, yaw, scale: 0.34, sink: -0.44 }))).map((idol) => ({ ...idol, solid: null }))
-  const chests = Object.entries(county.chests).map(([id, { x, z, yaw }]) => ({ id: id as ChestId, ...placeObject(terrain, { model: 'chest', x, z, yaw }) }))
+  const chests = Object.entries(county.chests).map(([id, { x, y, z, yaw }]) => ({ id: id as ChestId, ...placeObject(terrain, { model: 'chest', x, y, z, yaw }) }))
   const tablets = Object.entries(county.inscriptions).map(([id, { x, z, yaw }]) =>
     ({ id: id as InscriptionId, ...placeObject(terrain, { model: 'tablet', x, z, yaw, sink: 0.04 }) }))
   const blocks = ruins ? [...ruins.walls, ruins.platform, ...ruins.stairs] : []
@@ -207,9 +207,9 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
   }
 }
 
-function placeObject (terrain: Terrain, { model, x, z, yaw = 0, scale = 1, sink = 0 }: Placement): PlacedObject {
+function placeObject (terrain: Terrain, { model, x, z, y = terrain.heightAt(x, z), yaw = 0, scale = 1, sink = 0 }: Placement): PlacedObject {
   const solid = SOLIDS[model] ?? null
-  const position = { x, y: terrain.heightAt(x, z) - sink, z }
+  const position = { x, y: y - sink, z }
   const placed = { model, position, yaw, scale, solid, reach: 0 }
   const footprints = footprintsOf(placed)
   // 部屋のある建物は、壁や段ごとではなく、床の大きさで測る

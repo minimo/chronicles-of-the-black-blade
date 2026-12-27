@@ -61,7 +61,9 @@ describe('世界のつながり', () => {
 
   it('宝箱と石板は、正面から手が届く', () => {
     const { chest, tablet } = INTERACTION.reach
-    for (const [list, reach] of [[sim.layout.chests, chest], [sim.layout.tablets, tablet]] as const) {
+    // 塔の屋上の宝箱は、階段を登って届くことを watchtower.test.ts で確かめる
+    const chests = sim.layout.chests.filter(({ id }) => id !== 'tower')
+    for (const [list, reach] of [[chests, chest], [sim.layout.tablets, tablet]] as const) {
       for (const { model, position: { x, z }, yaw } of list) {
         const front = { x: x + Math.sin(yaw) * reach * 0.6, z: z + Math.cos(yaw) * reach * 0.6 }
         expect(isTouchable(front.x, front.z, 1), `${model} (${x}, ${z})`).toBe(true)
