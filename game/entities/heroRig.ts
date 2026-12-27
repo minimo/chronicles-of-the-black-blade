@@ -15,6 +15,8 @@ export interface HeroRig {
   hips: Group
   spine: Group
   chest: Group
+  leftArm: Group
+  rightArm: Group
   sword: Group
   scabbard: Group
   shield: Group
@@ -58,7 +60,10 @@ export function createHeroRig (): HeroRig {
   scabbard.rotation.set(0.62, 0, 0.12)
   const flask = group(root, 0, 0, 0)
   flask.visible = false
-  return { root, hips, spine, chest, scabbard, sword: group(root, 0, 0, 0), shield: group(root, 0, 0, 0), flask }
+  const leftArm = group(root, 0, 0, 0)
+  const rightArm = group(root, 0, 0, 0)
+  rightArm.scale.x = -1
+  return { root, hips, spine, chest, leftArm, rightArm, scabbard, sword: group(root, 0, 0, 0), shield: group(root, 0, 0, 0), flask }
 }
 
 type Wardrobe = Partial<Record<ItemId, Object3D>>
@@ -212,6 +217,14 @@ export function attachEquipment (rig: HeroRig, assets: GameAssets, body: Object3
   }
   const shields: Wardrobe = { kiteShield: addKiteShield(rig.shield, assets), wardenShield: addWardenShield(rig.shield, assets, leather) }
   const dye = createArmorDye(body)
+  const shoulders = [rig.leftArm, rig.rightArm].map(arm => {
+    const wardrobe: Wardrobe = {}
+    for (const id of Object.keys(ARMOR_LOOKS) as ItemId[]) {
+      const { geometry, material } = assets.pauldrons[id]!
+      wardrobe[id] = part(arm, geometry, material)
+    }
+    return wardrobe
+  })
 
   const glass = new MeshStandardMaterial({
     color: PALETTE.potion, roughness: 0.12, emissive: PALETTE.potion, emissiveIntensity: 0.5
@@ -227,6 +240,7 @@ export function attachEquipment (rig: HeroRig, assets: GameAssets, body: Object3
     show(swords, sword)
     rig.scabbard.visible = sword !== null
     show(shields, shield)
+    for (const wardrobe of shoulders) show(wardrobe, armor)
     dye(armor)
   }
 }

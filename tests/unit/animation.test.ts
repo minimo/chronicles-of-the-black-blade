@@ -12,6 +12,7 @@ import { Skeleton } from '../../game/animation/Skeleton'
 import { SIMULATION } from '../../data/simulation'
 import { Simulation } from '../../game/core/Simulation'
 import { HeroMotion } from '../../game/entities/HeroMotion'
+import { jawOpening } from '../../game/entities/HoundView'
 import type { PlayerPose } from '../../game/entities/Player'
 import { loadMotions } from './loadMotions'
 
@@ -21,6 +22,15 @@ const hero = loadMotions('hero')
 const wolf = loadMotions('wolf')
 const HERO_FEET = ['LeftToeBase', 'RightToeBase']
 const WOLF_FEET = ['frontL_paw', 'frontR_paw', 'hindL_paw', 'hindR_paw']
+
+it('野犬は飛びかかりに合わせて口を開け、噛みつきの判定が終わると閉じる', () => {
+  const attack = (stateTime: number) => jawOpening({ state: 'attack', stateTime })
+  expect(attack(0)).toBe(0)
+  expect(attack(HOUND.attack.windup)).toBe(1)
+  expect(attack(HOUND.attack.activeTo)).toBe(0)
+  expect(jawOpening({ state: 'chase', stateTime: 0 })).toBeGreaterThan(0)
+  expect(jawOpening({ state: 'dead', stateTime: 0 })).toBe(0)
+})
 
 /** 2つの姿勢の間で、最も大きく回った骨の角度 (rad) */
 function largestTurn (a: Pose, b: Pose): number {

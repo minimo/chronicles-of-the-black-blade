@@ -14,7 +14,7 @@ export class GroundView {
   readonly object = new Group()
   private readonly maps: Texture[]
 
-  constructor (private readonly terrain: Terrain, cover: GroundCover, assets: GameAssets) {
+  constructor (private readonly terrain: Terrain, cover: GroundCover, assets: Pick<GameAssets, 'groundColor' | 'groundDetail'>) {
     this.maps = [cover.layers, cover.grass].map((data) => {
       const map = new DataTexture(data, cover.size, cover.size, RGBAFormat)
       map.minFilter = LinearMipmapLinearFilter
@@ -28,6 +28,12 @@ export class GroundView {
       for (let startZ = 0; startZ < terrain.segments; startZ += CHUNK) {
         const mesh = new Mesh(this.createChunk(startX, startZ), material)
         mesh.castShadow = mesh.receiveShadow = true
+        // 建物などで隠れた画素は、地面の5素材を混ぜる前に深度で除く
+        mesh.renderOrder = 1
+        // 地形はワールド座標で固定。球だと平たい区画の上下に余白が大きい
+        mesh.geometry.computeBoundingBox()
+        const bounds = mesh.geometry.boundingBox!
+        mesh.intersectsFrustum = frustum => frustum.intersectsBox(bounds)
         this.object.add(mesh)
       }
     }

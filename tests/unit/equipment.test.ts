@@ -36,6 +36,16 @@ function play (
 const inShield = (view: AdventurerView, point: Vector3, out = new Vector3()) =>
   out.copy(point).sub(view.rig.shield.position).applyQuaternion(view.rig.shield.quaternion.clone().invert())
 
+it('剣を抜くときも斬るときも、両肩の防具が上腕と一緒に動く', () => {
+  for (const action of ['draw', 'attack'] as const) {
+    play({}, { action, armed: true }, 0.55, ({ rig }, at) => {
+      expect(rig.leftArm.position.distanceTo(at('LeftArm'))).toBeLessThan(1e-6)
+      expect(rig.rightArm.position.distanceTo(at('RightArm'))).toBeLessThan(1e-6)
+      expect(rig.rightArm.scale.x).toBe(-1)
+    })
+  }
+})
+
 describe('手に持った盾', () => {
   const scenes: [string, Partial<PlayerPose>, number][] = [
     ['構え', {}, 6],

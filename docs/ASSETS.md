@@ -129,7 +129,8 @@ uv run --no-project --with numpy --with scipy --with soundfile python -I -B tool
 - 青銅喰い: 熊の体を約2倍にし、耳と尾を落とし、肩を盛り上げ、角、牙、青銅の破片、節のある尾を計算で作って足した。歩きと駆け足は熊の動きを直したもの。攻撃、咆哮、転倒は、立ち姿から体の各部を時刻ごとに動かして作った
 - 村人: 三角形を減らし、服、髪、革の色を塗り替えた。商人は鼻と顔の大きさ、薬草摘みはとんがり帽子の山を作り直した。鍛冶屋は槌を握った形に手を曲げた
 - 黒の剣、門番の丸盾、結晶、異形の草: 形も材質も計算で作った。敵が落とす毛皮、尾、留め金、薬、灰、雫、牙、角、金貨 (`drops.glb`) も同じで、外部の素材は使っていない。落ちた剣と盾は、主人公が持つモデルをそのまま使う。刻文の石板と街道の祠は構造物と同じ手順で作った
-- 鎧の3種類は、同じモデルを描画のときに染め分けている
+- 革鎧、鎖帷子、板金鎧の胴は同じモデルを染め分ける。肩当ては上腕から肘への向きに合わせて Blender の BMesh で作った。外部素材は使わず、革の縁と鋲、細い板を重ねた裾、幅広の鉄板と縁金を形と頂点色で区別する。`pauldrons.glb` の左肩用の形を右では反転し、装備を外すと両方を隠す
+- 口の位置と口角の高さは18人の基準姿勢で測り、`data/expression.ts` に記録した。頭を作り直したら目の中心から唇までの距離も測り直す。野犬の顎と商人の体の手は元の頂点を描画時に曲げている
 - 村人の仕事のうち、鍬、薪割り、水汲み、餌まき、洗濯は、合う演技がないため計算で作った。手の通り道を決め、上体を倒し、腕と脚を曲げて届かせる。洗濯だけは膝をついた姿から作り、手の通り道を、洗い桶の縁に掛けた洗い板の面に合わせてある (`build_people_motions.py` の `scrub` と `homestead.py` の `washtub`)。握りの位置と、刃や桶が届く時刻も同じファイルに書き出す
 - 住人18人は4つの骨格と共通の動きを使う。頭は1人ずつ違う。12人は体格ごとの服を使い、別人にするときは布や革を染める。6人の仕事着は手と靴を元の体から取り、胴、袖、脚、前掛け、帯を作り直した。織り目は計算で描き、頂点ごとに色を付けた。外部の素材の追加はない
 - 住人の頭: 商人、鍛冶屋、灯守、薬草摘みは体のモデルに付いている頭を使い、ほかの14人は別の人物のモデルから頭だけを切り出した。目の位置で体に合わせ、約7000面 (イルゼは1万面、うち顔に約1800面) に減らし、色と法線の画像を焼き直した。首、立ち襟の縁、肩掛けは計算で作り、素材の襟と重なって面の欠けたうなじは内側から塞いだ。ハンノの帽子の縁に写っていた元の服の色は、同じ帽子の編み目で塗り直した。肌の赤みと明るさを抑え、ペトラの髪は父のボルクに合わせて赤く染めた。ケーラは頬を丸くし、眉尻を下げ、左頬に煤を付けた。帽子のつばを詰め、襟足を短く作り直した
@@ -190,6 +191,28 @@ blender -b 変換/edited.blend --python-exit-code 1 -P tools/assets/edit_people_
 
 書き出し対象は元のアクションの F カーブ。制約や NLA を使った編集は先にポーズへベイクする。尺、歩く速さ、握り、道具の当たる時刻は元の値を保つ。これらを変更するときは `build_people_motions.py` から作り直す。その際は Blender で手直しした動きの再適用が必要になる。
 
+## 配信用モデルの検査
+
+リポジトリのルートで、素材加工用の Python 環境を用意する。Trimesh は検査にだけ使う。Blender の内蔵 Python やゲームの実行環境には追加しない。
+
+```bash
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r tools/assets/requirements.txt
+source .venv/bin/activate
+```
+
+検査は読み取り専用。引数を省くと `public/assets/models` 以下の GLB を調べる。フォルダとファイルを複数指定してもよい。
+
+```bash
+python tools/assets/check_models.py
+python tools/assets/check_models.py public/assets/models/hero.glb --max-triangles 65000
+python -m unittest discover -s tests/assets
+```
+
+各ファイルの三角形数、面積がゼロの三角形数、基準姿勢での X・Y・Z の幅を表示する。複数の部品を収めた GLB は部品全体の範囲、頭や仕事着は体に取り付ける前の座標で測る。配置後の描画負荷や当たり判定は別に確認する。
+
+量子化された座標や交互に詰めた頂点属性は `gltf_motion.Rig` で読み、ノードの変換と骨の逆バインド行列を適用してから Trimesh に渡す。読めないファイル、不正な頂点番号、非有限の座標、有効な面がないモデル、指定した上限を超えたファイルがあれば失敗する。一部だけ面積ゼロの場合は数を表示して続ける。上限はファイルごとに適用し、既定では設けない。
+
 ## 作り直す手順
 
 Blender 5.1、Python (numpy、scipy、Pillow)、`@gltf-transform/cli` が必要。
@@ -205,7 +228,9 @@ blender -b -P tools/assets/build_grass.py -- 素材 変換/grass.png
 blender -b -P tools/assets/build_props.py -- 素材 変換 data/rockHulls.json
 python tools/assets/pack_textures.py 素材 変換 空の画像 public/assets/textures
 python tools/assets/build_parchment.py public/assets/textures/parchment.webp
+blender -b --factory-startup --python-exit-code 1 -P tools/assets/build_pauldrons.py -- public/assets/models/pauldrons.glb
 blender -b -P tools/assets/build_item_icons.py -- public/assets public/assets/icons   # 後ろに品物の名前を並べると、それだけを描く。武具のモデルを作り直したら描き直す
+# 肩当てだけを作り直したときは、上の行の末尾に leatherArmor mailArmor plateArmor を付ける
 npx gltf-transform webp 変換/hero.glb public/assets/models/hero.glb --quality 88
 blender -b -P tools/assets/convert_fbx.py -- MixamoのFBX 変換/mixamo
 python tools/assets/build_hero_motions.py 変換/mixamo 変換/ual public/assets/models/hero.glb public/assets/motions/hero.bin data/attackPaths.json

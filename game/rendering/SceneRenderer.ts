@@ -97,11 +97,13 @@ export class SceneRenderer {
   private indoors = 0
   private hour = NaN
   readonly daylight: Daylight = createDaylight()
+  readonly multiDraw: boolean
 
   constructor (private readonly canvas: HTMLCanvasElement, assets: GameAssets, private quality: GraphicsQuality) {
     installAtmosphere()
     const settings = RENDERING.quality[quality]
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+    this.multiDraw = this.renderer.extensions.has('WEBGL_multi_draw')
     // 色の変換は最後の合成でまとめて行う
     this.renderer.toneMapping = NoToneMapping
     this.renderer.shadowMap.enabled = true
@@ -122,12 +124,14 @@ export class SceneRenderer {
     this.sun.shadow.normalBias = shadow.normalBias
     this.sun.shadow.radius = shadow.radius
     const frustum = this.sun.shadow.camera
+    frustum.layers.enable(shadow.layer)
     frustum.left = -shadow.halfExtent
     frustum.right = shadow.halfExtent
     frustum.top = shadow.halfExtent
     frustum.bottom = -shadow.halfExtent
     frustum.near = 1
     frustum.far = shadow.depth
+    frustum.updateProjectionMatrix()
     this.scene.add(this.sun, this.sun.target, this.moonlight)
 
     this.sky = this.createSky(assets.sky, false)
@@ -236,7 +240,7 @@ export class SceneRenderer {
   }
 
   /** 影の範囲を主人公に追従させる。影のちらつきを防ぐためテクセル単位で動かす */
-  focusSun (target: Vec3): void {
+  focusSun (target: Vec3) {
     const texel = (RENDERING.shadow.halfExtent * 2) / RENDERING.quality[this.quality].shadowMapSize
     const inverse = this.lightRotation.clone().invert()
     const center = new Vector3(target.x, target.y, target.z).applyQuaternion(inverse)
@@ -245,6 +249,11 @@ export class SceneRenderer {
     center.applyQuaternion(this.lightRotation)
     this.sun.target.position.copy(center)
     this.sun.position.copy(center).addScaledVector(this.lightDirection, RENDERING.sun.distance)
+    // 同じ時刻の影用カメラで、描画の前に草木や岩を選ぶ
+    this.sun.target.updateMatrixWorld()
+    this.sun.updateMatrixWorld()
+    this.sun.shadow.updateMatrices(this.sun)
+    return { frustum: this.sun.shadow.getFrustum(), towardSun: this.lightDirection }
   }
 
   /** elapsed は前の描画からの実時間 (秒)。focus は薄赤で縁取る物 */

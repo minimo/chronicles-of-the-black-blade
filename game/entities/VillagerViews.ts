@@ -1,8 +1,11 @@
-import { Group, Vector3, type PerspectiveCamera } from 'three'
+import { Group, Mesh, Vector3, type PerspectiveCamera } from 'three'
+import { faceOf } from '../../data/faces'
 import { PEOPLE } from '../../data/people'
+import { DETAIL } from '../../data/rendering'
 import type { Tool } from '../../data/routines'
 import { VILLAGER_ANIMATION } from '../../data/villagerAnimation'
 import type { GameAssets } from '../rendering/AssetLibrary'
+import { DetailCache, levelAt, type Level } from '../rendering/detail'
 import type { Vec3 } from '../types'
 import type { LightSource } from '../world/fire'
 import type { BuildingMaterials } from '../world/buildingMaterials'
@@ -13,7 +16,7 @@ import type { Footing } from './Footing'
 import { HandTools, ToolShapes } from './HandTools'
 import { Lantern } from './Lantern'
 import type { Villager, VillagerPose } from './Villager'
-import { VillagerSkin, wearHead } from './VillagerSkin'
+import { HEAD_MATERIAL, isFlesh, VillagerSkin, wearHead } from './VillagerSkin'
 import { VillagerView, type Work } from './VillagerView'
 import { ViewRange } from './ViewRange'
 import { WellView, type Drawer } from './WellView'
@@ -26,6 +29,7 @@ const SCATTERED: Partial<Record<Work, CrumbKind>> = { till: 'clod', chop: 'chip'
 
 /** 集落の住人すべての見た目 */
 export class VillagerViews {
+  speaking = false
   readonly object = new Group()
   private readonly views: VillagerView[]
   private readonly tools: HandTools[]
@@ -35,6 +39,8 @@ export class VillagerViews {
   private readonly lantern: Lantern
   private readonly bearer: number
   private readonly skins: VillagerSkin[]
+  private readonly cache = new DetailCache()
+  private readonly detail: { level: Level, set: ((level: Level) => void)[] }[]
   private readonly blankets: Blanket[]
   private readonly unseen: boolean[]
   private readonly range = new ViewRange(VILLAGER_ANIMATION.range)
@@ -60,6 +66,16 @@ export class VillagerViews {
       return new HandTools(this.shapes, assets.people[model].motions, tools, footing.groundHeight)
     })
     this.skins = villagers.map(({ id }, i) => new VillagerSkin(this.views[i]!.object, id, assets.outfits[id]))
+    this.detail = this.views.map(({ object }, i) => {
+      const set: ((level: Level) => void)[] = []
+      const { eyes, front } = faceOf(villagers[i]!.id)
+      const eye = (x: number, y: number, z: number) => z > front && eyes.some(({ at, half }) =>
+        Math.abs(x - at[0]) < half[0] * 1.3 && Math.abs(y - at[1]) < half[1] * 1.4)
+      object.traverse(node => {
+        if (node instanceof Mesh && isFlesh(node)) set.push(this.cache.bind(node, node.material.name === HEAD_MATERIAL ? eye : undefined))
+      })
+      return { level: 0, set }
+    })
     this.blankets = villagers.map(({ id, residence }, i) => {
       const { model, size = 1 } = PEOPLE[id]
       return new Blanket(materials, assets.people[model].motions, model, size, residence.bedWidth, i * 5.3)
@@ -91,11 +107,18 @@ export class VillagerViews {
       const passed = this.unseen[i] ? AWAY : elapsed
       this.unseen[i] = false
       const pose = villager.getPose(alpha)
+      const detail = this.detail[i]!
+      const distance = camera.position.distanceTo(pose.position)
+      const level = villager.engaged ? 0 : levelAt(distance, detail.level, DETAIL.villagers)
+      if (level !== detail.level) {
+        detail.level = level
+        for (const set of detail.set) set(level)
+      }
       view.bearing = tools.bearing
       view.update(elapsed, pose)
       tools.update(elapsed, view, pose)
       blanket.update(passed, pose)
-      this.skins[i]!.update(passed, pose, blanket.edge)
+      this.skins[i]!.update(passed, pose, blanket.edge, villager.engaged && this.speaking)
       if (i === this.bearer) this.lantern.update(elapsed, view, pose)
       if (pose.activity === 'draw') drawers.push({ hands: view.hands(), time: pose.time })
       if (view.struck) this.strike(view.struck, tools, pose)
@@ -118,6 +141,7 @@ export class VillagerViews {
   }
 
   dispose (): void {
+    this.cache.dispose()
     this.views.forEach((view) => view.dispose())
     this.skins.forEach((skin) => skin.dispose())
     this.blankets.forEach((blanket) => blanket.dispose())

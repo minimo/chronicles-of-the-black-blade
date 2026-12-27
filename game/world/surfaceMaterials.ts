@@ -72,7 +72,9 @@ export function createStoneMaterial (surface: Surface, brightness: number): Mesh
  * 5種類の地面を、高さの差で噛み合わせて混ぜる。
  * cover を渡すとその画像から、渡さなければ頂点の属性 cover から種類の割合を読む
  */
-export function createGroundMaterial (assets: GameAssets, cover?: { map: Texture, grass: Texture, size: number }): MeshStandardMaterial {
+export function createGroundMaterial (
+  assets: Pick<GameAssets, 'groundColor' | 'groundDetail'>, cover?: { map: Texture, grass: Texture, size: number }
+): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: 0.96 })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uGroundColor = { value: assets.groundColor }
@@ -166,7 +168,7 @@ export function createGroundMaterial (assets: GameAssets, cover?: { map: Texture
           if (isRock) {
             // 頂点の間隔より細かい岩の割れ目を、大きく引き伸ばした凹凸で補う
             vec2 broken = base * 0.031;
-            vec3 slab = textureGrad(uGroundDetail, vec3(broken, 3.0), dFdx(broken), dFdy(broken)).xyz;
+            vec3 slab = textureGrad(uGroundDetail, vec3(broken, 3.0), rockDx * 0.031, rockDy * 0.031).xyz;
             tilt = tilt * 0.8 + (slab.xy * 2.0 - 1.0) * 1.7;
             color -= tints[i] * near * (1.0 - smoothstep(0.15, 0.6, slab.z)) * 0.55 * w;
           }
@@ -182,14 +184,18 @@ export function createGroundMaterial (assets: GameAssets, cover?: { map: Texture
         float gray = dot(color, vec3(0.3, 0.6, 0.1));
         color = mix(vec3(gray) * vec3(1.06, 0.98, 0.82), color, 0.62);
         // 切り立った岩肌には、雨水の流れた縦の筋を付ける
-        float streak = softNoise(upright * vec2(0.55, 0.07)) * 0.6 + softNoise(upright * vec2(1.7, 0.2) + 9.0) * 0.4;
-        color *= mix(1.0, mix(0.42, 1.05, streak), steep);
+        if (steep > 0.0) {
+          float streak = softNoise(upright * vec2(0.55, 0.07)) * 0.6 + softNoise(upright * vec2(1.7, 0.2) + 9.0) * 0.4;
+          color *= mix(0.42, 1.05, streak);
+        }
         // 同じ模様の繰り返しを、大きなまだらと地層の帯で隠す
         float cliff = groundCover.z;
-        float strata = softNoise(vec2(vPlace.y * 0.55 + softNoise(flat_ * 0.05) * 6.0, softNoise(flat_ * 0.03) * 3.0));
-        float blotch = softNoise(upright * 0.11 + 3.0) * 0.6 + softNoise(flat_ * 0.043 + 9.0) * 0.4;
-        color *= mix(1.0, mix(0.5, 1.12, strata * 0.45 + blotch * 0.55), cliff);
-        color = mix(color, vec3(0.055, 0.066, 0.03), cliff * smoothstep(0.62, 0.85, facing.y + softNoise(flat_ * 0.6) * 0.3) * 0.7);
+        if (cliff > 0.0) {
+          float strata = softNoise(vec2(vPlace.y * 0.55 + softNoise(flat_ * 0.05) * 6.0, softNoise(flat_ * 0.03) * 3.0));
+          float blotch = softNoise(upright * 0.11 + 3.0) * 0.6 + softNoise(flat_ * 0.043 + 9.0) * 0.4;
+          color *= mix(1.0, mix(0.5, 1.12, strata * 0.45 + blotch * 0.55), cliff);
+          color = mix(color, vec3(0.055, 0.066, 0.03), cliff * smoothstep(0.62, 0.85, facing.y + softNoise(flat_ * 0.6) * 0.3) * 0.7);
+        }
         // 草を描かない遠くは、草に覆われた色へ寄せる。近くでも株の間を暗い草の色で埋める
         ${cover
           ? `vec4 sward = texture2D(uGrass, flat_ / ${cover.size.toFixed(1)} + 0.5);
@@ -290,7 +296,7 @@ export function createFoliageMaterial (options: FoliageOptions): MeshStandardMat
           standing = min(standing, smoothstep(uClearings[i].z, uClearings[i].z * 1.9, distance(spot, uClearings[i].xy)));
         }
         transformed.y *= mix(0.1, 1.0, standing);` : ''}
-        ${fadeAt > 0 ? `transformed *= smoothstep(${fadeAt.toFixed(1)}, ${(fadeAt * 0.78).toFixed(1)}, distance(cameraPosition.xz, root));` : ''}
+        ${fadeAt > 0 ? `transformed *= 1.0 - smoothstep(${(fadeAt * 0.78).toFixed(1)}, ${fadeAt.toFixed(1)}, distance(cameraPosition.xz, root));` : ''}
         ${atlasRows > 1 ? `vMapUv.y = (vMapUv.y + floor(fract(sin(dot(floor(root * 50.0), vec2(12.99, 78.23))) * 437.58) * ${atlasRows.toFixed(1)})) / ${atlasRows.toFixed(1)};` : ''}
       }
       #endif`)
@@ -307,16 +313,12 @@ export function createFoliageMaterial (options: FoliageOptions): MeshStandardMat
         float ragged = fract(sin(floor(vMapUv.x * 260.0) * 12.9898) * 43758.5453);
         diffuseColor.a *= smoothstep(ragged * ${(rootShade * 0.6).toFixed(3)}, ragged * ${(rootShade * 0.6).toFixed(3)} + 0.02, vTall);`)
     }
-    shader.fragmentShader = patch(shader.fragmentShader, '#include <lights_fragment_end>', `#include <lights_fragment_end>
-      #if NUM_DIR_LIGHTS > 0
+    // 太陽光は1つ。標準の照明計算で影が掛かった直後の色を透過光にも使う
+    shader.fragmentShader = patch(shader.fragmentShader, '#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+      #if NUM_DIR_LIGHTS == 1
       {
         float through = pow(clamp(dot(-geometryViewDir, directionalLights[0].direction), 0.0, 1.0), 3.0) + 0.18;
-        float lit = 1.0;
-        #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-          lit = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity,
-            directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]);
-        #endif
-        reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * through * lit * ${(translucency * 0.32).toFixed(3)};
+        reflectedLight.directDiffuse += diffuseColor.rgb * directLight.color * through * ${(translucency * 0.32).toFixed(3)};
       }
       #endif`)
   }

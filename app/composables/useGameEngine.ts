@@ -72,6 +72,7 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
     continueSaved: (slot?: SaveSlot) => engine?.continueSaved(slot),
     returnToTitle: () => engine?.returnToTitle(),
     choose: (index: number) => engine?.choose(index),
+    speaking: (active: boolean) => engine?.setSpeaking(active),
     buy: (id: ItemId) => engine?.buy(id),
     sell: (id: ItemId) => engine?.sell(id),
     openJournal: (page: JournalPage) => engine?.openJournal(page),

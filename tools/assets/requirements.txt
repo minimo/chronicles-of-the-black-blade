@@ -1,0 +1,5 @@
+# Python 3.12 での素材加工と配信用 GLB の検査
+numpy==2.5.5
+Pillow==13.0.0
+scipy==1.18.1
+trimesh==5.2.6

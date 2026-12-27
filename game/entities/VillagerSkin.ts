@@ -4,6 +4,7 @@ import { faceOf, headOf } from '../../data/faces'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { moveToward, smoothstep } from '../core/math'
 import { patch } from '../rendering/shaderPatch'
+import { Expression, GRIP, JAW, LIP_COLOR } from './expression'
 import type { VillagerPose } from './Villager'
 
 /** 人物の体と服の材質と、頭の材質。手に持つ道具は別の材質で、染めない */
@@ -82,6 +83,7 @@ export class VillagerSkin {
   private readonly materials: Material[] = []
   private readonly meshes: Mesh[] = []
   private readonly closed = { value: 0 }
+  private readonly expression: Expression
   /** 足の向く方向 (x, z)、布団の縁までの距離、寝る面の高さ。縁より先の体は、寝る面まで平らにする */
   private readonly tuck = { value: new Vector4(0, 0, 1, 0) }
   /** 寝台の中央から見た、縁までの距離の基準 */
@@ -94,7 +96,10 @@ export class VillagerSkin {
     const { eyes, front, upper, lower } = faceOf(id)
     const { dye } = PEOPLE[id]
     const head = headOf(id)
+    const expression = this.expression = new Expression(id)
     const uniforms = {
+      uSpeech: expression.speech, uRelax: expression.relax, uGrip: expression.grip,
+      uLips: { value: expression.lips }, uBrow: { value: expression.brow },
       uClosed: this.closed, uTuck: this.tuck, uFront: { value: front }, uLash: { value: new Color(EYELIDS.lash) },
       uEyes: { value: eyes.map(({ at, half }) => new Vector4(...at, ...half)) },
       uLidUpper: { value: new Color(upper) }, uLidLower: { value: new Color(lower) },
@@ -103,6 +108,7 @@ export class VillagerSkin {
     body.traverse((node) => {
       if (!(node instanceof Mesh) || !isFlesh(node)) return
       const lidded = partName(node) === HEAD_MATERIAL
+      const grasp = !lidded && PEOPLE[id].model === 'merchant'
       // 仕事着には手と靴も含まれる。既存の骨、影と布団の処理をそのまま使う
       if (!lidded && outfit) {
         node.geometry = outfit.geometry
@@ -112,8 +118,20 @@ export class VillagerSkin {
       const material = (node.material as MeshStandardMaterial).clone()
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms)
-        shader.vertexShader = patch(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vRest;\nvarying vec3 vAhead;\nvarying vec3 vAside;\nuniform vec4 uTuck;')
-        shader.vertexShader = patch(shader.vertexShader, '#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;')
+        shader.vertexShader = patch(shader.vertexShader, '#include <common>', `#include <common>
+          varying vec3 vRest;
+          varying vec3 vAhead;
+          varying vec3 vAside;
+          uniform vec4 uTuck;
+          uniform vec2 uGrip;
+          uniform float uFront;
+          uniform vec4 uLips;
+          uniform float uSpeech;
+          uniform float uBrow;
+          uniform float uRelax;`)
+        shader.vertexShader = patch(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
+          vRest = position;
+          ${lidded ? JAW : grasp ? GRIP : ''}`)
         // 顔の正面と横の向き。頭の骨と一緒に動く
         shader.vertexShader = patch(shader.vertexShader, '#include <skinnormal_vertex>', `#include <skinnormal_vertex>
           #ifdef USE_SKINNING
@@ -134,12 +152,15 @@ export class VillagerSkin {
           varying vec3 vAside;
           uniform float uClosed;
           uniform float uFront;
+          uniform vec4 uLips;
+          uniform float uSpeech;
+          uniform float uRelax;
           uniform vec4 uEyes[2];
           uniform vec3 uLidUpper;
           uniform vec3 uLidLower;
           uniform vec3 uLash;
           ${dyed ? 'uniform vec3 uCloth;\nuniform vec3 uLeather;\nuniform vec3 uSkin;' : ''}`)
-        shader.fragmentShader = patch(shader.fragmentShader, '#include <map_fragment>', `#include <map_fragment>\n${dyed ? DYE : ''}\n${lidded ? LIDS : ''}`)
+        shader.fragmentShader = patch(shader.fragmentShader, '#include <map_fragment>', `#include <map_fragment>\n${dyed ? DYE : ''}\n${lidded ? LIDS + LIP_COLOR : ''}`)
         if (!lidded) return
         // 画像の凹凸と艶は、開いた目のもの。面の向きも目元で乱れているため、まぶたの丸みに置き換える
         shader.fragmentShader = patch(shader.fragmentShader, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -153,7 +174,7 @@ export class VillagerSkin {
         shader.fragmentShader = patch(shader.fragmentShader, '#include <metalnessmap_fragment>',
           '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - lidded;')
       }
-      material.customProgramCacheKey = () => `villager-${dyed}-${lidded}`
+      material.customProgramCacheKey = () => `villager-${dyed}-${lidded}-${grasp}`
       node.material = material
       this.materials.push(material)
       this.meshes.push(node)
@@ -161,12 +182,14 @@ export class VillagerSkin {
   }
 
   /** edge は布団の襟元の位置。寝台の中央から足のほうへ測る */
-  update (dt: number, { activity, position: { x, y, z }, yaw }: VillagerPose, edge: number): void {
+  update (dt: number, pose: VillagerPose, edge: number, speaking = false): void {
+    const { activity, position: { x, y, z }, yaw } = pose
     const sleeping = activity === 'sleep'
     this.resting = sleeping ? this.resting + dt : 0
     if (!sleeping) this.lids = moveToward(this.lids, 0, dt / EYELIDS.open)
     else if (this.resting > EYELIDS.delay) this.lids = moveToward(this.lids, 1, dt / EYELIDS.close)
-    this.closed.value = smoothstep(0, 1, this.lids)
+    const sleep = smoothstep(0, 1, this.lids)
+    this.closed.value = Math.max(sleep, this.expression.update(dt, pose, speaking, sleep))
     const { value: tuck } = this.tuck
     if (sleeping) {
       this.middle = Math.sin(yaw) * x + Math.cos(yaw) * z

@@ -1,4 +1,4 @@
-import { Group, type BufferGeometry, type IUniform, type Material } from 'three'
+import { Group, type IUniform, type Material, type Mesh } from 'three'
 import { AUDIO } from '../../data/audio'
 import { ABANDONED, ROOM } from '../../data/dwellings'
 import type { FireSound } from '../audio/Ambience'
@@ -25,6 +25,7 @@ export class DwellingView {
   readonly fireSounds: FireSound[] = []
   private readonly interiors: Interior[]
   private readonly leaves: { door: Door, mesh: Group, yaw: number, swing: number }[]
+  private readonly models = new Map<string, Mesh[]>()
 
   constructor (
     layout: WorldLayout, private readonly doors: readonly Door[], private readonly structures: Record<string, ModelPart[]>,
@@ -32,8 +33,7 @@ export class DwellingView {
   ) {
     this.interiors = layout.rooms.map((room, i) => this.furnish(room, i))
     this.leaves = doors.flatMap((door) => door.doorway.leaves.map(({ model, position, yaw, swing }) => {
-      const mesh = new Group()
-      mesh.add(...mergeParts(this.partsOf(model).map(({ name, geometry }) => ({ name, geometry: geometry.clone() })), this.materials))
+      const mesh = this.copyModel(model)
       mesh.position.set(position.x, position.y, position.z)
       this.object.add(mesh)
       return { door, mesh, yaw, swing }
@@ -56,23 +56,29 @@ export class DwellingView {
     return fires.map((fire) => ({ ...fire, intensity: fire.intensity * share }))
   }
 
-  private partsOf (model: string): { name: string, geometry: BufferGeometry }[] {
-    const parts = this.structures[model]
-    if (!parts) throw new Error(`素材がありません: ${model}`)
-    return parts.map(({ geometry, material: { name } }) => ({ name, geometry }))
+  /** 戸の開き具合と室内の表示は1軒ずつ変え、同じ型の頂点と材質は共有する */
+  private copyModel (model: string): Group {
+    let meshes = this.models.get(model)
+    if (!meshes) {
+      const parts = this.structures[model]
+      if (!parts) throw new Error(`素材がありません: ${model}`)
+      meshes = mergeParts(parts.map(({ geometry, material }) => ({ name: material.name, geometry: geometry.clone() })), this.materials)
+      this.models.set(model, meshes)
+    }
+    const group = new Group()
+    for (const mesh of meshes) group.add(mesh.clone())
+    return group
   }
 
   private furnish (room: Room, index: number): Interior {
     const object = new Group()
     if (room.furniture) {
       const { model, position, yaw, scale } = room.furniture
-      const matrix = transform(position, yaw, scale)
-      const parts = this.partsOf(model).map(({ name, geometry }) => ({ name, geometry: geometry.clone().applyMatrix4(matrix) }))
-      for (const mesh of mergeParts(parts, this.materials)) {
-        // 屋根と壁の影の中にあるため、家具の影は描かない
-        mesh.castShadow = false
-        object.add(mesh)
-      }
+      const furniture = this.copyModel(model)
+      furniture.applyMatrix4(transform(position, yaw, scale))
+      // 屋根と壁の影の中にあるため、家具の影は描かない
+      for (const mesh of furniture.children) mesh.castShadow = false
+      object.add(furniture)
     }
     const span = Math.hypot(room.width, room.depth) / 2 + 1
     const doors = this.doors.filter(({ doorway: { center } }) => Math.hypot(center.x - room.center.x, center.z - room.center.z) < span)

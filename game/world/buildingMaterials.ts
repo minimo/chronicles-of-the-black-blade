@@ -1,8 +1,10 @@
-import { Color, DoubleSide, Mesh, MeshStandardMaterial, Vector2, type BufferGeometry, type IUniform, type Material } from 'three'
-import type { GameAssets, Surface } from '../rendering/AssetLibrary'
+import { BatchedMesh, Color, DoubleSide, Mesh, MeshStandardMaterial, Vector2, type BufferGeometry, type IUniform, type Material } from 'three'
+import type { GameAssets, ModelPart, Surface } from '../rendering/AssetLibrary'
+import { makeLevels, type Level } from '../rendering/detail'
 import { PACKED_NORMAL, patch } from '../rendering/shaderPatch'
-import { merge } from './instancing'
+import { merge, transform } from './instancing'
 import { NOISE } from './surfaceMaterials'
+import type { PlacedObject } from './worldLayout'
 
 interface SurfaceOptions {
   /** 画像に掛ける色 */
@@ -38,6 +40,9 @@ export function createSurfaceMaterial (surface: Surface, options: SurfaceOptions
     shader.vertexShader = patch(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec3 vPlace;')
     shader.vertexShader = patch(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
       vec4 place = vec4(position, 1.0);
+      #ifdef USE_BATCHING
+        place = batchingMatrix * place;
+      #endif
       #ifdef USE_INSTANCING
         place = instanceMatrix * place;
       #endif
@@ -93,6 +98,64 @@ function createPlain (color: number, roughness = 0.9, twoSided = false): MeshSta
 const FLAT = new Set(['bread', 'meat', 'coal', 'sawdust', 'straw', 'herb', 'leaf', 'turnip', 'grain', 'flower'])
 /** 影を落とさなくてよい材質。光る面と、壁や穴の奥に張った面 */
 const SHADOWLESS = new Set(['glow', 'ember', 'dark', 'pane'])
+
+/** 同じ材質の構造物をまとめ、同じ部品の頂点は1度だけ持つ。表示範囲はカメラと影で別々に判定する */
+export function batchStructures (
+  list: readonly PlacedObject[], structures: GameAssets['structures'], materials: Record<string, Material>,
+  register?: (placed: PlacedObject, set: (level: Level) => void) => void
+): BatchedMesh[] {
+  const groups = new Map<string, Map<ModelPart, PlacedObject[]>>()
+  for (const placed of list) {
+    const { model } = placed
+    const parts = structures[model]
+    if (!parts) throw new Error(`素材がありません: ${model}`)
+    for (const part of parts) {
+      const name = part.material.name
+      if (!materials[name]) throw new Error(`構造物の材質がありません: ${name}`)
+      const key = FLAT.has(name) ? 'plain' : name
+      if (!groups.has(key)) groups.set(key, new Map())
+      const group = groups.get(key)!
+      if (!group.has(part)) group.set(part, [])
+      group.get(part)!.push(placed)
+    }
+  }
+  return [...groups].map(([key, group]) => {
+    let vertices = 0
+    let indices = 0
+    let instances = 0
+    const parts = [...group].map(([{ geometry, material }, placements]) => {
+      const source = key === material.name ? geometry : geometry.clone()
+      if (source !== geometry) tint(source, (materials[material.name] as MeshStandardMaterial).color)
+      const levels = register ? makeLevels(source, true) : [source]
+      for (const shape of new Set(levels)) {
+        vertices += shape.getAttribute('position').count
+        indices += shape.index?.count ?? 0
+      }
+      instances += placements.length
+      return { geometry, levels, placements }
+    })
+    const batch = new BatchedMesh(instances, vertices, indices, materials[key])
+    batch.castShadow = !SHADOWLESS.has(key)
+    batch.receiveShadow = true
+    batch.sortObjects = false
+    for (const { geometry, levels, placements } of parts) {
+      const ids = new Map<BufferGeometry, number>()
+      for (const shape of new Set(levels)) {
+        ids.set(shape, batch.addGeometry(shape))
+        if (shape !== geometry) shape.dispose()
+      }
+      const choices = levels.map(shape => ids.get(shape)!)
+      for (const placed of placements) {
+        const instance = batch.addInstance(choices[0]!)
+        batch.setMatrixAt(instance, transform(placed.position, placed.yaw, placed.scale))
+        if (ids.size > 1) register?.(placed, level => batch.setGeometryIdAt(instance, choices[level]!))
+      }
+    }
+    // 初めて描くときに遠景でも、近景へ戻したときの範囲まで含めておく
+    batch.computeBoundingSphere()
+    return batch
+  })
+}
 
 /** 部品を材質ごとに1つの形へまとめ、描画の回数を抑える。形は置く場所へ動かしたものを渡し、まとめた後に解放する */
 export function mergeParts (parts: readonly { name: string, geometry: BufferGeometry }[], materials: Record<string, Material>): Mesh[] {

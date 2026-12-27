@@ -354,8 +354,9 @@ export class Simulation {
     this.paths.update()
     for (const villager of this.villagers) {
       const { x, z } = villager.body.position
-      if (Math.hypot(x - position.x, z - position.z) > VILLAGER.activeDistance) villager.follow(hour)
-      else villager.update(dt, hour, position)
+      const distance = Math.hypot(x - position.x, z - position.z)
+      if (distance > VILLAGER.activeDistance) villager.follow(hour)
+      else villager.update(dt, hour, position, distance)
     }
   }
 

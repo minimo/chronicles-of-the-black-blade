@@ -1,10 +1,11 @@
 """glb から骨の姿勢と動きを読み取る。Blender を使わず numpy だけで動く。"""
 import json
+import os
 import struct
 
 import numpy as np
 
-COMPONENTS = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
+COMPONENTS = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 TYPES = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 
 
@@ -40,10 +41,16 @@ class Rig:
 
     def __init__(self, path):
         with open(path, 'rb') as file:
-            file.read(12)
-            length, _ = struct.unpack('<II', file.read(8))
+            magic, version, size = struct.unpack('<4sII', file.read(12))
+            if magic != b'glTF' or version != 2 or size != os.fstat(file.fileno()).st_size:
+                raise ValueError('GLB のヘッダーまたは長さが不正です')
+            length, tag = struct.unpack('<I4s', file.read(8))
+            if tag != b'JSON':
+                raise ValueError('GLB に JSON がありません')
             self.json = json.loads(file.read(length))
-            length, _ = struct.unpack('<II', file.read(8))
+            length, tag = struct.unpack('<I4s', file.read(8))
+            if tag != b'BIN\0' or length > size - file.tell():
+                raise ValueError('GLB のバイナリデータが不正です')
             self.binary = file.read(length)
         self.nodes = self.json['nodes']
         self.parent = [-1] * len(self.nodes)
@@ -54,22 +61,48 @@ class Rig:
         for index in range(len(self.nodes)):
             chain = []
             while index != -1 and index not in self.order:
+                if index in chain:
+                    raise ValueError('ノードの親子関係が循環しています')
                 chain.append(index)
                 index = self.parent[index]
             self.order.extend(reversed(chain))
         self.index = {node['name']: i for i, node in enumerate(self.nodes) if 'name' in node}
         self.clips = {a['name']: a for a in self.json.get('animations', [])}
 
-    def accessor(self, index):
+    def accessor(self, index, raw=False):
+        """頂点属性を交互に詰めた GLB では、同じ属性の次の値まで byteStride だけ進む"""
         a = self.json['accessors'][index]
+        if 'sparse' in a:
+            raise ValueError('疎なアクセサには対応していません')
         view = self.json['bufferViews'][a['bufferView']]
-        kind = TYPES[a['componentType']]
-        count = COMPONENTS[a['type']]
-        start = view.get('byteOffset', 0) + a.get('byteOffset', 0)
-        data = np.frombuffer(self.binary, kind, a['count'] * count, start).reshape(a['count'], count)
+        kind = np.dtype(TYPES[a['componentType']]).newbyteorder('<')
+        width = COMPONENTS[a['type']]
+        start = view.get('byteOffset', 0)
+        data = memoryview(self.binary)[start:start + view['byteLength']]
+        stride = view.get('byteStride', width * kind.itemsize)
+        if stride < width * kind.itemsize:
+            raise ValueError('頂点属性の間隔が狭すぎます')
+        values = np.ndarray((a['count'], width), kind, buffer=data, offset=a.get('byteOffset', 0),
+                            strides=(stride, kind.itemsize))
+        if raw:
+            return values[:, 0] if width == 1 else values
         if a.get('normalized'):
-            return data.astype(float) / np.iinfo(kind).max
-        return data.astype(float)
+            return np.maximum(values / np.iinfo(kind).max, -1)
+        return values.astype(float)
+
+    def world(self, index):
+        out = np.eye(4)
+        while index != -1:
+            node = self.nodes[index]
+            local = np.eye(4)
+            if 'matrix' in node:
+                local = np.array(node['matrix'], float).reshape(4, 4).T
+            else:
+                local[:3, :3] = quat_to_matrix(node.get('rotation', [0, 0, 0, 1])) * np.array(node.get('scale', [1, 1, 1]))
+                local[:3, 3] = node.get('translation', [0, 0, 0])
+            out = local @ out
+            index = self.parent[index]
+        return out
 
     def duration(self, clip):
         return max(self.accessor(s['input'])[-1, 0] for s in self.clips[clip]['samplers'])

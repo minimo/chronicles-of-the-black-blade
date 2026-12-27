@@ -61,6 +61,7 @@ export class AdventurerView implements CharacterView {
   private readonly legs: Record<'left' | 'right', Chain>
   private readonly swordArm: Chain
   private readonly bodyParts: { group: Group, bone: number, offset: Vector3 }[]
+  private readonly shoulders: { group: Group, bone: number }[]
 
   /** 地面に合わせた、画面に出す姿勢。次のコマの演技に影響しないよう、元の姿勢とは分ける */
   private readonly shown: Pose
@@ -101,6 +102,7 @@ export class AdventurerView implements CharacterView {
       right: this.skeleton.chain('RightUpLeg', 'RightLeg', 'RightFoot')
     }
     this.swordArm = this.skeleton.chain('RightArm', 'RightForeArm', 'RightHand')
+    this.shoulders = [{ group: rig.leftArm, bone: motions.indexOf('LeftArm') }, { group: rig.rightArm, bone: this.swordArm.upper }]
     this.bodyParts = ([['hips', rig.hips], ['spine', rig.spine], ['chest', rig.chest]] as const).map(([name, group]) => ({
       group, bone: this.bones[name], offset: group.position.clone().sub(restPositions[this.bones[name]]!)
     }))
@@ -150,6 +152,11 @@ export class AdventurerView implements CharacterView {
       group.position.copy(offset).applyQuaternion(group.quaternion).add(skeleton.positions[bone]!)
     }
     this.graspHilt(pose, state)
+    // 剣を握りに行くときは上腕も動く。肩当ては補正後の腕に付ける
+    for (const { group, bone } of this.shoulders) {
+      skeleton.turnOf(bone, group.quaternion)
+      group.position.copy(skeleton.positions[bone]!)
+    }
     this.placeEquipment(dt, state)
     this.model?.apply(pose)
     rig.root.updateMatrixWorld(true)

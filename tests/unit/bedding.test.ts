@@ -119,7 +119,7 @@ describe('寝台の布団', () => {
   })
 })
 
-describe('眠る住人の体', () => {
+describe('住人の表情と体', () => {
   const wear = (id: PersonId, name = HEAD_MATERIAL) => {
     const shared = Object.assign(new MeshStandardMaterial(), { name })
     const mesh = new Mesh(new BufferGeometry(), shared)
@@ -129,6 +129,48 @@ describe('眠る住人の体', () => {
     material.onBeforeCompile(shader as never, null as never)
     return { mesh, skin, shader, shared, material }
   }
+
+  it('18人とも発話中は口が動き、表示が終わると閉じる。瞬きは短く、眠ると口元もゆるむ', () => {
+    for (const id of Object.keys(PEOPLE) as PersonId[]) {
+      const { skin, shader } = wear(id)
+      const { uSpeech, uClosed, uRelax, uLips } = shader.uniforms
+      expect((uLips!.value as Vector4).z).toBeGreaterThan(0)
+      const pose = poseOf('talk')
+      const samples = []
+      for (let i = 0; i < 30; i++) {
+        skin.update(DT, pose, foot, true)
+        samples.push(uSpeech!.value as number)
+      }
+      expect(Math.max(...samples) - Math.min(...samples)).toBeGreaterThan(0.3)
+      skin.update(0.12, pose, foot, false)
+      expect(uSpeech!.value).toBe(0)
+      let blink = 0
+      for (let i = 0; i < 360; i++) {
+        skin.update(DT, pose, foot)
+        if ((uClosed!.value as number) > 0.5) blink++
+      }
+      expect(blink).toBeGreaterThan(0)
+      expect(blink).toBeLessThan(30)
+      skin.update(60, poseOf('sleep'), foot)
+      expect(uRelax!.value).toBe(1)
+      expect(uClosed!.value).toBe(1)
+      skin.dispose()
+    }
+  })
+
+  it('木こりは運ぶときは右手、割るときは両手で斧を握り、置いたら開く', () => {
+    const { skin, shader } = wear('woodcutter', BODY_MATERIAL)
+    const grip = shader.uniforms.uGrip!.value as { toArray (): number[] }
+    skin.update(1, { ...poseOf('walk'), tool: 'axe' }, foot)
+    expect(grip.toArray()).toEqual([0, 1])
+    skin.update(1, { ...poseOf('chop'), tool: 'axe' }, foot)
+    expect(grip.toArray()).toEqual([1, 1])
+    skin.update(1, poseOf('idle'), foot)
+    expect(grip.toArray()).toEqual([0, 0])
+    expect(shader.vertexShader).toContain('uGrip.x')
+    expect(wear('smith', BODY_MATERIAL).shader.vertexShader).not.toContain('uGrip.x')
+    skin.dispose()
+  })
 
   it('眠ると目を閉じ、起きると開く。ほかの住人の材質は変えない', () => {
     for (const id of Object.keys(PEOPLE) as PersonId[]) {

@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 import people_heads as heads
+from gltf_motion import TYPES
 from people_glb import write_glb
 
 np.seterr(all='ignore')
@@ -33,7 +34,7 @@ def split(path, kind):
     parts = triangles[~head], triangles[head]
     one, two = (document['accessors'][p['indices']] for p in primitives[:2])
     view = document['bufferViews'][one['bufferView']]
-    kind_of = np.dtype(heads.TYPES[one['componentType']])
+    kind_of = np.dtype(TYPES[one['componentType']])
     one['count'], two['count'] = (part.size for part in parts)
     two['byteOffset'] = one.get('byteOffset', 0) + one['count'] * kind_of.itemsize
     for accessor in (one, two):

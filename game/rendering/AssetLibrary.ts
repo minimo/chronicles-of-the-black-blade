@@ -11,6 +11,7 @@ import { MotionSet } from '../animation/MotionSet'
 import { SoundBank } from '../audio/SoundBank'
 import { toFloatAttributes } from '../world/instancing'
 import { disposeObject } from './disposeObject'
+import { detailReady } from './detail'
 
 /** 画像から読み取った高さ。石積みの凹凸を頂点に与えるために使う */
 export class HeightMap {
@@ -60,6 +61,7 @@ export interface GameAssets {
   rocks: Record<string, ModelPart>
   plants: Record<string, ModelPart>
   arms: Record<string, ModelPart>
+  pauldrons: Record<string, ModelPart>
   ruins: Record<string, ModelPart[]>
   /** 名前だけの材質を持つ構造物。実際の材質は描画側で割り当てる */
   structures: Record<string, ModelPart[]>
@@ -190,7 +192,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
   const [
     sounds, hero, wolf, heroMotions, wolfMotions, rocks, plants, arms, ruins, trees, groundColor, groundDetail, wall, floor, cloth,
-    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, drops, people, heads, outfits, livestock
+    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, drops, people, heads, outfits, livestock, pauldrons
   ] = await Promise.all([
     SoundBank.load(root, track), model('hero'), model('wolf'), motions('hero'), motions('wolf'), model('rocks'), model('plants'), model('arms'), model('ruins'), model('trees'),
     image('ground_color.webp', true), image('ground_detail.jpg'), surface('wall'), surface('floor'), surface('cloth'),
@@ -203,7 +205,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     Promise.all(HEAD_IDS.map(async (id) => [id, await part(`heads/${id}`)] as const)),
     Promise.all(Object.entries(RESIDENTS).flatMap(([id, { outfit }]) =>
       outfit ? [part(`outfits/${outfit}`).then((mesh) => [id, mesh] as const)] : [])),
-    figures(LIVESTOCK)
+    figures(LIVESTOCK), model('pauldrons'), detailReady
   ])
   sky.wrapS = RepeatWrapping
   skyLight.wrapS = RepeatWrapping
@@ -220,6 +222,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     rocks: only(collectParts(rocks)),
     plants: only(collectParts(plants)),
     arms: only(collectParts(arms)),
+    pauldrons: only(collectParts(pauldrons)),
     ruins: collectParts(ruins),
     trees: Object.fromEntries(Object.entries(treeParts).map(([name, part]) => [name, part.geometry])),
     groundColor: toLayers(groundColor, true),

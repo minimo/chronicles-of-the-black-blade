@@ -74,6 +74,8 @@ export const VILLAGER = {
   /** 食卓を囲む間に、話す時間と黙る時間の範囲 (秒)。company は話し相手とみなす距離 (m) */
   supper: { spell: [5, 14], company: 2.6 },
   activeDistance: 95,
+  /** 接地して仕事中の住人が足場を確かめる間隔。距離 (m) と固定更新の回数 */
+  standing: { middle: 16, far: 38, middleSteps: 3, farSteps: 6, stillSpeed: 0.01 },
   impulseDamping: 8
 } as const
 

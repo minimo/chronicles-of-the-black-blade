@@ -1,8 +1,37 @@
+import { DataArrayTexture, Frustum, Matrix4, Mesh } from 'three'
 import { describe, expect, it } from 'vitest'
 import { RENDERING } from '../../data/rendering'
 import { AdaptiveResolution } from '../../game/rendering/AdaptiveResolution'
+import { disposeObject } from '../../game/rendering/disposeObject'
+import { GroundCover } from '../../game/world/GroundCover'
+import { GroundView } from '../../game/world/GroundView'
+import { Terrain } from '../../game/world/Terrain'
+import { createTrialCounty } from './trialCounty'
 
 const { scales, window, recoverAfter } = RENDERING.adaptive
+
+it('地面の区画の最高点が視野に入る間は描き、視野がそれより上に外れると省く', () => {
+  const terrain = new Terrain(createTrialCounty(300))
+  const ground = new GroundView(terrain, new GroundCover(terrain, []), {
+    groundColor: new DataArrayTexture(), groundDetail: new DataArrayTexture()
+  })
+  const above = (y: number) => new Frustum().setFromProjectionMatrix(
+    new Matrix4().makeOrthographic(-200, 200, y + 10, y, -200, 200)
+  )
+  let triangles = 0
+  for (const mesh of ground.object.children) {
+    if (!(mesh instanceof Mesh)) continue
+    const positions = mesh.geometry.getAttribute('position')
+    let top = -Infinity
+    for (let i = 0; i < positions.count; i++) top = Math.max(top, positions.getY(i))
+    expect(mesh.intersectsFrustum(above(top - 0.01))).toBe(true)
+    expect(mesh.intersectsFrustum(above(top + 0.01))).toBe(false)
+    triangles += mesh.geometry.index!.count / 3
+  }
+  expect(triangles).toBe(terrain.segments ** 2 * 2)
+  ground.dispose()
+  disposeObject(ground.object)
+})
 
 /** 一定の速さで描き続け、解像度が変わった回数を返す */
 function play (target: AdaptiveResolution, seconds: number, fps: number): number {

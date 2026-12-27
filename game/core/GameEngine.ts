@@ -136,7 +136,7 @@ export class GameEngine {
     simulation.host = { converse: (dialogue) => this.converse(dialogue), save: () => this.save() }
 
     this.renderer = new SceneRenderer(canvas, assets, settings.quality)
-    this.world = new WorldView(terrain, layout, assets, doors)
+    this.world = new WorldView(terrain, layout, assets, doors, this.renderer.multiDraw)
     this.world.setPlantDensity(RENDERING.quality[settings.quality].plants)
     const footing: Footing = { groundHeight: (x, z, fromY) => physics.groundHeight(x, z, fromY), onStep: this.handleFootfall }
     this.playerView = new AdventurerView(assets.heroMotions, assets, footing)
@@ -155,6 +155,8 @@ export class GameEngine {
     this.keyboard = new KeyboardMouseInput(canvas, (locked) => {
       // Esc によるマウス固定の解除は keydown が届かないため、ここで停止する
       if (!locked) this.pause()
+      // 会話を閉じてすぐポーズすると、操作再開時に頼んだ固定がメニュー表示後に届くことがある
+      else if (this.state !== 'playing' && this.state !== 'resting') this.keyboard.releaseLock()
     }, () => {
       this.setDevice('keyboardMouse')
       // コントローラーの操作では音の再生を許可しないブラウザがあるため、ここでも試みる
@@ -263,11 +265,16 @@ export class GameEngine {
     if (this.dialogue instanceof Conversation && this.dialogue.sell(id)) this.showDialogue()
   }
 
+  setSpeaking (active: boolean): void {
+    this.villagerViews.speaking = active && this.dialogue instanceof Conversation
+  }
+
   /** 会話を終える。村での用事は、その場で記録しておく */
   leaveDialogue (): void {
     const { dialogue } = this
     if (!dialogue) return
     const talk = dialogue instanceof Conversation ? dialogue : null
+    this.setSpeaking(false)
     this.dialogue = null
     this.simulation.endDialogue()
     if (talk) this.save(false)
@@ -670,7 +677,6 @@ export class GameEngine {
 
     this.shake *= Math.exp(-EFFECTS.shake.damping * dt)
     const { frequency } = EFFECTS.shake
-    this.renderer.focusSun(pose.position)
     this.renderer.setCamera(
       this.camera.position,
       this.camera.yaw + Math.sin(this.worldTime * frequency) * this.shake,
@@ -681,6 +687,7 @@ export class GameEngine {
     }
     this.renderer.setHour(this.simulation.clock.hour)
     this.showBalance(dt)
+    const shadow = this.renderer.focusSun(pose.position)
     this.world.setDaylight(this.renderer.daylight)
     this.effects.update(dt, {
       player: pose,
@@ -695,7 +702,7 @@ export class GameEngine {
     const { camera } = this.renderer
     this.world.updateProgress(dt, camera.position, adventure.openedChests, this.shownBalance)
     const hearth = this.world.updateDwellings(this.alpha, camera.position, room, this.indoors)
-    this.world.update(this.worldTime, camera, pose.position, [...hearth, ...this.effects.lights(flying), ...this.villagerViews.lights()])
+    this.world.update(this.worldTime, camera, pose.position, shadow, [...hearth, ...this.effects.lights(flying), ...this.villagerViews.lights()])
   }
 
   /** 均衡が傾いても景色を急に変えず、ゆっくり染める */

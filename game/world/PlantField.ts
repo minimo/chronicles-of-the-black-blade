@@ -1,10 +1,12 @@
 import {
-  Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Quaternion, Sphere, Vector3, type BufferGeometry,
+  Box3, Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Quaternion, Vector3, type BufferGeometry,
   type IUniform, type MeshStandardMaterial
 } from 'three'
+import { DETAIL } from '../../data/rendering'
 import { WORLD } from '../../data/world'
 import { createRandom, lerp, smoothstep } from '../core/math'
 import type { GameAssets } from '../rendering/AssetLibrary'
+import { distantShape } from '../rendering/detail'
 import type { Vec3 } from '../types'
 import { grassToneAt } from './grassTone'
 import type { GroundCover } from './GroundCover'
@@ -40,6 +42,7 @@ interface GrassCell {
   mesh: InstancedMesh
   total: number
   center: Vector3
+  bounds: Box3
 }
 
 /** 主人公の周りにだけ生やす下草。離れた区画の入れ物は、次の区画に使い回す */
@@ -97,11 +100,12 @@ export class PlantField {
     this.grow(budget)
     this.undergrowth.update(view, this.density)
 
-    for (const { mesh, total, center } of this.grass.values()) {
-      const distance = Math.max(0, Math.hypot(center.x - view.eye.x, center.z - view.eye.z) - grass.cell * 0.7)
-      mesh.visible = total > 0 && distance < viewDistance
+    for (const { mesh, total, center, bounds } of this.grass.values()) {
+      const distance = Math.hypot(center.x - view.eye.x, center.z - view.eye.z)
+      mesh.visible = total > 0 && distance < viewDistance + grass.cell * Math.SQRT1_2 && view.frustum.intersectsBox(bounds)
+      if (!mesh.visible) continue
       // 並びは無作為なので、数を減らすだけで全体が均等にまばらになる
-      const share = lerp(1, thinning.minimum, smoothstep(thinning.from, viewDistance, distance))
+      const share = lerp(1, thinning.minimum, smoothstep(thinning.from, viewDistance, distance - grass.cell * thinning.margin))
       mesh.count = Math.max(1, Math.floor(total * this.density * share))
     }
   }
@@ -147,10 +151,11 @@ export class PlantField {
     const mesh = new InstancedMesh(this.grassGeometry, this.grassMaterial, this.attempts)
     mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(this.attempts * 3), 3)
     mesh.receiveShadow = true
+    mesh.frustumCulled = false
     return mesh
   }
 
-  private fill (mesh: InstancedMesh, cx: number, cz: number): { total: number, center: Vector3 } {
+  private fill (mesh: InstancedMesh, cx: number, cz: number): Omit<GrassCell, 'mesh'> {
     const { grass: { cell, maxSlope }, seed } = WORLD.plants
     const random = createRandom(seed + cx * 7919 + cz * 104729)
     const matrix = new Matrix4()
@@ -180,8 +185,11 @@ export class PlantField {
     mesh.instanceMatrix.needsUpdate = true
     mesh.instanceColor!.needsUpdate = true
     const center = new Vector3((cx + 0.5) * cell, total > 0 ? (low + high) / 2 : 0, (cz + 0.5) * cell)
-    mesh.boundingSphere = new Sphere(center, Math.hypot(cell * 0.72, total > 0 ? (high - low) / 2 + TALLEST : 0))
-    return { total, center }
+    // 高さの薄い区画は球で囲むと余白が大きい。風で傾く板と株の幅の分も残す
+    const bounds = new Box3(
+      new Vector3(cx * cell, low, cz * cell), new Vector3((cx + 1) * cell, high, (cz + 1) * cell)
+    ).expandByScalar(TALLEST * 1.3)
+    return { total, center, bounds }
   }
 
   private isInside (x: number, z: number): boolean {
@@ -205,10 +213,10 @@ function createGrassCards (): BufferGeometry {
   }))
 }
 
-/** 立体の草、シダ、低木。種類ごとに1回で描けるよう、世界全体の分を先に決めておく */
+/** 立体の草、シダ、低木。種類と距離ごとにまとめて描けるよう、世界全体の分を先に決めておく */
 class Undergrowth {
   readonly object = new Group()
-  private readonly pools: { pool: InstancePool, castShadow: boolean }[] = []
+  private readonly pools: InstancePool[] = []
 
   constructor (terrain: Terrain, cover: GroundCover, assets: GameAssets, time: IUniform<number>, clearings: IUniform<Vector3[]>) {
     const { clumps, ferns, shrubs, seed, viewDistance } = WORLD.plants
@@ -247,17 +255,17 @@ class Undergrowth {
             color: grassToneAt(x, z, new Color()).multiplyScalar(1.3 * (0.6 + random() * 0.4))
           })
         }
-        const pool = new InstancePool(geometry, foliage, items, { range: viewDistance, capacity: 700 })
-        pool.mesh.castShadow = castShadow
-        this.pools.push({ pool, castShadow })
-        this.object.add(pool.mesh)
+        const pool = new InstancePool(geometry, foliage, items, {
+          range: viewDistance, capacity: 700, shadow: castShadow ? undefined : false,
+          distant: { geometry: distantShape(geometry, DETAIL.foliage), from: DETAIL.foliage.from }
+        })
+        this.pools.push(pool)
+        this.object.add(pool.object)
       }
     }
   }
 
   update (view: PoolView, density: number): void {
-    // 影を落とさない草は、画面の外にある分を詰める必要がない
-    const seen = { ...view, shadowRadius: -Infinity }
-    for (const { pool, castShadow } of this.pools) pool.update(castShadow ? view : seen, density)
+    for (const pool of this.pools) pool.update(view, density)
   }
 }

@@ -61,6 +61,7 @@ export class Villager {
   /** 今の場所にとどまる残り時間と、着いてからの時間 */
   private remaining = 0
   private time = 0
+  private standingTick = 0
   private search: PathSearch | null = null
   private path: Spot2[] = []
   /** 先客を待っている時間 */
@@ -110,12 +111,12 @@ export class Villager {
     this.body.beginStep()
   }
 
-  update (dt: number, hour: number, player: Vec3): void {
+  update (dt: number, hour: number, player: Vec3, distance?: number): void {
     this.hold()
     const { position } = this.body
     const dx = player.x - position.x
     const dz = player.z - position.z
-    const distance = Math.hypot(dx, dz)
+    distance ??= Math.hypot(dx, dz)
     this.look = !this.asleep && (this.talking || distance < VILLAGER.lookDistance) ? player : null
     this.time += dt
     if (this.talking) {
@@ -123,11 +124,10 @@ export class Villager {
       return
     }
     this.keepHours(hour)
-    if (this.state === 'stay') return this.stay(dt)
+    if (this.state === 'stay') return this.stay(dt, distance)
     if (this.state === 'plan') return this.plan(dt)
     // 行く手に主人公がいれば、ぶつからずに待つ
-    const ahead = Math.abs(wrapAngle(Math.atan2(dx, dz) - this.body.yaw)) < 1.1
-    if (distance < VILLAGER.yieldDistance && ahead) {
+    if (distance < VILLAGER.yieldDistance && Math.abs(wrapAngle(Math.atan2(dx, dz) - this.body.yaw)) < 1.1) {
       this.sinceMark = 0
       return this.rest(dt, this.body.yaw)
     }
@@ -159,9 +159,15 @@ export class Villager {
     this.goal = phase === 'day' ? this.stops[0]! : phase === 'evening' ? seat : bed
   }
 
-  private stay (dt: number): void {
+  private stay (dt: number, distance: number): void {
     if (this.perch) return this.converse(dt)
-    this.rest(dt, this.goal.yaw)
+    // 歩行、方向転換、着地、到着と出発の瞬間は毎回判定する。
+    // 立ち止まっている間だけ足場の再確認を分散し、仕事や時刻は毎ステップ進める
+    const { middle, far, middleSteps, farSteps, stillSpeed } = VILLAGER.standing
+    const interval = distance < middle ? 1 : distance < far ? middleSteps : farSteps
+    const check = this.standingTick++ % interval === 0 || this.time <= dt || this.remaining <= dt ||
+      this.speed > 0 || !this.body.grounded || this.body.speed > stillSpeed || Math.abs(wrapAngle(this.body.yaw - this.goal.yaw)) > 1e-6
+    if (check) this.rest(dt, this.goal.yaw)
     this.remaining -= dt
     if (this.remaining > 0) return
     if (this.goal.perch) return this.mount(this.goal)
@@ -360,6 +366,7 @@ export class Villager {
 
   reset (hour: number): void {
     this.talking = false
+    this.standingTick = this.crowd.indexOf(this)
     this.look = null
     this.enter(phaseOf(this.routine, hour))
     this.settle(this.goal)

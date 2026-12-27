@@ -11,7 +11,8 @@
     "typecheck": "nuxt typecheck && tsc --noEmit -p tests/tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "measure:duels": "vitest run --config vitest.duel.config.ts"
+    "measure:duels": "vitest run --config vitest.duel.config.ts",
+    "measure:render": "node tools/render/measure.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

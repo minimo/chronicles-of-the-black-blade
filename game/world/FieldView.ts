@@ -67,7 +67,7 @@ export class FieldView {
 
   private add (pool: InstancePool): void {
     this.pools.push(pool)
-    this.object.add(pool.mesh)
+    this.object.add(pool.object)
   }
 
   update (view: PoolView): void {

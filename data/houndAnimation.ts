@@ -1,5 +1,7 @@
 /** 狼の演技の選び方とつなぎ方 */
 export const HOUND_ANIMATION = {
+  /** 飛びかかる前に顎を開き、噛みつく瞬間に閉じる (秒、最大角は rad) */
+  jaw: { prepare: 0.36, snap: 0.16, angle: 0.46, damping: 30 },
   /** 坂に沿わせるために調べる、体の中心から前後の足までの距離 (m)、調べ始める高さ (m)、傾きの上限 (rad) */
   slope: { reach: 0.42, above: 0.5, max: 0.5, damping: 10 },
   gaits: [

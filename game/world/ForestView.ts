@@ -69,11 +69,12 @@ export class ForestView {
         matrix: transform(tree, tree.yaw, tree.scale), color: new Color().setScalar(0.75 + random() * 0.35)
       }))
       for (const [part, material] of [['wood', wood], ['leaves', leaves]] as const) {
-        const pool = new InstancePool(assets.trees[`${TREE_NAMES[variant]!}_${part}`]!, material, items, { capacity, range: detail.to })
+        const geometry = assets.trees[`${TREE_NAMES[variant]!}_${part}`]!
+        // 重なりの多い葉は影だけ間引く
+        const shadow = part === 'leaves' ? thinOut(geometry, 2, 1.12) : undefined
+        const pool = new InstancePool(geometry, material, items, { capacity, range: detail.to, shadow })
         this.pools.push(pool)
-        this.object.add(pool.mesh)
-        // 葉は幾重にも重なるため、影では間引いても見分けがつかない
-        if (part === 'leaves') this.object.add(pool.castWith(thinOut(pool.mesh.geometry, 2, 1.12), leaves))
+        this.object.add(pool.object)
       }
     }
   }

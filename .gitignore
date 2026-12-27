@@ -8,3 +8,5 @@ dist
 test-results
 playwright-report
 /art
+/.venv/
+__pycache__/

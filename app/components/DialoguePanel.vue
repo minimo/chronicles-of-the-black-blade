@@ -7,7 +7,7 @@ import { useGameStore } from '~/stores/game'
 import { gamepadLabel } from '~/utils/gamepadLabel'
 
 const store = useGameStore()
-const emit = defineEmits<{ choose: [index: number], buy: [id: ItemId], sell: [id: ItemId] }>()
+const emit = defineEmits<{ choose: [index: number], buy: [id: ItemId], sell: [id: ItemId], speaking: [active: boolean] }>()
 const root = ref<HTMLElement | null>(null)
 const { letters, written, finished, write, revealAll } = useTypewriter(DIALOGUE.pace)
 const skipKey = computed(() => store.device === 'keyboardMouse' ? 'クリック / E' : gamepadLabel(store.device, 'confirm'))
@@ -55,6 +55,9 @@ function handleKey (event: KeyboardEvent): void {
 // 売り買いでは台詞が進まないので、書き出し直さない
 watch(() => store.dialogue && `${store.dialogue.speaker}/${store.dialogue.line}`, () => write([...store.dialogue?.text ?? '']), { immediate: true })
 watch([() => store.dialogue, finished], keepSelection)
+// 読点などで書き出しが止まる間や、早送りで選択肢が出たときは口を閉じる
+watch(() => !finished.value && written.value > 0 && !'、。…?!！？ '.includes(letters.value[written.value - 1]!),
+  active => emit('speaking', active), { immediate: true })
 
 onMounted(() => {
   window.addEventListener('keydown', handleKey)

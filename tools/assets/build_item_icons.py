@@ -271,8 +271,8 @@ def warden_shield():
 
 
 # data/heroLooks.ts の ARMOR_LOOKS と、heroRig.ts の染め方に合わせる
-def armor(color, cover, shade, metalness, roughness):
-    """主人公のモデルから胴鎧だけを残し、着ている鎧の色に染める"""
+def armor(kind, color, cover, shade, metalness, roughness):
+    """主人公の胴鎧を染め、基準姿勢の両上腕に肩当てを付ける"""
     body, = bring('hero', ['char1'])
     groups = {g.index: g.name for g in body.vertex_groups}
     kept = np.zeros(len(body.data.vertices))
@@ -325,19 +325,27 @@ def armor(color, cover, shade, metalness, roughness):
     links.new(join.outputs[0], surface.inputs['Base Color'])
     links.new(lerp(metal, metalness, plate), surface.inputs['Metallic'])
     links.new(lerp(rough, roughness, plate), surface.inputs['Roughness'])
+    left, = bring('pauldrons', [kind])
+    right = left.copy()
+    right.data = left.data.copy()
+    bpy.context.collection.objects.link(right)
+    # glTF の座標 (0.188, 1.427, -0.052) を Z 上へ変換
+    left.data.transform(Matrix.Translation((0.188, 0.052, 1.427)))
+    right.data.transform(Matrix.Translation((-0.188, 0.052, 1.427)) @ Matrix.Diagonal((-1, 1, 1, 1)))
+    right.data.flip_normals()
     return Matrix.Rotation(math.radians(-24), 4, 'Z')
 
 
 def leather_armor():
-    return armor(0x7a4c2c, 1, 2.4, 0.02, 0.62)
+    return armor('leatherArmor', 0x7a4c2c, 1, 2.4, 0.02, 0.62)
 
 
 def mail_armor():
-    return armor(0x7d8086, 0.75, 1.5, 0.82, 0.58)
+    return armor('mailArmor', 0x7d8086, 0.75, 1.5, 0.82, 0.58)
 
 
 def plate_armor():
-    return armor(0xe6e8ee, 0.85, 2.6, 1, 0.27)
+    return armor('plateArmor', 0xe6e8ee, 0.85, 2.6, 1, 0.27)
 
 
 # ---- ここで作る物 ----

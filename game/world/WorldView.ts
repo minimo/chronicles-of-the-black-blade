@@ -5,13 +5,14 @@ import { AUDIO, type Ground } from '../../data/audio'
 import { GROWTH } from '../../data/balance'
 import { ABANDONED } from '../../data/dwellings'
 import type { ChestId } from '../../data/places'
-import { PALETTE, RENDERING } from '../../data/rendering'
+import { DETAIL, PALETTE, RENDERING } from '../../data/rendering'
 import { WORLD } from '../../data/world'
 import { createRandom, lerp, localToWorld } from '../core/math'
 import type { Door } from '../entities/Door'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import type { Daylight } from '../rendering/daylight'
 import { disposeObject } from '../rendering/disposeObject'
+import { distantShape } from '../rendering/detail'
 import type { FireSound } from '../audio/Ambience'
 import type { Vec3 } from '../types'
 import { Backdrop } from './Backdrop'
@@ -34,8 +35,6 @@ import type { Room, WorldLayout } from './worldLayout'
 
 /** 炎を描く距離 (m) */
 const FIRE_RANGE = 150
-/** 影の範囲の角までの距離。画面の外にある物の影を描くかどうかに使う */
-const SHADOW_REACH = RENDERING.shadow.halfExtent * 1.15
 
 /** 石の床に乗っているとみなす、地形からの高さ (m) */
 const ON_FLOOR = 0.12
@@ -64,13 +63,13 @@ export class WorldView {
   private readonly lights: LightPool
   private readonly frustum = new Frustum()
 
-  constructor (private readonly terrain: Terrain, layout: WorldLayout, private readonly assets: GameAssets, doors: readonly Door[]) {
+  constructor (private readonly terrain: Terrain, layout: WorldLayout, private readonly assets: GameAssets, doors: readonly Door[], multiDraw: boolean) {
     const cover = this.cover = new GroundCover(terrain, layout.footprints)
     const { seed, ruins } = terrain.county
     const backdrop = new Backdrop(terrain, assets)
     this.ground = new GroundView(terrain, cover, assets)
     this.materials = createBuildingMaterials(assets, this.time, this.veinGlow)
-    this.structures = new StructureView(layout, assets, this.time, this.materials)
+    this.structures = new StructureView(layout, assets, this.time, this.materials, multiDraw)
     this.dwellings = new DwellingView(layout, doors, assets.structures, this.materials, this.time)
     this.fireSounds.push(...this.dwellings.fireSounds)
     this.fields = new FieldView(terrain, assets.structures, this.materials, this.time)
@@ -83,8 +82,9 @@ export class WorldView {
     this.object.add(
       this.ground.object, backdrop.object, ...(ruins ? [new RuinsView(ruins, terrain, assets, this.time).object] : []), this.structures.object,
       this.dwellings.object, this.fields.object, createSmoke(layout.chimneys.filter(({ model }) => !ABANDONED.includes(model)), this.time),
-      this.relics.object, this.growth.object, this.forest.object, this.plants.object, ...this.rocks.map((pool) => pool.mesh), this.lights.object
+      this.relics.object, this.growth.object, this.forest.object, this.plants.object, this.lights.object
     )
+    for (const pool of this.rocks) this.object.add(pool.object)
   }
 
   /** 場所ごとの見た目に関わる、旅の進み具合 */
@@ -106,11 +106,11 @@ export class WorldView {
   }
 
   /** focus は主人公の位置。影と灯りはカメラではなく主人公の周りに出す。moving は動き回る光 */
-  update (time: number, camera: PerspectiveCamera, focus: Vec3, moving: readonly LightSource[] = []): void {
+  update (time: number, camera: PerspectiveCamera, focus: Vec3, shadow: PoolView['shadow'], moving: readonly LightSource[] = []): void {
     this.time.value = time
     const eye = camera.position
     this.frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const view: PoolView = { frustum: this.frustum, eye, shadowCenter: focus, shadowRadius: SHADOW_REACH }
+    const view: PoolView = { frustum: this.frustum, eye, shadow }
     this.forest.update(view)
     this.plants.update(view)
     this.rocks.forEach((pool) => pool.update(view))
@@ -141,6 +141,7 @@ export class WorldView {
   }
 
   dispose (): void {
+    this.structures.dispose()
     this.plants.dispose()
     this.ground.dispose()
     disposeObject(this.object)
@@ -154,7 +155,9 @@ export class WorldView {
       const items = layout.rocks.filter((rock) => rock.model === model).map((rock) => ({
         matrix: transform(rock.position, rock.yaw, rock.scale), color: new Color(0xc3c6c4).multiplyScalar(0.62 + random() * 0.25)
       }))
-      return new InstancePool(geometry, material, items, { minimumSize: 0.006 })
+      return new InstancePool(geometry, material, items, {
+        minimumSize: 0.006, distant: { geometry: distantShape(geometry, DETAIL.rocks), radii: DETAIL.rocks.radii }
+      })
     })
   }
 

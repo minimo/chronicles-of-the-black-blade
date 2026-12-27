@@ -3,7 +3,7 @@
 座標は Blender のまま (Z が上、正面は -Y、単位は m)。glb の中の座標は、骨の逆行列に畳み込まれた縮尺を含む"""
 import numpy as np
 
-from gltf_motion import COMPONENTS, Rig, TYPES, quat_to_matrix
+from gltf_motion import Rig
 
 # 体と頭の材質の名前。画面の側では、これで部品を見分ける
 BODY_MATERIAL, HEAD_MATERIAL = 'Material_0', 'Head_0'
@@ -68,7 +68,7 @@ class Body:
         self.joints = [self.rig.nodes[j]['name'] for j in skin['joints']]
         inverse = self.read(skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
         index = self.joints.index('Head')
-        self.to_world = self.world(skin['joints'][index]) @ inverse[index]
+        self.to_world = self.rig.world(skin['joints'][index]) @ inverse[index]
         self.primitives = self.rig.json['meshes'][0]['primitives']
         first = self.primitives[0]['attributes']
         self.local = self.read(first['POSITION'])
@@ -93,30 +93,7 @@ class Body:
         return np.concatenate([self.read(p['indices'], raw=True).reshape(-1, 3).astype(int) for p in own])
 
     def read(self, number, raw=False):
-        accessor = self.rig.json['accessors'][number]
-        view = self.rig.json['bufferViews'][accessor['bufferView']]
-        kind, width = TYPES[accessor['componentType']], COMPONENTS.get(accessor['type'], 2)
-        size = np.dtype(kind).itemsize * width
-        start, stride = view.get('byteOffset', 0) + accessor.get('byteOffset', 0), view.get('byteStride') or size
-        rows = np.lib.stride_tricks.as_strided(np.frombuffer(self.rig.binary, np.uint8, offset=start), (accessor['count'], size), (stride, 1))
-        out = np.frombuffer(rows.tobytes(), kind).reshape(accessor['count'], width)
-        if raw:
-            return out[:, 0] if width == 1 else out
-        return np.maximum(out / np.iinfo(kind).max, -1) if accessor.get('normalized') else out.astype(float)
-
-    def world(self, index):
-        out = np.eye(4)
-        while index != -1:
-            node = self.rig.nodes[index]
-            local = np.eye(4)
-            if 'matrix' in node:
-                local = np.array(node['matrix'], float).reshape(4, 4).T
-            else:
-                local[:3, :3] = quat_to_matrix(node.get('rotation', [0, 0, 0, 1])) * np.array(node.get('scale', [1, 1, 1]))
-                local[:3, 3] = node.get('translation', [0, 0, 0])
-            out = local @ out
-            index = self.rig.parent[index]
-        return out
+        return self.rig.accessor(number, raw=raw)
 
 
 def beyond(points, paths):

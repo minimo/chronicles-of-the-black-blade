@@ -1,10 +1,11 @@
 import { Quaternion, Vector3 } from 'three'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { HOMESTEADS } from '../../data/counties/grauen/homesteads'
 import { HERDS } from '../../data/counties/grauen/livestock'
 import { ROUTINES } from '../../data/counties/grauen/routines'
 import { PEOPLE, type PersonId } from '../../data/people'
 import type { Stop } from '../../data/routines'
+import { SIMULATION } from '../../data/simulation'
 import { Pose } from '../../game/animation/Pose'
 import { Skeleton } from '../../game/animation/Skeleton'
 import { loadMotions } from './loadMotions'
@@ -84,6 +85,39 @@ describe('住人の昼', () => {
     })
     for (const [id, left] of waiting) expect([...left], id).toEqual([])
     expect(new Set(place.fed.map(({ herd }) => herd)).size).toBe(HERDS.length)
+  })
+
+  it('遠くで立ち止まった間だけ足場の確認を減らし、仕事と会話と帰宅の時刻を保つ', () => {
+    const merchant = place.villagers.find(villager => villager.id === 'merchant')!
+    const dt = SIMULATION.fixedStep
+    merchant.reset(12)
+    place.physics.step()
+    const { x, y, z } = merchant.body.position
+    const move = vi.spyOn(merchant.body, 'move')
+    const advance = (distance: number, steps: number) => {
+      move.mockClear()
+      for (let i = 0; i < steps; i++) {
+        merchant.update(dt, 12, { x: x + distance, y, z })
+        place.physics.step()
+      }
+      return move.mock.calls.length
+    }
+    try {
+      expect(advance(10, 60)).toBe(60)
+      expect(advance(25, 60)).toBe(20)
+      expect(advance(60, 60)).toBe(10)
+      expect(merchant.getPose(1).time).toBeCloseTo(180 * dt)
+      expect(merchant.body.grounded).toBe(true)
+      expect(away(merchant.body.position, { x, z })).toBeLessThan(0.01)
+      merchant.setTalking(true)
+      expect(advance(60, 20)).toBe(20)
+      merchant.setTalking(false)
+      merchant.update(dt, merchant.routine.hours.home, { x: x + 60, y, z })
+      expect(merchant.phase).toBe('evening')
+      expect(merchant.moving).toBe(true)
+    } finally {
+      move.mockRestore()
+    }
   })
 })
 

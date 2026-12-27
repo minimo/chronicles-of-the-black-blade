@@ -107,7 +107,7 @@ export interface WorldLayout {
   blocks: BlockSpec[]
   trees: TreePlacement[]
   rocks: RockPlacement[]
-  /** 場所ごとの構造物。見た目は場所単位でまとめて描く */
+  /** 場所ごとの構造物。描画と当たり判定で同じ配置を使う */
   sites: Record<string, PlacedObject[]>
   furnishings: PlacedObject[]
   /** 街道の祠に納めた小さな女神像 */

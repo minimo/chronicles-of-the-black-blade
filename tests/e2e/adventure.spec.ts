@@ -158,6 +158,22 @@ test('街道沿いの集落で住人と話せ、地図に名前が載る', async
 })
 
 test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後に出る', async ({ page }) => {
+  // 配信物にテスト用の入口を足さず、描画時に実際に渡された口の開きを記録する
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const { getUniformLocation, uniform1f } = gl
+    const speech = new WeakSet<WebGLUniformLocation>()
+    gl.getUniformLocation = function (program, name) {
+      const location = getUniformLocation.call(this, program, name)
+      if (location && name === 'uSpeech') speech.add(location)
+      return location
+    }
+    gl.uniform1f = function (location, value) {
+      if (location && speech.has(location) && value > 0.15) performance.mark('speaking')
+      uniform1f.call(this, location, value)
+    }
+  })
+  const openings = () => page.evaluate(() => performance.getEntriesByName('speaking').length)
   await placeSave(page, facing(ROUTINES.keeper.stops[0]!, 2.2))
   await page.goto('/')
   await resume(page)
@@ -170,6 +186,7 @@ test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後�
   // 早送りしなくても、最後まで出れば選べる
   await expect(text).toHaveAttribute('data-finished', 'true', { timeout: 15_000 })
   await expect(options.first()).toBeFocused()
+  expect(await openings()).toBeGreaterThan(1)
 
   const next = async () => {
     await expect(text).toHaveAttribute('data-finished', 'false')
@@ -197,9 +214,13 @@ test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後�
   })
   await expect(options.first()).toBeFocused()
   await expect.poll(lit).toEqual([0])
+  // 早送り直後の閉じかけの時間を除き、選択中に再び口を開かない
+  await expect.poll(() => page.evaluate(() => performance.now() - performance.getEntriesByName('speaking').at(-1)!.startTime)).toBeGreaterThan(150)
+  const stopped = await openings()
   await options.nth(3).hover()
   await expect(options.nth(3)).toBeFocused()
   await expect.poll(lit).toEqual([3])
+  expect(await openings()).toBe(stopped)
   // 選択肢の並ぶ所をクリックしても早送りになり、マウスの下の項目が選ばれる
   await options.nth(3).click()
   await next()
@@ -357,6 +378,8 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('dialogue')).toBeHidden()
   await page.keyboard.press('Escape')
+  await expect(page.getByTestId('pause-menu')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement)).toBeNull()
   await page.getByTestId('to-title').click()
   await expect(page.getByTestId('continue-1')).toContainText('65')
   await page.reload()

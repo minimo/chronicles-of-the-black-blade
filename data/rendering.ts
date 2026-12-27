@@ -1,3 +1,16 @@
+/** カメラからの距離 (m) と三角形数の目安。形が崩れる場合は誤差の上限を優先する */
+export const DETAIL = {
+  buildings: [38, 82],
+  villagers: [16, 38],
+  ratios: [1, 0.4, 0.15],
+  errors: [0, 0.008, 0.023],
+  minimum: 120,
+  /** 草の株、シダ、低木の切替距離 (m)。岩は半径に対する距離で決める */
+  foliage: { from: 18, ratio: 0.34, error: 0.025 },
+  rocks: { radii: 24, ratio: 0.38, error: 0.007 },
+  hysteresis: 0.12
+} as const
+
 export const RENDERING = {
   exposure: 1.18,
   /** 画質ごとの負荷。samples は等倍の画面での輪郭の補正で、高精細な画面では半分にする */
@@ -34,7 +47,8 @@ export const RENDERING = {
     direction: { x: -0.82, y: 0.56, z: -0.45 },
     distance: 90
   },
-  shadow: { halfExtent: 42, depth: 220, bias: -0.0005, normalBias: 0.045, radius: 2 },
+  /** layer は影専用の配置を描くレイヤー。margin は影のぼかしを含める余白 (m) */
+  shadow: { halfExtent: 42, depth: 220, bias: -0.0005, normalBias: 0.045, radius: 2, margin: 0.2, layer: 1 },
   fog: {
     color: 0x6a717d,
     sunColor: 0xb09882,

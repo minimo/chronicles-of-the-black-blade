@@ -130,8 +130,8 @@ export const WORLD = {
   plants: {
     seed: 11,
     viewDistance: 58,
-    /** この距離 (m) から先は、遠いほど間引く。minimum は最も遠い所で残す割合 */
-    thinning: { from: 14, minimum: 0.22 },
+    /** この距離 (m) から先は、遠いほど間引く。margin は区画の中心から手前へ取る余裕 (区画の辺に対する割合) */
+    thinning: { from: 14, minimum: 0.22, margin: 0.22 },
     /** 1フレームに草を生やし直す時間の上限 (ミリ秒) */
     budget: 2.5,
     grass: { density: 6.2, cell: 14, maxSlope: 38 * DEG },

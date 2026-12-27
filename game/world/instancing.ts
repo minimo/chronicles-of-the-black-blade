@@ -1,7 +1,8 @@
 import {
-  BufferAttribute, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Sphere, Vector3, type BufferGeometry, type Frustum, type Material
+  BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Sphere, Vector3, type BufferGeometry, type Frustum, type Material
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { DETAIL, RENDERING } from '../../data/rendering'
 import type { Vec3 } from '../types'
 
 const UP = new Vector3(0, 1, 0)
@@ -31,9 +32,7 @@ export interface PoolItem {
 export interface PoolView {
   frustum: Frustum
   eye: Vec3
-  /** 影を落とす範囲 */
-  shadowCenter: Vec3
-  shadowRadius: number
+  shadow: { frustum: Frustum, towardSun: Vector3 }
 }
 
 export interface PoolOptions {
@@ -43,38 +42,116 @@ export interface PoolOptions {
   range?: number
   /** 画面上の大きさ (半径÷距離) がこれを下回る物は描かない */
   minimumSize?: number
+  /** 影は通常は同じ形で落とす。葉だけを間引く場合は専用の形、影を落とさない草には false を渡す */
+  shadow?: BufferGeometry | false
+  /** 遠景の形。切り替えは距離 (m) または、物を囲む球の半径の倍数で決める */
+  distant?: { geometry: BufferGeometry } & ({ from: number } | { radii: number })
 }
 
-/**
- * 広い範囲に散らばる同じ物を、見える分だけ毎フレーム詰め直して1回で描く。
- * 画面の外でも影が画面に入る物は後ろに並べ、影を描くときだけ数に含める
- */
-export class InstancePool {
+/** 画面の外の物の影が見えるか。光線が各面の内側を通る区間を重ね、共通部分がなければ省く。
+ * 球の半径に影のぼかし幅を足す。低い太陽が画面外から落とす長い影も残す */
+function shadowReachesView (sphere: Sphere, view: PoolView): boolean {
+  const { shadow, frustum } = view
+  let start = 0
+  let end: number = RENDERING.shadow.depth
+  for (const plane of frustum.planes) {
+    const gap = plane.distanceToPoint(sphere.center) + sphere.radius + RENDERING.shadow.margin
+    const speed = plane.normal.dot(shadow.towardSun)
+    if (speed > 0) end = Math.min(end, gap / speed)
+    else if (speed < 0) start = Math.max(start, gap / speed)
+    else if (gap < 0) return false
+    if (start > end) return false
+  }
+  return true
+}
+
+/** 画面と影は別々に詰める。前回と並びが同じ所は再転送しない */
+class InstanceBatch {
   readonly mesh: InstancedMesh
+  readonly selected: number[] = []
+  private readonly previous: Int32Array
+
+  constructor (geometry: BufferGeometry, material: Material, capacity: number, shadow: boolean) {
+    const count = Math.max(1, capacity)
+    this.previous = new Int32Array(count).fill(-1)
+    const mesh = this.mesh = new InstancedMesh(geometry, material, count)
+    mesh.frustumCulled = false
+    mesh.count = 0
+    if (shadow) {
+      mesh.layers.set(RENDERING.shadow.layer)
+      mesh.castShadow = true
+    } else {
+      mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(count * 3), 3)
+      mesh.receiveShadow = true
+    }
+  }
+
+  upload (matrices: Float32Array, colors: Float32Array): void {
+    const { mesh, selected, previous } = this
+    mesh.count = Math.min(selected.length, previous.length)
+    mesh.visible = mesh.count > 0
+    let first = mesh.count
+    let last = -1
+    for (let i = 0; i < mesh.count; i++) {
+      const index = selected[i]!
+      if (previous[i] === index) continue
+      previous[i] = index
+      for (let k = 0; k < 16; k++) mesh.instanceMatrix.array[i * 16 + k] = matrices[index * 16 + k]!
+      if (mesh.instanceColor) {
+        for (let k = 0; k < 3; k++) mesh.instanceColor.array[i * 3 + k] = colors[index * 3 + k]!
+      }
+      first = Math.min(first, i)
+      last = i
+    }
+    selected.length = 0
+    if (last < first) return
+    for (const attr of [mesh.instanceMatrix, mesh.instanceColor]) {
+      if (!attr) continue
+      attr.addUpdateRange(first * attr.itemSize, (last - first + 1) * attr.itemSize)
+      attr.needsUpdate = true
+    }
+  }
+}
+
+interface InstanceLevel {
+  screen: InstanceBatch
+  shadow?: InstanceBatch
+}
+
+/** 同じ形の物を、見える分だけまとめて描く。近景と遠景は配置、色、視野の判定を共有する */
+export class InstancePool {
+  readonly object = new Group()
   private readonly spheres: Sphere[]
   private readonly matrices: Float32Array
   private readonly colors: Float32Array
-  private readonly capacity: number
+  private readonly near: InstanceLevel
+  private readonly far?: InstanceLevel
+  private readonly thresholds?: Float32Array
+  private readonly distant?: Uint8Array
   private readonly range: number
   private readonly minimumSize: number
-  private signature = -1
-  private visible = 0
-  private total = 0
 
   constructor (geometry: BufferGeometry, material: Material, items: readonly PoolItem[], options: PoolOptions = {}) {
-    this.capacity = Math.min(options.capacity ?? items.length, items.length)
+    const capacity = Math.min(options.capacity ?? items.length, items.length)
     this.range = options.range ?? Infinity
     this.minimumSize = options.minimumSize ?? 0
-    this.mesh = new InstancedMesh(geometry, material, Math.max(1, this.capacity))
-    this.mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(Math.max(1, this.capacity) * 3), 3)
-    this.mesh.frustumCulled = false
-    this.mesh.castShadow = this.mesh.receiveShadow = true
-    this.mesh.count = 0
-    this.mesh.onBeforeRender = () => { this.mesh.count = this.visible }
-    this.mesh.onBeforeShadow = () => { this.mesh.count = this.total }
-
+    const level = (shape: BufferGeometry): InstanceLevel => {
+      const screen = new InstanceBatch(shape, material, capacity, false)
+      this.object.add(screen.mesh)
+      if (options.shadow === false) return { screen }
+      const shadow = new InstanceBatch(options.shadow ?? shape, material, capacity, true)
+      this.object.add(shadow.mesh)
+      return { screen, shadow }
+    }
+    this.near = level(geometry)
     if (!geometry.boundingSphere) geometry.computeBoundingSphere()
     this.spheres = items.map(({ matrix }) => geometry.boundingSphere!.clone().applyMatrix4(matrix))
+    const { distant } = options
+    if (distant && distant.geometry !== geometry) {
+      this.far = level(distant.geometry)
+      this.thresholds = Float32Array.from(this.spheres, ({ radius }) => 'from' in distant ? distant.from : radius * distant.radii)
+      this.distant = new Uint8Array(items.length)
+    }
     this.matrices = new Float32Array(items.length * 16)
     this.colors = new Float32Array(items.length * 3)
     items.forEach(({ matrix, color }, i) => {
@@ -83,49 +160,32 @@ export class InstancePool {
     })
   }
 
-  /** 影だけを、面を減らした別の形で落とす。元の形は影を落とさなくなる */
-  castWith (geometry: BufferGeometry, material: Material): InstancedMesh {
-    const shadow = new InstancedMesh(geometry, material, Math.max(1, this.capacity))
-    shadow.instanceMatrix = this.mesh.instanceMatrix
-    shadow.frustumCulled = false
-    shadow.castShadow = true
-    shadow.onBeforeRender = () => { shadow.count = 0 }
-    shadow.onBeforeShadow = () => { shadow.count = this.total }
-    this.mesh.castShadow = false
-    return shadow
-  }
-
-  /** density は、並びの先頭から描く割合。並びが無作為なら全体が均等にまばらになる */
   update (view: PoolView, density = 1): void {
-    const inside: number[] = []
-    const outside: number[] = []
-    let signature = 17
-    const limit = this.spheres.length * density
-    this.spheres.forEach((sphere, i) => {
-      if (i >= limit) return
+    const limit = Math.min(this.spheres.length, Math.ceil(this.spheres.length * density))
+    for (let i = 0; i < limit; i++) {
+      const sphere = this.spheres[i]!
       const { center, radius } = sphere
-      const distance = Math.hypot(center.x - view.eye.x, center.z - view.eye.z)
-      if (distance - radius > this.range || radius < distance * this.minimumSize) return
-      if (view.frustum.intersectsSphere(sphere)) inside.push(i)
-      else if (Math.hypot(center.x - view.shadowCenter.x, center.z - view.shadowCenter.z) < view.shadowRadius + radius) outside.push(i)
-    })
-    const order = [...inside, ...outside].slice(0, this.capacity)
-    for (const i of order) signature = (signature * 31 + i) | 0
-    this.visible = Math.min(inside.length, this.capacity)
-    this.total = order.length
-    // 描く物が無いフレームでは、描画の呼び出し自体を省く
-    this.mesh.visible = this.total > 0
-    signature = (signature * 31 + this.visible) | 0
-    if (signature === this.signature) return
-    this.signature = signature
-    const matrices = this.mesh.instanceMatrix
-    const colors = this.mesh.instanceColor!
-    order.forEach((index, i) => {
-      for (let k = 0; k < 16; k++) matrices.array[i * 16 + k] = this.matrices[index * 16 + k]!
-      for (let k = 0; k < 3; k++) colors.array[i * 3 + k] = this.colors[index * 3 + k]!
-    })
-    matrices.needsUpdate = true
-    colors.needsUpdate = true
+      const dx = center.x - view.eye.x
+      const dz = center.z - view.eye.z
+      const distance2 = dx * dx + dz * dz
+      if (distance2 > (this.range + radius) ** 2 || radius ** 2 < distance2 * this.minimumSize ** 2) continue
+      const inside = view.frustum.intersectsSphere(sphere)
+      const cast = this.near.shadow && view.shadow.frustum.intersectsSphere(sphere) && (inside || shadowReachesView(sphere, view))
+      if (!inside && !cast) continue
+      let batch = this.near
+      if (this.far && this.thresholds && this.distant) {
+        const from = this.thresholds[i]! * (this.distant[i] ? 1 - DETAIL.hysteresis : 1)
+        const useFar = distance2 >= from ** 2
+        this.distant[i] = Number(useFar)
+        if (useFar) batch = this.far
+      }
+      if (inside) batch.screen.selected.push(i)
+      if (cast) batch.shadow!.selected.push(i)
+    }
+    this.near.screen.upload(this.matrices, this.colors)
+    this.near.shadow?.upload(this.matrices, this.colors)
+    this.far?.screen.upload(this.matrices, this.colors)
+    this.far?.shadow?.upload(this.matrices, this.colors)
   }
 }
 
