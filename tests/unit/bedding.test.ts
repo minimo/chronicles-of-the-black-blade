@@ -184,6 +184,30 @@ describe('眠る住人の体', () => {
     expect(wear('merchant', BODY_MATERIAL).shader.fragmentShader).not.toContain('uCloth')
   })
 
+  it('仕事着に着替えても骨と布団の処理を保ち、頂点で色を付けた服を二重に染めない', () => {
+    const dressed = (Object.keys(PEOPLE) as PersonId[]).filter((id) => PEOPLE[id].outfit)
+    expect(new Set(dressed.map((id) => PEOPLE[id].outfit)).size).toBe(6)
+    for (const id of dressed) {
+      const file = readModel(`outfits/${PEOPLE[id].outfit}`)
+      const [part] = file.meshes[0]!.primitives
+      expect(file.materials[part!.material]!.name, id).toBe(BODY_MATERIAL)
+      expect(Object.keys(part!.attributes), id).toEqual(expect.arrayContaining(['POSITION', 'COLOR_0', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0']))
+    }
+    const skeleton = new Skeleton([new Bone()])
+    const body = new SkinnedMesh(new BufferGeometry(), Object.assign(new MeshStandardMaterial(), { name: BODY_MATERIAL }))
+    body.bind(skeleton, new Matrix4())
+    const outfit = new Mesh(new BufferGeometry(), new MeshStandardMaterial({ vertexColors: true }))
+    const skin = new VillagerSkin(body, 'gardener', outfit)
+    expect(body.skeleton).toBe(skeleton)
+    expect(body.geometry).toBe(outfit.geometry)
+    expect(body.material.vertexColors).toBe(true)
+    const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader }
+    body.material.onBeforeCompile(shader as never, null as never)
+    expect(shader.vertexShader).toContain('uTuck')
+    expect(shader.fragmentShader).not.toContain('uCloth')
+    skin.dispose()
+  })
+
   it('モデルの頭を外し、その人の頭を同じ骨に付ける', () => {
     const skeleton = new Skeleton([new Bone()])
     const bind = new Matrix4().makeTranslation(0, 1, 0)

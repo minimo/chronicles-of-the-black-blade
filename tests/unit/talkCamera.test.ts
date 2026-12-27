@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CAMERA } from '../../data/camera'
 import { ROOM } from '../../data/dwellings'
+import { PEOPLE } from '../../data/people'
 import { SIMULATION } from '../../data/simulation'
 import { Pose } from '../../game/animation/Pose'
 import { Skeleton } from '../../game/animation/Skeleton'
@@ -58,6 +59,28 @@ describe('会話のカメラ', () => {
       }
     }
   })
+})
+
+it('立ち話と腕組みでは、普段の足幅と腰の高さを保って腕を動かす', () => {
+  for (const { model, outfit } of Object.values(PEOPLE)) {
+    const motions = loadMotions(model)
+    const idle = outfit ? `idle_${outfit}` : 'idle'
+    const stand = new Skeleton(motions)
+    const pose = new Pose(motions.bones.length)
+    for (const activity of ['talk', 'wait'] as const) {
+      const view = new VillagerView(motions, undefined, undefined, 1, idle)
+      for (let i = 0; i < 60; i++) {
+        view.update(DT, { position: HERO, yaw: 0, speed: 0, activity, time: i * DT, tool: null, errand: 'idle', bedside: null, look: null })
+      }
+      stand.update(motions.sample(idle, 60 * DT, pose))
+      const difference = (bone: string) => {
+        const i = motions.indexOf(bone)
+        return view.skeleton.positions[i]!.distanceTo(stand.positions[i]!)
+      }
+      for (const bone of ['Hips', 'LeftFoot', 'RightFoot']) expect(difference(bone), `${model} ${activity} ${bone}`).toBeLessThan(0.001)
+      expect(Math.max(difference('LeftHand'), difference('RightHand'))).toBeGreaterThan(0.025)
+    }
+  }
 })
 
 it('腰掛けたままでも、立っていても、話す相手の顔は主人公のほうを向く', () => {

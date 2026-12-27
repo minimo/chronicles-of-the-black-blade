@@ -47,8 +47,9 @@ export class VillagerViews {
     this.shapes = new ToolShapes(assets.structures, materials)
     this.wells = new WellView(wells, this.shapes)
     this.views = villagers.map(({ id }) => {
-      const { motions, model } = assets.people[PEOPLE[id].model]
-      const view = new VillagerView(motions, model, footing, PEOPLE[id].size)
+      const { model, size, outfit } = PEOPLE[id]
+      const figure = assets.people[model]
+      const view = new VillagerView(figure.motions, figure.model, footing, size, outfit && `idle_${outfit}`)
       const head = assets.heads[id]
       if (head) wearHead(view.object, head)
       return view
@@ -58,7 +59,7 @@ export class VillagerViews {
       const tools = new Set(routine.stops.flatMap(({ tool }): Tool[] => tool ? [tool] : []))
       return new HandTools(this.shapes, assets.people[model].motions, tools, footing.groundHeight)
     })
-    this.skins = villagers.map(({ id }, i) => new VillagerSkin(this.views[i]!.object, id))
+    this.skins = villagers.map(({ id }, i) => new VillagerSkin(this.views[i]!.object, id, assets.outfits[id]))
     this.blankets = villagers.map(({ id, residence }, i) => {
       const { model, size = 1 } = PEOPLE[id]
       return new Blanket(materials, assets.people[model].motions, model, size, residence.bedWidth, i * 5.3)

@@ -14,6 +14,8 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 import motion_file
+from people_motion import close_twist
+from villager_stances import add_stances
 from build_hero_motions import AT, LOOP_STEP, NAMES, SIDES, Library, Source, Target, axis_angle, bend_leg, forward, frame, loop, retarget, share_twist, toward, unit
 
 # 名前、取り出す素材、元の動き、歩きとして向きと位相をそろえるか、速さの倍率
@@ -98,6 +100,8 @@ def labour(target, stand, name, period, lean, sink, grips, beat=None, elbow=ELBO
         hand = AT[side + 'Hand']
         R[:, hand] = frame(axis, finger) @ frame(target.handle[side], unit(target.finger[side])).T @ target.rotation[hand]
         share_twist(R, target, side)
+        lower = AT[side + 'ForeArm']
+        R[:, lower] = close_twist(R[:, lower], target.offset(side + 'Hand'))
     clip = {'name': name, 'loop': True, 'duration': period, 'root': root, 'rotation': R}
     return clip if beat is None else {**clip, 'beat': beat}
 
@@ -118,7 +122,7 @@ def till(target, stand):
     ], period, 0.74, 1.27)
     lean = cycle([(0, 7, -9), (0.42, 33, 2), (0.62, 34, 2), (1.12, 29, -3), (2.05, 8, -9)], period)
     sink = cycle([(0, -0.02, -0.02), (0.42, -0.09, 0.03), (1.12, -0.08, -0.05), (2.05, -0.02, -0.02)], period)
-    return labour(target, stand, 'till', period, lean, sink, {'Left': left, 'Right': (right[0], right[1])}, beat=0.42)
+    return labour(target, stand, 'till', period, lean, sink, {'Left': left, 'Right': right}, beat=0.42)
 
 
 def chop(target, stand):
@@ -225,6 +229,7 @@ def main():
     # 道具を持たせるため、握りの中心と握る軸を手首から見た値で添える
     held = {side: {'grip': np.round(unit(target.finger[side]) * GRIP, 4).tolist(), 'axis': np.round(unit(target.handle[side]), 4).tolist()} for side in SIDES}
     motion_file.write(output, NAMES, target.parents, target.position, target.rotation, clips, {'hands': held})
+    add_stances(name, output, align=True)
 
 
 if __name__ == '__main__':

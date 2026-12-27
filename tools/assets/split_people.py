@@ -5,13 +5,13 @@
 import io
 import json
 import os
-import struct
 import sys
 
 import numpy as np
 from PIL import Image
 
 import people_heads as heads
+from people_glb import write_glb
 
 np.seterr(all='ignore')
 models, folder, output = sys.argv[1:]
@@ -43,10 +43,7 @@ def split(path, kind):
     binary = bytearray(body.rig.binary)
     start = view.get('byteOffset', 0) + one.get('byteOffset', 0)
     binary[start:start + len(data)] = data
-    text = json.dumps(document, separators=(',', ':')).encode()
-    text += b' ' * (-len(text) % 4)
-    with open(path, 'wb') as file:
-        file.write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(binary)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(binary), b'BIN\0') + binary)
+    write_glb(path, document, binary)
     print(kind, '体', len(parts[0]), '面、頭', len(parts[1]), '面')
     return body
 

@@ -14,6 +14,8 @@ export interface PersonData {
   name: string
   role: string
   model: PersonModel
+  /** 共通の骨格用に仕立てた全身の仕事着。名前は待機姿勢にも使う */
+  outfit?: 'farm' | 'pasture' | 'workshop' | 'garden' | 'kiln' | 'inn'
   /** 同じモデルの別人にするための、布と革の色。渡さなければ、モデルの色のまま。顔の違いは faces.ts */
   dye?: { cloth: number, leather: number }
   /** 背の高さの倍率 */
@@ -98,7 +100,7 @@ export const PEOPLE: Record<PersonId, PersonData> = {
     farewell: 'お気を付けて。'
   },
   farmer: {
-    name: 'ヨルン', role: '畑守', model: 'smith', dye: { cloth: 0x6b5a34, leather: 0x4a3a2a }, size: 1.03,
+    name: 'ヨルン', role: '畑守', model: 'smith', outfit: 'farm', dye: { cloth: 0x6b5a34, leather: 0x4a3a2a }, size: 1.03,
     greeting: {
       even: '鍬の先に骨が当たる。昔の兵のだ。……拾って、畦に寄せて、また打つ。それだけさ。',
       law: '畝が、引いた線みたいに真っすぐになる。楽だがな、土が冷たい。種が起きてこない。',
@@ -113,7 +115,7 @@ export const PEOPLE: Record<PersonId, PersonData> = {
     farewell: '作物は踏まんでくれよ。'
   },
   gardener: {
-    name: 'マーレ', role: '菜園の世話役', model: 'herbalist', dye: { cloth: 0x7d6a3a, leather: 0x3d2b22 }, size: 0.98,
+    name: 'マーレ', role: '菜園の世話役', model: 'herbalist', outfit: 'garden', dye: { cloth: 0x7d6a3a, leather: 0x3d2b22 }, size: 0.98,
     greeting: {
       even: '水を汲んで、撒いて、また汲んで。井戸が村の真ん中にあるのは、みんなが同じだけ歩くためなんですって。',
       law: '撒いた水が、葉の上で丸いまま動かないの。夕方まで、ずっと光ってた。',
@@ -128,7 +130,7 @@ export const PEOPLE: Record<PersonId, PersonData> = {
     farewell: '行ってらっしゃい。日のあるうちにね。'
   },
   shepherd: {
-    name: 'ティモ', role: '羊飼い', model: 'merchant', dye: { cloth: 0x8a7f6c, leather: 0x5b4630 }, size: 0.96,
+    name: 'ティモ', role: '羊飼い', model: 'merchant', outfit: 'pasture', dye: { cloth: 0x8a7f6c, leather: 0x5b4630 }, size: 0.96,
     greeting: {
       even: 'しっ、走らないで。羊は足音で人を覚えるんだ。一度怖がらせると、三日は寄ってこない。',
       law: '羊が一列に並ぶんだ。誰も教えてないのに。先頭が止まると、みんな同じ足で止まる。',
@@ -207,7 +209,7 @@ export const PEOPLE: Record<PersonId, PersonData> = {
     farewell: '日が傾いたら、森には入るな。'
   },
   charcoalBurner: {
-    name: 'ケーラ', role: '炭焼き', model: 'keeper', dye: { cloth: 0x4a5464, leather: 0x3a3432 },
+    name: 'ケーラ', role: '炭焼き', model: 'keeper', outfit: 'kiln', dye: { cloth: 0x4a5464, leather: 0x3a3432 },
     greeting: {
       even: '足元に気を付けて。灰はまだ熱い。……炭なら、村の鍛冶屋がみんな持っていったよ。',
       law: '煙がまっすぐ上がって、そのまま空で止まってる。三日前の煙が、まだあそこにあるんだよ。',
@@ -255,7 +257,7 @@ export const PEOPLE: Record<PersonId, PersonData> = {
   // ---- 轍の集落 ----
 
   wheelwright: {
-    name: 'ラーデ', role: '車輪直し', model: 'smith', dye: { cloth: 0x4a4f45, leather: 0x5b3a24 },
+    name: 'ラーデ', role: '車輪直し', model: 'smith', outfit: 'workshop', dye: { cloth: 0x4a4f45, leather: 0x5b3a24 },
     greeting: {
       even: 'ちょいと待ってくれ、輪が冷めちまう。……よし。で、直すのは車輪か、足か?',
       law: 'どの車輪も、測ったみたいに真ん丸でな。直す所がない。ありがたいが、こっちは干上がっちまう。',
@@ -270,7 +272,7 @@ export const PEOPLE: Record<PersonId, PersonData> = {
     farewell: '車輪が鳴いたら、早めに来な。'
   },
   innkeeper: {
-    name: 'イルゼ', role: '荷宿の主', model: 'herbalist', dye: { cloth: 0x6f3f48, leather: 0x6d5a45 },
+    name: 'イルゼ', role: '荷宿の主', model: 'herbalist', outfit: 'inn', dye: { cloth: 0x6f3f48, leather: 0x6d5a45 },
     greeting: {
       even: 'いらっしゃい、と言いたいけど、今夜は荷運びで一杯なんだ。水なら、井戸のを好きに飲んでいきな。',
       law: '粥が冷めないんだよ。朝よそった椀が、夕方まで湯気を立ててる。誰も、先に口を付けたがらなくてね。',

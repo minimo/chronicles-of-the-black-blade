@@ -90,7 +90,7 @@ export class VillagerSkin {
   private lids = 0
 
   /** 元の材質はほかの住人と共用しているため、複製して使う */
-  constructor (body: Object3D, id: PersonId) {
+  constructor (body: Object3D, id: PersonId, outfit?: Mesh) {
     const { eyes, front, upper, lower } = faceOf(id)
     const { dye } = PEOPLE[id]
     const head = headOf(id)
@@ -103,8 +103,12 @@ export class VillagerSkin {
     body.traverse((node) => {
       if (!(node instanceof Mesh) || !isFlesh(node)) return
       const lidded = partName(node) === HEAD_MATERIAL
-      // 別に作った頭は、自分の色を持っている
-      const dyed = Boolean(dye) && !(lidded && head)
+      // 仕事着には手と靴も含まれる。既存の骨、影と布団の処理をそのまま使う
+      if (!lidded && outfit) {
+        node.geometry = outfit.geometry
+        node.material = outfit.material
+      }
+      const dyed = Boolean(dye) && !(lidded ? head : outfit)
       const material = (node.material as MeshStandardMaterial).clone()
       material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms)

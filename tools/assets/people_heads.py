@@ -28,26 +28,27 @@ BODIES = {
     }
 }
 
+# plain_collar は仕事着の襟を使う人。頭に襟の縁、裏地、肩掛けを付けない。
 # drop は、切った後に残る元の服の範囲 (端, 端)。
 # brim は、切る面より下まで残す帽子の後ろの縁 (中心の y, 下端の高さ, 内側と外側の半径) と、それより下に写った元の服の色を塗り直す高さ。
 # tuck は、首の筒が髪の上へ出るときに、うなじで筒の上端を下げ、髪の裏の段を奥へ引く長さ。
 # neck は、体の首が頭に対して細すぎるときの、首の太さの半分 (横, 前, 後ろ)。裾は肩掛けの内側まで広げる。
 # 体、素材、目の中心 (左の x, 右の x, z) と幅と高さの半分、切る面 (y=0 での高さ, 後ろへの傾き)、大きさの倍率
 HEADS = {
-    'farmer': {'body': 'smith', 'source': 'beekeeper', 'eyes': (-0.034, 0.035, 1.6445), 'half': (0.013, 0.006), 'cut': (1.586, 0.68), 'size': 1.0, 'drop': ((-0.13, -0.075, 1.54), (-0.05, 0.03, 1.572)), 'edge': 0x4a3a2a},
+    'farmer': {'plain_collar': True, 'body': 'smith', 'source': 'beekeeper', 'eyes': (-0.034, 0.035, 1.6445), 'half': (0.013, 0.006), 'cut': (1.586, 0.68), 'size': 1.0, 'drop': ((-0.13, -0.075, 1.54), (-0.05, 0.03, 1.572)), 'edge': 0x4a3a2a},
     'sawyer': {'body': 'smith', 'source': 'man-base-character', 'eyes': (-0.03, 0.0325, 1.663), 'half': (0.014, 0.006), 'cut': (1.51, 0.25), 'size': 1.12, 'edge': 0x5e4229},
-    'wheelwright': {'body': 'smith', 'source': 'mechanic', 'eyes': (-0.0325, 0.036, 1.6825), 'half': (0.014, 0.006), 'cut': (1.555, 0.37), 'size': 1.06, 'edge': 0x51371f},
-    'shepherd': {'body': 'merchant', 'source': 'man', 'eyes': (-0.031, 0.031, 1.66), 'half': (0.0145, 0.0075), 'cut': (1.546, 0.32), 'size': 1.08},
+    'wheelwright': {'plain_collar': True, 'body': 'smith', 'source': 'mechanic', 'eyes': (-0.0325, 0.036, 1.6825), 'half': (0.014, 0.006), 'cut': (1.555, 0.37), 'size': 1.06, 'edge': 0x51371f},
+    'shepherd': {'plain_collar': True, 'body': 'merchant', 'source': 'man', 'eyes': (-0.031, 0.031, 1.66), 'half': (0.0145, 0.0075), 'cut': (1.546, 0.32), 'size': 1.08},
     'baker': {'body': 'merchant', 'source': 'fisherman', 'eyes': (-0.0375, 0.039, 1.5965), 'half': (0.014, 0.0055), 'cut': (1.505, 0.434), 'size': 0.98, 'brim': (0.02, 1.54, 0.068, 0.1105, 1.572), 'tuck': 0.003},
     'woodcutter': {'body': 'merchant', 'source': 'hiker', 'eyes': (-0.035, 0.033, 1.663), 'half': (0.0135, 0.0065), 'cut': (1.614, 0.65), 'size': 1.04},
     'drover': {'body': 'merchant', 'source': 'farmer', 'eyes': (-0.0405, 0.04, 1.716), 'half': (0.0175, 0.0125), 'cut': (1.59, 0.3), 'size': 0.9},
     'cowherd': {'body': 'keeper', 'source': 'woman-base-character', 'eyes': (-0.025, 0.0405, 1.5365), 'half': (0.0148, 0.0078), 'cut': (1.395, 0.15), 'size': 1.12, 'shawl': 0x5a4030},
     'charcoalBurner': {'body': 'keeper', 'source': 'female-mechanic', 'eyes': (-0.0325, 0.033, 1.558), 'half': (0.0142, 0.0068), 'cut': (1.42, 0.25), 'size': 1.08, 'shawl': 0x454b52},
     'maid': {'body': 'keeper', 'source': 'nurse', 'eyes': (-0.046, 0.045, 1.4555), 'half': (0.023, 0.016), 'cut': (1.345, 0.1), 'size': 0.98, 'lift': -0.014, 'shawl': 0x54687a},
-    'gardener': {'body': 'herbalist', 'source': 'judge', 'eyes': (-0.035, 0.034, 1.5425), 'half': (0.0145, 0.0065), 'cut': (1.443, 0.46), 'size': 1.04, 'neck': (0.053, 0.047, 0.05), 'shawl': 0x6e5a3e},
+    'gardener': {'plain_collar': True, 'body': 'herbalist', 'source': 'judge', 'eyes': (-0.035, 0.034, 1.5425), 'half': (0.0145, 0.0065), 'cut': (1.443, 0.46), 'size': 1.04, 'neck': (0.053, 0.047, 0.05), 'shawl': 0x6e5a3e},
     'washer': {'body': 'herbalist', 'source': 'farmer-woman', 'eyes': (-0.04, 0.039, 1.546), 'half': (0.02, 0.0125), 'cut': (1.432, 0.1), 'size': 0.96, 'neck': (0.04, 0.042, 0.043), 'shawl': 0x56646e, 'hair_below': 1.33},
     'goatherd': {'body': 'herbalist', 'source': 'teen-girl', 'eyes': (-0.0335, 0.031, 1.4595), 'half': (0.0147, 0.0073), 'cut': (1.344, 0.27), 'size': 1.06, 'neck': (0.042, 0.044, 0.046), 'shawl': 0x7d4b30, 'hair': 0xc8622a},
-    'innkeeper': {'body': 'herbalist', 'source': 'woman-in-sweater', 'eyes': (-0.0275, 0.042, 1.445), 'half': (0.0147, 0.0072), 'cut': (1.313, 0.27), 'size': 1.08, 'neck': (0.055, 0.054, 0.05), 'shawl': 0x6a3c42, 'triangles': 10000}
+    'innkeeper': {'plain_collar': True, 'body': 'herbalist', 'source': 'woman-in-sweater', 'eyes': (-0.0275, 0.042, 1.445), 'half': (0.0147, 0.0072), 'cut': (1.313, 0.27), 'size': 1.08, 'neck': (0.055, 0.054, 0.05), 'shawl': 0x6a3c42, 'triangles': 10000}
 }
 
 

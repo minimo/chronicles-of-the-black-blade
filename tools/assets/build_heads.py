@@ -4,7 +4,6 @@
 寸法は people_heads.py に書く。目の位置と肌の色は、出力の隣の json に書き出し、split_people.py がまとめる"""
 import json
 import os
-import struct
 import sys
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -16,6 +15,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 import common as c
 import people_heads as heads
+from people_glb import write_head
 
 np.seterr(all='ignore')
 person, source, body_path, output = sys.argv[sys.argv.index('--') + 1:]
@@ -654,6 +654,9 @@ if 'shawl' in spec:
         color[:rows, last - i] += (color[:rows, first + i] - color[:rows, last - i]) * (1 - i / 48)
     color[:rows, last:] = color[:rows, last:last + 1]
 
+if spec.get('plain_collar'):
+    parts = parts[:2]  # 頭と首。襟は仕事着に含める
+
 # ---- 1つのメッシュにまとめる ----
 joints = len(body.joints)
 head_joint = body.joints.index('Head')
@@ -744,40 +747,9 @@ attributes = {
     'TEXCOORD_0': (np.round(np.stack([t[:, 0], 1 - t[:, 1]], 1).clip(0, 1) * 65535).astype('<u2'), 5123, True, 'VEC2'),
     'JOINTS_0': (np.where(strongest > 0, order, 0).astype('u1'), 5121, False, 'VEC4'), 'WEIGHTS_0': (strongest.astype('u1'), 5121, True, 'VEC4')
 }
-binary, views, accessors = b'', [], []
-
-
-def store(data, **view):
-    global binary
-    binary += b'\0' * (-len(binary) % 4)
-    views.append({'buffer': 0, 'byteOffset': len(binary), 'byteLength': len(data), **view})
-    binary += data
-    return len(views) - 1
-
-
-numbers = {}
-for name, (data, kind, normalized, shape) in attributes.items():
-    stride = data.dtype.itemsize * data.shape[1]
-    accessors.append({'bufferView': store(data.tobytes(), target=34962, byteStride=stride), 'componentType': kind, 'normalized': normalized, 'count': len(data), 'type': shape})
-    if name == 'POSITION':
-        accessors[-1].update(min=data.min(0).tolist(), max=data.max(0).tolist())
-    numbers[name] = len(accessors) - 1
-accessors.append({'bufferView': store(f.astype('<u2').tobytes(), target=34963), 'componentType': 5123, 'count': f.size, 'type': 'SCALAR'})
-images = [{'bufferView': store(picture(pixels, name, quality)), 'mimeType': 'image/webp', 'name': name} for pixels, name, quality in ((color, 'color', 84), (normals, 'normal', 80))]
-document = {
-    'asset': {'version': '2.0', 'generator': 'build_heads.py'}, 'extensionsUsed': ['EXT_texture_webp', 'KHR_mesh_quantization'], 'extensionsRequired': ['EXT_texture_webp', 'KHR_mesh_quantization'],
-    'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'name': person, 'mesh': 0}],
-    'meshes': [{'name': person, 'primitives': [{'attributes': numbers, 'indices': len(accessors) - 1, 'material': 0}]}],
-    'materials': [{'name': 'Head_0', 'doubleSided': True, 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0, 'roughnessFactor': 0.74}, 'normalTexture': {'index': 1}}],
-    'textures': [{'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': i}}} for i in range(2)], 'samplers': [{'magFilter': 9729, 'minFilter': 9987}],
-    'images': images, 'accessors': accessors, 'bufferViews': views, 'buffers': [{'byteLength': 0}]
-}
-binary += b'\0' * (-len(binary) % 4)
-document['buffers'][0]['byteLength'] = len(binary)
-text = json.dumps(document, separators=(',', ':')).encode()
-text += b' ' * (-len(text) % 4)
-with open(output, 'wb') as file:
-    file.write(struct.pack('<4sII', b'glTF', 2, 28 + len(text) + len(binary)) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(binary), b'BIN\0') + binary)
+face_count, vertex_count = write_head(
+    output, person, attributes, f, picture(color, 'color', 84), picture(normals, 'normal', 80)
+)
 
 # ---- 目と肌 ----
 spots = body.to_local(np.array([[x, 0, z] for x, z in eyes]))
@@ -788,4 +760,4 @@ json.dump({
     'front': round(float(body.to_local(np.array([[0, max(surface) + 0.012, 0]]))[0, 2]), 3),
     'upper': to_hex(upper_lid), 'lower': to_hex(lower_lid), 'skin': [round(float(v), 4) for v in linear(skin)]
 }, open(output.replace('.glb', '.json'), 'w'))
-print(person, len(f), '面', len(p), '点', os.path.getsize(output) // 1024, 'KB')
+print(person, face_count, '面', vertex_count, '点', os.path.getsize(output) // 1024, 'KB')

@@ -6,6 +6,8 @@ export const VILLAGER_ANIMATION = {
   speedDamping: 10,
   /** これより遅ければ立ち止まっているとみなす (m/s) */
   movingSpeed: 0.12,
+  /** 立ち話の身振りを普段の姿勢へ重ねる割合。道具を提げた手は腰の横に残す */
+  gesture: { spine: 0.35, head: 0.7, left: 0.76, right: 0.38 },
   /** 動きを切り替えるときに姿勢の差を消す時間 (秒) */
   blend: {
     walk: 0.4, idle: 0.5, talk: 0.5, wait: 0.6, work: 0.5, till: 0.6, chop: 0.6, draw: 0.6, scatter: 0.5, tend: 0.9, pick: 0.7, scrub: 0.9, pour: 0.6,

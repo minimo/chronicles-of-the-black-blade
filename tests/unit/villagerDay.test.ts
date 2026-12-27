@@ -87,6 +87,83 @@ describe('住人の昼', () => {
   })
 })
 
+describe('仕事着の立ち姿', () => {
+  it('待機と立ち話では足を腰幅に置き、働くときも膝を左右に張り出さない', () => {
+    for (const model of new Set(IDS.map((id) => PEOPLE[id].model))) {
+      const motions = loadMotions(model)
+      const skeleton = new Skeleton(motions)
+      const pose = new Pose(motions.bones.length)
+      const at = (bone: string) => skeleton.positions[motions.indexOf(bone)]!
+      const outfits = Object.values(PEOPLE).filter((p) => p.model === model && p.outfit)
+      const standing = ['idle', 'talk', 'wait', 'lean', ...outfits.map((p) => `idle_${p.outfit}`)]
+      const work = ['pick', 'till', 'chop', 'draw', 'pour', 'scatter']
+      if (model === 'smith') work.push('work')
+      for (const clip of [...standing, ...work, 'walk']) {
+        const { duration } = motions.clip(clip)
+        const label = `${model} ${clip}`
+        for (let frame = 0; frame < 24; frame++) {
+          skeleton.update(motions.sample(clip, frame * duration / 24, pose))
+          if (standing.includes(clip)) {
+            const width = at('LeftFoot').x - at('RightFoot').x
+            const hips = at('LeftUpLeg').x - at('RightUpLeg').x
+            expect(Math.abs(width - hips), label).toBeLessThan(0.03)
+          }
+          for (const side of ['Left', 'Right']) {
+            const middle = (at(`${side}UpLeg`).x + at(`${side}Foot`).x) / 2
+            expect(Math.abs(at(`${side}Leg`).x - middle), label).toBeLessThan(work.includes(clip) ? 0.05 : 0.025)
+          }
+        }
+      }
+    }
+  })
+
+  it('待機中は重心を動かしても両足が滑らず、手首が滑らかに最初の位置に戻る', () => {
+    for (const { model, outfit } of Object.values(PEOPLE)) {
+      if (!outfit) continue
+      const motions = loadMotions(model)
+      const clip = `idle_${outfit}`
+      const { duration } = motions.clip(clip)
+      const pose = new Pose(motions.bones.length)
+      const skeleton = new Skeleton(motions)
+      skeleton.update(motions.sample(clip, 0, pose))
+      const start = skeleton.positions.map((p) => p.clone())
+      const moved = (bone: string) => {
+        const i = motions.indexOf(bone)
+        return skeleton.positions[i]!.distanceTo(start[i]!)
+      }
+      let sway = 0
+      for (let i = 1; i <= 100; i++) {
+        skeleton.update(motions.sample(clip, duration * i / 100 - 1e-6, pose))
+        sway = Math.max(sway, moved('Hips'))
+        expect(Math.max(moved('LeftFoot'), moved('RightFoot')), outfit).toBeLessThan(0.001)
+      }
+      expect(sway, outfit).toBeGreaterThan(0.005)
+      expect(Math.max(moved('LeftHand'), moved('RightHand')), outfit).toBeLessThan(0.001)
+    }
+  })
+})
+
+describe('仕事の繰り返し', () => {
+  it.each(['till', 'chop', 'draw', 'scatter', 'scrub'])('%s の継ぎ目で前腕と手が跳ねない', (clip) => {
+    for (const model of new Set(IDS.map((id) => PEOPLE[id].model))) {
+      const motions = loadMotions(model)
+      const { duration } = motions.clip(clip)
+      const pose = new Pose(motions.bones.length)
+      const end = new Skeleton(motions)
+      const start = new Skeleton(motions)
+      // duration ちょうどでは先頭に戻ってしまうので、直前の姿勢と比べる
+      end.update(motions.sample(clip, duration - 1e-6, pose))
+      start.update(motions.sample(clip, 0, pose))
+      for (const bone of ['LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand']) {
+        const i = motions.indexOf(bone)
+        const label = `${model} ${bone}`
+        expect(end.positions[i]!.distanceTo(start.positions[i]!), label).toBeLessThan(0.001)
+        expect(end.rotations[i]!.normalize().angleTo(start.rotations[i]!.normalize()), label).toBeLessThan(0.001)
+      }
+    }
+  })
+})
+
 describe('洗濯', () => {
   it('桶の縁の内側で、縁に掛けた洗い板の上を両手が往復する', () => {
     const tubs = Object.values(HOMESTEADS).flatMap(({ structures }) => structures).filter(({ model }) => model === 'washtub')
