@@ -3,11 +3,15 @@ export const DETAIL = {
   buildings: [38, 82],
   villagers: [16, 38],
   ratios: [1, 0.4, 0.15],
-  errors: [0, 0.008, 0.023],
+  errors: [0, 0.006, 0.014],
   minimum: 120,
+  /** 残す頂点を決めるときの、模様、面の向き、焼き込んだ陰の重み */
+  weights: { uv: 0.15, normal: 0.06, color: 0.35 },
+  /** 面がほとんど減らない段階は、形を複製せず手前の段階を使い回す */
+  minimumSaving: 0.1,
   /** 草の株、シダ、低木の切替距離 (m)。岩は半径に対する距離で決める */
-  foliage: { from: 18, ratio: 0.34, error: 0.025 },
-  rocks: { radii: 24, ratio: 0.38, error: 0.007 },
+  foliage: { from: 18, ratio: 0.34, error: 0.0015 },
+  rocks: { radii: 24, ratio: 0.38, error: 0.004 },
   hysteresis: 0.12
 } as const
 

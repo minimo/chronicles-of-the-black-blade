@@ -1,6 +1,7 @@
 import { GameEngine } from '../../game/core/GameEngine'
 import { DEFAULT_SETTINGS } from '../../game/core/SettingsStore'
 import { SIMULATION } from '../../data/simulation'
+import { compareLod } from './compareLod'
 
 let engine
 export async function start (fallback) {
@@ -19,6 +20,10 @@ export async function start (fallback) {
 
 export function stop () {
   engine.dispose()
+}
+
+export function checkLod () {
+  return compareLod(engine)
 }
 
 // 通常の描画と影を分けて数える。時間計測時にはこのフックを外しておく

@@ -30,6 +30,34 @@ function positions (pool: InstancePool, shadow: boolean) {
 }
 
 describe('草木や岩の一括描画', () => {
+  it('色の違う岩が近景と遠景を行き来しても、材質と岩ごとの色が入れ替わらない', () => {
+    const camera = view()
+    const material = new MeshBasicMaterial()
+    const items = [-5, -12, -20].map((z, i) => ({ ...item(0, z), color: new Color(0.25 * i, 0.5, 1 - 0.25 * i) }))
+    const pool = new InstancePool(new BoxGeometry(), material, items, {
+      distant: { geometry: new BoxGeometry(), radii: 12 }
+    })
+    for (const z of [0, -6, -15, -25, 0]) {
+      camera.eye.z = z
+      pool.update(camera)
+      const seen: number[] = []
+      for (const mesh of pool.object.children) {
+        if (!(mesh instanceof InstancedMesh) || mesh.castShadow) continue
+        expect(mesh.material).toBe(material)
+        for (let i = 0; i < mesh.count; i++) {
+          const matrix = new Matrix4()
+          const color = new Color()
+          mesh.getMatrixAt(i, matrix)
+          mesh.getColorAt(i, color)
+          const id = items.findIndex(item => item.matrix.equals(matrix))
+          expect(color).toEqual(items[id]!.color)
+          seen.push(id)
+        }
+      }
+      expect(seen.sort()).toEqual([0, 1, 2])
+    }
+  })
+
   it('低い太陽の側から届く影を残し、光源の範囲外や反対側の影を省く', () => {
     const camera = view()
     const pool = new InstancePool(new BoxGeometry(), new MeshBasicMaterial(), [

@@ -99,6 +99,7 @@ npm run measure:duels   # 敵との自動の戦いで難しさを測り、表で
 npx playwright install chromium
 npm run measure:render  # 固定した視点で描画時間、三角形数、物理と住人などの更新時間を比較
 npm run measure:render -- --breakdown  # 地面、下草、岩などの三角形数を画面と影に分けて集計
+npm run measure:render -- --check-lod  # 構造物、草木、岩を同じ角度で描き、近景との平均色と面積の差を比較
 npm run measure:render -- --no-multi  # WEBGL_multi_draw を使えない場合も測る
 npm run test:e2e
 ```

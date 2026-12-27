@@ -31,10 +31,14 @@ try {
     // 最初の3視点では太陽が背後にあり、光芒の処理が省かれる
     ['広場から西日', -14, 141, -2.07]
   ]
-  for (const [name, x, z, yaw] of views) {
-    const result = await page.evaluate(view => window.profile.measure(...view), [x, z, yaw, process.argv.includes('--breakdown')])
-    console.log(name, result.cpu)
-    console.table(result.rows)
+  if (process.argv.includes('--check-lod')) {
+    console.table(await page.evaluate(() => window.profile.checkLod()))
+  } else {
+    for (const [name, x, z, yaw] of views) {
+      const result = await page.evaluate(view => window.profile.measure(...view), [x, z, yaw, process.argv.includes('--breakdown')])
+      console.log(name, result.cpu)
+      console.table(result.rows)
+    }
   }
   await page.evaluate(() => window.profile.stop())
   if (errors.length) throw new Error(errors.join('\n'))

@@ -11,6 +11,8 @@ import { TREE_VARIANTS, type TreePlacement } from './worldLayout'
 
 /** 梢の揺れの大きさ (m) と、揺れ切る高さ (m) */
 const SWAY = { sway: 0.34, swayHeight: 18 }
+/** 個体差を共通にし、遠景画像と立体の従来の平均倍率の差を材質で補う */
+const FAR_EXPOSURE = 0.6 / 0.925
 const TREE_NAMES = ['fir_a', 'fir_b', 'fir_c'] as const
 /** 遠景の木の画像に並ぶ3本の、元の高さと半径 (m) */
 const FAR_TREES = [
@@ -46,15 +48,18 @@ export class ForestView {
 
   /** seed は郡の乱数の種。distant は、歩ける範囲の外の木 */
   constructor (seed: number, trees: readonly TreePlacement[], distant: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>) {
-    this.addNearTrees(trees, assets, time, createRandom(seed + 3))
-    this.addFarTrees([...trees, ...distant], assets, time, createRandom(seed + 77))
+    const tints = this.addNearTrees(trees, assets, time, createRandom(seed + 3))
+    this.addFarTrees([...trees, ...distant], assets, time, createRandom(seed + 77), tints)
   }
 
   update (view: PoolView): void {
     this.pools.forEach((pool) => pool.update(view))
   }
 
-  private addNearTrees (trees: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>, random: () => number): void {
+  private addNearTrees (
+    trees: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>, random: () => number
+  ): ReadonlyMap<TreePlacement, Color> {
+    const tints = new Map<TreePlacement, Color>()
     const { bark, branch } = assets
     const wood = new MeshStandardMaterial({ map: bark.color, normalMap: bark.normal, roughness: 0.95, color: 0xb0a89c })
     const leaves = createFoliageMaterial({
@@ -65,9 +70,11 @@ export class ForestView {
     addCrossfade(leaves, true)
     const { capacity, detail } = WORLD.forests
     for (let variant = 0; variant < TREE_VARIANTS; variant++) {
-      const items = trees.filter((tree) => tree.variant === variant).map((tree) => ({
-        matrix: transform(tree, tree.yaw, tree.scale), color: new Color().setScalar(0.75 + random() * 0.35)
-      }))
+      const items = trees.filter((tree) => tree.variant === variant).map((tree) => {
+        const color = new Color().setScalar(0.75 + random() * 0.35)
+        tints.set(tree, color)
+        return { matrix: transform(tree, tree.yaw, tree.scale), color }
+      })
       for (const [part, material] of [['wood', wood], ['leaves', leaves]] as const) {
         const geometry = assets.trees[`${TREE_NAMES[variant]!}_${part}`]!
         // 重なりの多い葉は影だけ間引く
@@ -77,12 +84,17 @@ export class ForestView {
         this.object.add(pool.object)
       }
     }
+    return tints
   }
 
-  private addFarTrees (trees: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>, random: () => number): void {
+  private addFarTrees (
+    trees: readonly TreePlacement[], assets: GameAssets, time: IUniform<number>, random: () => number,
+    tints: ReadonlyMap<TreePlacement, Color>
+  ): void {
     const material = new MeshStandardMaterial({
       map: assets.farTree, alphaTest: 0.45, alphaToCoverage: true, roughness: 1, color: 0x6d7862, envMapIntensity: 0.7
     })
+    material.color.multiplyScalar(FAR_EXPOSURE)
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = time
       shader.fragmentShader = withoutSpecular(shader.fragmentShader)
@@ -113,7 +125,9 @@ export class ForestView {
         mesh.setMatrixAt(i, new Matrix4().compose(
           new Vector3(tree.x, tree.y - 0.2, tree.z), new Quaternion(), new Vector3(half * 2 * tree.scale * flip, height * tree.scale, 1)
         ))
-        mesh.setColorAt(i, new Color().setScalar(lerp(0.45, 0.75, random())))
+        // 左右反転と背景の乱数列を保ち、立体と重なる木は幹・葉と同じ色を使う。
+        const backdrop = lerp(0.45, 0.75, random())
+        mesh.setColorAt(i, tints.get(tree) ?? new Color().setScalar(backdrop / FAR_EXPOSURE))
       })
       mesh.count = own.length
       mesh.frustumCulled = false
