@@ -103,7 +103,7 @@ export interface County {
   sites: Record<string, readonly Placement[]>
   /** 数の多い小物。furnishings.glb と ruins.glb にある物 */
   furnishings: readonly Placement[]
-  /** 塔、城壁、門 */
+  /** 城壁、門 */
   masonry: readonly Placement[]
   torches: readonly Point[]
   /** 薪の炎。height は地面からの高さ */

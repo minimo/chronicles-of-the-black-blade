@@ -117,6 +117,15 @@ function tint (geometry: BufferGeometry, { r, g, b }: Color): void {
   for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * r, color.getY(i) * g, color.getZ(i) * b)
 }
 
+/** 砦の石塔の石材。城壁と同じ画像を使い、部品に焼き込んだ陰を掛ける */
+function createFortStone (assets: GameAssets, part: 'wall' | 'trim'): MeshStandardMaterial {
+  const source = assets.ruins.tower?.find(({ material }) => material.name.includes(part))
+  if (!source) throw new Error(`砦の石材がありません: ${part}`)
+  const material = source.material.clone()
+  material.vertexColors = true
+  return material
+}
+
 export type BuildingMaterials = ReturnType<typeof createBuildingMaterials>
 
 /** 部品に付けた材質の名前から、実際の材質を引く表。構造物と、手に入る武具や均衡で育つ物で共有する */
@@ -129,6 +138,8 @@ export function createBuildingMaterials (assets: GameAssets, time: IUniform<numb
     hay: createSurfaceMaterial(surfaces.thatch, { color: 0xffdf96, fade: 0.8, twoSided: true }),
     plaster: createSurfaceMaterial(surfaces.plaster, { color: 0xcfc3ae, fade: 0.25, stain: 0.5 }),
     masonry: createSurfaceMaterial(surfaces.masonry, { color: 0xb9b4aa, fade: 0.25 }),
+    fort_wall: createFortStone(assets, 'wall'),
+    fort_trim: createFortStone(assets, 'trim'),
     rock: createSurfaceMaterial(surfaces.rock, { color: 0xb2b2ac, fade: 0.2 }),
     pale: createSurfaceMaterial(surfaces.rock, { color: 0xf2ede2, fade: 0.88, roughness: 0.78, normalScale: 0.75, stain: 0.45 }),
     bronze: createSurfaceMaterial(surfaces.bronze, { color: 0xb0aa98, fade: 0.2, roughness: 0.58, normalScale: 0.3, stain: 0.55, metal: true }),

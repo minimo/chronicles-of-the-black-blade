@@ -41,11 +41,14 @@ function walkTo (x: number, z: number, seconds: number): number {
 
 /** 部屋の床の座標で表した点 */
 const inRoom = (room: Room, side: number, front: number) => localToWorld([side, 0, front], room.center, room.yaw)
+/** 戸のある家と納屋。砦の見張り塔は watchtower.test.ts で確かめる */
+const homes = () => sim.layout.rooms.filter(({ house }) => house !== 'watchtower')
 const doorOf = (room: Room) => sim.doors.find(({ doorway: { center } }) => Math.hypot(center.x - room.center.x, center.z - room.center.z) < 5.5)!
 
 describe('建物の中', () => {
   it('家と納屋のすべてに部屋と戸があり、人の住む家には炉がある', () => {
-    const { rooms, doorways } = sim.layout
+    const { doorways } = sim.layout
+    const rooms = homes()
     const buildings = Object.values(sim.layout.sites).flat().filter(({ model }) => /^(house_|barn|hut)/.test(model))
     expect(rooms).toHaveLength(buildings.length)
     // 囲いの出入口にも編み戸がある
@@ -55,7 +58,7 @@ describe('建物の中', () => {
   })
 
   it('どの建物にも、戸口の前から歩いて入り、また出られる', () => {
-    for (const room of sim.layout.rooms) {
+    for (const room of homes()) {
       const { x, z } = room.center
       const { doorway: { center } } = doorOf(room)
       // 戸口の正面、外と中
@@ -76,7 +79,7 @@ describe('建物の中', () => {
   })
 
   it('壁は通り抜けられない', () => {
-    for (const room of sim.layout.rooms) {
+    for (const room of homes()) {
       const reach = room.depth / 2
       const inside = inRoom(room, 0, 0.1)
       sim.player.body.teleport({ ...inside, y: room.center.y + 0.05 }, room.yaw)

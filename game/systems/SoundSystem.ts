@@ -30,6 +30,8 @@ export interface Soundscape extends Surroundings {
   /** こちらを狙っている敵の数と、その中に青銅喰いがいるか */
   foes: number
   boss: boolean
+  /** 中にいる部屋の残響の強さ */
+  roomEcho: number
   /** ポーズや手帳で、進行が止まっているか */
   paused: boolean
 }
@@ -89,13 +91,13 @@ export class SoundSystem {
     stage.setListener(scape.listener, scape.yaw)
     const hall = Math.max(0, ...this.halls.map(({ x, z, radius, echo }) =>
       echo * clamp((radius - Math.hypot(scape.listener.x - x, scape.listener.z - z)) / AUDIO.echo.fade, 0, 1)))
-    stage.setEcho(Math.max(hall, AUDIO.echo.open * (1 - scape.indoors)))
+    stage.setEcho(Math.max(hall, scape.roomEcho, AUDIO.echo.open * (1 - scape.indoors)))
     this.ambience?.update(dt, scape)
 
     const { calmAfter, battle } = AUDIO.music
     this.battleTime = scape.foes > 0 ? 0 : this.battleTime + dt
     const openness = scape.boss ? battle.open : battle.closed + battle.perFoe * Math.max(0, scape.foes - 1)
-    this.music?.update(dt, this.chooseTrack(scape, hall, this.battleTime < calmAfter), openness)
+    this.music?.update(dt, this.chooseTrack(scape, Math.max(hall, scape.roomEcho), this.battleTime < calmAfter), openness)
   }
 
   private chooseTrack ({ scene }: Soundscape, hall: number, fighting: boolean): TrackName | null {

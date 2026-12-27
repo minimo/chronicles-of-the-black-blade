@@ -92,7 +92,6 @@ export const WORLD = {
     table: { boxes: [[0, 0.28, 0, 1.8, 0.56, 0.68, 0]] },
     firepit: { cylinders: [[0, 0.16, 0, 0.7, 0.34]] },
     oldtree: { cylinders: [[0, 1, 0, 0.3, 2]] },
-    tower: { cylinders: [[0, 6.5, 0, 7.7, 14]] },
     curtain: { boxes: [[0, 4.3, 0, 14.8, 8.6, 2.2, 0]] },
     chest: { boxes: [[0, 0.3, 0, 0.98, 0.6, 0.56, 0]] },
     tablet: { boxes: [[0, 0.62, 0, 0.92, 1.24, 0.2, 0]] }

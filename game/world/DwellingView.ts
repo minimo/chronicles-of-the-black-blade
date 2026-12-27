@@ -15,10 +15,10 @@ interface Interior {
   room: Room
   doors: readonly Door[]
   object: Group
-  hearth: LightSource | null
+  fires: LightSource[]
 }
 
-/** 建物の中の家具と炉、戸。窓は油紙で塞がっているため、家具は中にいる間と、戸の開いている間だけ描く */
+/** 建物の中の家具と火、戸。窓は油紙で塞がっているため、家具は中にいる間と、戸の開いている間だけ描く。戸のない建物は、近くにいれば描く */
 export class DwellingView {
   readonly object = new Group()
   /** 炉の燃える音 */
@@ -46,14 +46,14 @@ export class DwellingView {
     for (const { door, mesh, yaw, swing } of this.leaves) mesh.rotation.y = yaw + door.angleAt(alpha) * swing
     for (const { room, doors, object } of this.interiors) {
       const near = Math.hypot(room.center.x - eye.x, room.center.z - eye.z) < ROOM.drawDistance
-      object.visible = room === inside || (near && doors.some(({ closed }) => !closed))
+      object.visible = room === inside || (near && (doors.length === 0 || doors.some(({ closed }) => !closed)))
     }
   }
 
-  /** 炉の光。壁を通り抜けて外の地面を照らさないよう、中にいる間だけ灯す。share は屋内になじんだ割合 */
+  /** 炉と松明の光。壁を通り抜けて外の地面を照らさないよう、中にいる間だけ灯す。share は屋内になじんだ割合 */
   lights (inside: Room | null, share: number): LightSource[] {
-    const hearth = inside && this.interiors.find(({ room }) => room === inside)?.hearth
-    return hearth ? [{ ...hearth, intensity: hearth.intensity * share }] : []
+    const fires = this.interiors.find(({ room }) => room === inside)?.fires ?? []
+    return fires.map((fire) => ({ ...fire, intensity: fire.intensity * share }))
   }
 
   private partsOf (model: string): { name: string, geometry: BufferGeometry }[] {
@@ -64,23 +64,43 @@ export class DwellingView {
 
   private furnish (room: Room, index: number): Interior {
     const object = new Group()
-    const { furniture: { model, position, yaw, scale } } = room
-    const matrix = transform(position, yaw, scale)
-    const parts = this.partsOf(model).map(({ name, geometry }) => ({ name, geometry: geometry.clone().applyMatrix4(matrix) }))
-    for (const mesh of mergeParts(parts, this.materials)) {
-      // 屋根と壁の影の中にあるため、家具の影は描かない
-      mesh.castShadow = false
-      object.add(mesh)
+    if (room.furniture) {
+      const { model, position, yaw, scale } = room.furniture
+      const matrix = transform(position, yaw, scale)
+      const parts = this.partsOf(model).map(({ name, geometry }) => ({ name, geometry: geometry.clone().applyMatrix4(matrix) }))
+      for (const mesh of mergeParts(parts, this.materials)) {
+        // 屋根と壁の影の中にあるため、家具の影は描かない
+        mesh.castShadow = false
+        object.add(mesh)
+      }
     }
     const span = Math.hypot(room.width, room.depth) / 2 + 1
     const doors = this.doors.filter(({ doorway: { center } }) => Math.hypot(center.x - room.center.x, center.z - room.center.z) < span)
-    if (!room.hearth || ABANDONED.includes(room.house)) return { room, doors, object, hearth: null }
+    const fires = ABANDONED.includes(room.house) ? [] : [...this.lightHearth(room, index, object), ...this.lightLamps(room, index, object)]
+    return { room, doors, object, fires }
+  }
+
+  private lightHearth ({ hearth, yaw }: Room, index: number, object: Group): LightSource[] {
+    if (!hearth) return []
     const { size, forward, color, intensity, distance, flicker, reach, up } = ROOM.hearth
-    const fire = new Fire(this.time, 200 + index * 11.3, size)
-    const flame = localToWorld([0, 0, forward], room.hearth, room.yaw)
-    fire.object.position.set(flame.x, flame.y, flame.z)
+    this.addFire(object, localToWorld([0, 0, forward], hearth, yaw), 200 + index * 11.3, size)
+    this.fireSounds.push({ position: hearth, gain: AUDIO.fire.hearth })
+    return [{ position: localToWorld([0, up, reach], hearth, yaw), color, intensity, distance, flicker }]
+  }
+
+  private lightLamps ({ lamps, center }: Room, index: number, object: Group): LightSource[] {
+    const { size, inward, up, ...light } = ROOM.lamp
+    return lamps.map((lamp, i) => {
+      this.addFire(object, lamp, 300 + index * 11.3 + i * 3.7, size)
+      const away = Math.hypot(center.x - lamp.x, center.z - lamp.z)
+      const share = inward / away
+      return { ...light, position: { x: lamp.x + (center.x - lamp.x) * share, y: lamp.y + up, z: lamp.z + (center.z - lamp.z) * share } }
+    })
+  }
+
+  private addFire (object: Group, { x, y, z }: Vec3, seed: number, size: number): void {
+    const fire = new Fire(this.time, seed, size)
+    fire.object.position.set(x, y, z)
     object.add(fire.object)
-    this.fireSounds.push({ position: room.hearth, gain: AUDIO.fire.hearth })
-    return { room, doors, object, hearth: { position: localToWorld([0, up, reach], room.hearth, room.yaw), color, intensity, distance, flicker } }
   }
 }

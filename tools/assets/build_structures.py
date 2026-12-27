@@ -1,6 +1,6 @@
 """村、野営地、獣のねぐらの構造物を作り、当たり判定と、戸や炉の位置を JSON に書き出す。
 使い方: blender -b -P build_structures.py -- 出力glb 当たり判定json 戸と部屋json [作る物の名前...]
-家は homes.py、家の外の暮らしの道具は homestead.py で作る。材質は名前だけを持たせ、画像は描画側で割り当てる。"""
+家は homes.py、家の外の暮らしの道具は homestead.py、砦の見張り塔は watchtower.py で作る。材質は名前だけを持たせ、画像は描画側で割り当てる。"""
 import math
 import os
 import sys
@@ -12,6 +12,7 @@ import common as c
 import homes
 import homestead
 import shapes as s
+import watchtower
 from carpentry import SUNK, rotation, thatch, wheel
 from kit import Kit, bake_shade, noise3, save_parts, save_solids
 
@@ -520,7 +521,7 @@ def shrine():
 
 
 BUILDERS = {
-    **homes.BUILDERS, **homestead.BUILDERS,
+    **homes.BUILDERS, **homestead.BUILDERS, **watchtower.BUILDERS,
     'smithy': smithy, 'well': well, 'stall': stall, 'cart': cart, 'cart_broken': lambda: cart('cart_broken', True),
     'fence': fence, 'palisade': palisade, 'palisade_broken': lambda: palisade('palisade_broken', True), 'gate_wood': gate, 'goddess_base': goddess_base,
     'haystack': haystack, 'woodpile': woodpile, 'signpost': signpost, 'tent': tent, 'lookout': lookout, 'stakes': stakes, 'standard': standard,

@@ -1,4 +1,4 @@
-import { ROOM_MODELS } from '../../data/dwellings'
+import { ROOM_ECHO, ROOM_MODELS } from '../../data/dwellings'
 import { depthInside, distanceToPath, gatherHomesteads } from '../../data/homesteads'
 import type { ChestId, InscriptionId } from '../../data/places'
 import { CLIMB } from '../../data/player'
@@ -89,9 +89,14 @@ export interface Room {
   width: number
   depth: number
   height: number
-  furniture: PlacedObject
+  /** 家具。建物と一体なら null */
+  furniture: PlacedObject | null
   /** 炉の火の位置。炉のない建物では null */
   hearth: Vec3 | null
+  /** 壁に掛けた松明の炎の位置 */
+  lamps: Vec3[]
+  /** 残響の強さ */
+  echo: number
   beds: Bed[]
   seats: Perch[]
   /** 建物の模型の名前 */
@@ -132,6 +137,7 @@ interface Parts {
   hearth?: Vec3Tuple
   chimney?: Vec3Tuple
   pulley?: Vec3Tuple
+  lamps?: Vec3Tuple[]
   /** 位置と、体の正面か足の向く角度。寝台は幅も持つ */
   beds?: [...Spot, number][]
   seats?: Spot[]
@@ -221,15 +227,17 @@ function createRoom ({ room }: Placement, { model, position, yaw, scale }: Place
   if (!parts?.room) return []
   const { width, depth, floor, height } = parts.room
   const furniture = room ?? ROOM_MODELS[model]
-  if (!furniture) throw new Error(`部屋の家具が決まっていません: ${model}`)
+  if (furniture === undefined) throw new Error(`部屋の家具が決まっていません: ${model}`)
   const perch = ([x, y, z, turn]: Spot): Perch => ({ position: localToWorld([x * scale, y * scale, z * scale], position, yaw), yaw: yaw + turn })
-  const { beds = [], seats = [] } = PARTS[furniture] ?? {}
+  const { beds = [], seats = [] } = PARTS[furniture ?? model] ?? {}
   return [{
     beds: beds.map(([x, y, z, turn, width]) => ({ ...perch([x, y, z, turn]), width: width * scale })), seats: seats.map(perch),
     house: model, yaw, width: width * scale, depth: depth * scale, height: height * scale,
     center: { ...position, y: position.y + floor * scale },
-    furniture: { model: furniture, position, yaw, scale, solid: SOLIDS[furniture] ?? null, reach: 0 },
-    hearth: parts.hearth ? localToWorld(scaled(parts.hearth, scale), position, yaw) : null
+    furniture: furniture === null ? null : { model: furniture, position, yaw, scale, solid: SOLIDS[furniture] ?? null, reach: 0 },
+    hearth: parts.hearth ? localToWorld(scaled(parts.hearth, scale), position, yaw) : null,
+    lamps: (parts.lamps ?? []).map((lamp) => localToWorld(scaled(lamp, scale), position, yaw)),
+    echo: ROOM_ECHO[model] ?? 0
   }]
 }
 
@@ -446,7 +454,7 @@ export function buildWorldColliders (physics: PhysicsWorld, terrain: Terrain, la
   }
   const { sites, furnishings, masonry, chests, tablets } = layout
   for (const object of [...Object.values(sites).flat(), ...furnishings, ...masonry, ...chests, ...tablets]) addSolid(physics, object)
-  for (const { furniture } of layout.rooms) addSolid(physics, furniture, true)
+  for (const { furniture } of layout.rooms) if (furniture) addSolid(physics, furniture, true)
   for (const tree of layout.trees) {
     const height = forests.colliderHeight * tree.scale
     physics.addCylinder({ x: tree.x, y: tree.y + height / 2, z: tree.z }, forests.trunkRadius * tree.scale, height)

@@ -10,5 +10,7 @@ export const MAP = {
   },
   /** 陰影の強さと、等高線の間隔 (m) */
   shading: 1.5,
-  contour: 4
+  contour: 4,
+  /** これより太い円柱の当たり判定を、塔として丸く描く (m) */
+  towerRadius: 3
 } as const

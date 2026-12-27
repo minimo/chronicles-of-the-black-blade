@@ -63,6 +63,12 @@ export function paintMap (canvas: HTMLCanvasElement, terrain: Terrain, layout: W
       const cos = Math.cos(yaw)
       block(x + (dx! * cos + dz! * sin) * wide, z + (dz! * cos - dx! * sin) * wide, width! * wide, depth! * wide, yaw + turn!)
     }
+    // 円い塔。井戸や木箱などの細い円柱は、小さすぎるので描かない
+    const tower = Math.max(0, ...(solid?.cylinders ?? []).map(([, , , radius]) => radius! * wide))
+    if (tower < MAP.towerRadius) continue
+    context.beginPath()
+    context.arc(at(x), at(z), tower * scale, 0, Math.PI * 2)
+    context.fill()
   }
 }
 

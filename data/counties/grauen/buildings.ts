@@ -168,6 +168,8 @@ export const STRUCTURES: County['sites'] = {
   ],
   /** 谷を守っていた砦の跡 */
   fort: [
+    // 入口を砦の広場の側へ向ける。土台は地面に埋める
+    { ...fort('watchtower', 11, -13, -0.95), sink: 1 },
     fort('standard', -4, 10, 0.4), fort('standard', 7, 8, -0.3), fort('stakes', -9, 13, 0.4), fort('debris', 2, 3), fort('tent', 6, -2, 0.5)
   ],
   /** 神々の武具の破片を奪い合った兵の旗が残る */
@@ -223,9 +225,8 @@ export const FURNISHINGS: County['furnishings'] = [
   { model: 'oldtree', x: -62, z: 116, yaw: 1.6, scale: 2.2, sink: 0.3 }
 ]
 
-/** 砦の跡に残る塔、城壁、門 */
+/** 砦の跡に残る城壁 */
 export const MASONRY: County['masonry'] = [
-  { model: 'tower', x: 161, z: -178, yaw: 0.4, sink: 1 },
   { model: 'curtain', x: 143.5, z: -183, yaw: 0.12, sink: 1 },
   { model: 'curtain', x: 129.5, z: -174, yaw: 1.25, sink: 2.2 }
 ]

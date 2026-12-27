@@ -136,7 +136,7 @@ uv run --no-project --with numpy --with scipy --with soundfile python -I -B tool
 - 主人公の顔は NPC に使わない。住人の体と頭、人型の敵の生成時に `common.npc_mesh` がファイル名とメッシュ名を調べ、`female-knight`、`hero`、主人公に酷似していた旧ケーラの `female-mechanic` を拒否する。初めて使う素材は[同じ照明で主人公と並べて](../art/hero-and-charcoal-burner.png)顔立ちも見比べる
 - 村人の体は、頭と体を別の部品に分けた (`Head_0` と `Material_0`)。頭を載せ替える人は、体に付いている頭を描かない
 - 牛、羊、山羊、鶏: 姿勢をまっすぐに直し、骨を入れ、毛の隙間から向こう側が透けないよう裏地を張った。牛は毛に茶の斑を付けた。立つ、草を食べる、歩く、走る動きは、元の素材になく、すべて計算で作った
-- 建物、柵、女神像の台座、落ちた大盾、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) と、戸、部屋、炉、煙突、見張り台の梯子の位置 (`data/structureParts.json`) も同じ寸法から書き出した。家と納屋は、床、壁、天井の梁、炉のある部屋まで作り、家具は別の部品にした。井戸、畑、作物、囲い、家畜小屋、炭窯、洗い場などの暮らしの道具も、同じ手順で作った。緑青の浮いた青銅の画像は計算で作った
+- 建物、柵、女神像の台座、落ちた大盾、骨などの構造物: 形はスクリプトで組み立て、当たり判定 (`data/structureSolids.json`) と、戸、部屋、炉、煙突、見張り台の梯子の位置 (`data/structureParts.json`) も同じ寸法から書き出した。家と納屋は、床、壁、天井の梁、炉のある部屋まで作り、家具は別の部品にした。砦の見張り塔は、`modular_fort_01` の石塔に入口と矢狭間を切り開き、内壁、螺旋階段、床の梁、中の物を計算で加えた (`watchtower.py`)。井戸、畑、作物、囲い、家畜小屋、炭窯、洗い場などの暮らしの道具も、同じ手順で作った。緑青の浮いた青銅の画像は計算で作った
 - 主人公と略奪者がジャストガードで盾を払う動きは、構えの演技に計算で重ねた。野犬が弾かれてのけぞる動きは、転倒の演技の出だしを使う
 - 野犬の動き: 2つの素材を1つの骨格へ移し替え、脚ごとの歩幅をそろえ、足が地面に埋まらないようにした
 - 樅の木: 枝を撮影した画像を板に貼って組み立て直した。遠景用の1枚絵も同じ木から作った
@@ -222,7 +222,7 @@ blender -b -P tools/assets/build_relics.py -- 素材 変換/relics.glb
 blender -b -P tools/assets/build_drops.py -- public/assets/models/drops.glb
 blender -b -P tools/assets/build_beast.py -- grizzly-bear.glb 素材 変換/beast.glb
 python tools/assets/build_beast_motions.py grizzly-bear.glb 変換/beast.glb public/assets/motions/beast.bin data/beastParts.json
-blender -b -P tools/assets/build_structures.py -- 変換/structures.glb data/structureSolids.json data/structureParts.json   # 家は homes.py、暮らしの道具は homestead.py
+blender -b -P tools/assets/build_structures.py -- 変換/structures.glb data/structureSolids.json data/structureParts.json   # 家は homes.py、暮らしの道具は homestead.py、砦の見張り塔は watchtower.py (外側は public の ruins.glb から取る)
 blender -b -P tools/assets/build_livestock.py -- cow cow.glb 変換/cow.glb   # sheep、goat、chicken も同じ
 python tools/assets/build_livestock_motions.py cow 変換/cow.glb public/assets/motions/cow.bin
 blender -b -P tools/assets/build_furnishings.py -- 素材 変換/furnishings.glb

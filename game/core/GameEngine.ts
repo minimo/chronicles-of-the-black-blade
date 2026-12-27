@@ -549,6 +549,7 @@ export class GameEngine {
       height: position.y,
       woods: this.world.woodsAt(position.x, position.z),
       indoors: this.indoors,
+      roomEcho: roomAt(this.simulation.layout.rooms, position)?.echo ?? 0,
       fires: this.world.fireSounds
     })
   }

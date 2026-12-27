@@ -1,7 +1,10 @@
-/** 部屋に置く家具。建物の名前から引く。Placement の room で、別の部屋に差し替えられる */
-export const ROOM_MODELS: Record<string, string> = {
-  house_a: 'house_a_room', house_b: 'house_b_room', house_c: 'house_c_room', hut: 'hut_room', barn: 'barn_room'
+/** 部屋に置く家具。建物の名前から引く。Placement の room で、別の部屋に差し替えられる。null は、中の物まで建物と一体に作ってあるもの */
+export const ROOM_MODELS: Record<string, string | null> = {
+  house_a: 'house_a_room', house_b: 'house_b_room', house_c: 'house_c_room', hut: 'hut_room', barn: 'barn_room', watchtower: null
 }
+
+/** 中に入ると音が響く建物と、残響の強さ */
+export const ROOM_ECHO: Record<string, number> = { watchtower: 0.34 }
 
 /** 人の住んでいない建物。炉に火がなく、煙も出ない */
 export const ABANDONED: readonly string[] = ['hut']
@@ -34,7 +37,9 @@ export const ROOM = {
   /** 開いた戸口から見える家具を描く、家からの距離 (m) */
   drawDistance: 24,
   /** 炉の火と、それが照らす光。forward は薪の手前へ炎を寄せる距離、reach は炉から部屋の中へ光源を寄せる距離、up は火からの高さ (m) */
-  hearth: { size: 0.62, forward: 0.17, color: 0xffa45e, intensity: 15, distance: 9, flicker: 0.24, reach: 0.75, up: 0.75 }
+  hearth: { size: 0.62, forward: 0.17, color: 0xffa45e, intensity: 15, distance: 9, flicker: 0.24, reach: 0.75, up: 0.75 },
+  /** 壁に掛けた松明。inward は、壁が白く飛ばないよう、炎から部屋の中へ光源を寄せる距離 (m) */
+  lamp: { size: 0.55, color: 0xffa45e, intensity: 22, distance: 9.5, flicker: 0.28, inward: 0.45, up: 0.2 }
 } as const
 
 /** 煙突や炭窯から立つ煙 */
