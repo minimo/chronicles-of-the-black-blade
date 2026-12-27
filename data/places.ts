@@ -45,9 +45,10 @@ export const INSCRIPTIONS: Record<InscriptionId, InscriptionData> = { ...grauen.
 
 export const INTERACTION = {
   /** 物に手が届く距離に加える余裕 (m) と、体の向きから外れてよい角度 (rad) */
-  reach: { chest: 1.75, tablet: 1.8, shrine: 2.3, campfire: 2.6, person: 2.7, item: 1.6 },
+  reach: { chest: 1.75, tablet: 1.8, shrine: 2.3, campfire: 2.6, person: 2.7, climb: 1.6, descend: 1.3, item: 1.6 },
   /** 画面に出す、できることの名前 */
-  labels: { chest: '開ける', tablet: '刻文を読む', shrine: '祈る', campfire: '休む', person: '話す', item: '拾う' },
+  labels: { chest: '開ける', tablet: '刻文を読む', shrine: '祈る', campfire: '休む', person: '話す', climb: '登る', descend: '降りる', item: '拾う' },
+  ladder: '梯子',
   gold: '金貨',
   /** 襲ってくる敵がこれより近ければ、回避と同じボタンでは落とし物を拾わず、回避にする (m) */
   wary: 8,

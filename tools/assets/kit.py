@@ -30,7 +30,7 @@ class Kit:
         self.name = name
         self.rng = np.random.default_rng(seed)
         self.parts = []
-        self.solid = {'boxes': [], 'cylinders': [], 'hulls': []}
+        self.solid = {'boxes': [], 'cylinders': [], 'hulls': [], 'bars': []}
         # 描画と進行へ渡す、煙突や炉の位置、戸、部屋の広さ
         self.points, self.doors, self.room = {}, [], None
         # 人が使う寝台と腰掛け。足元か寝る面の中心と、体の向き
@@ -197,11 +197,26 @@ class Kit:
     def solid_hull(self, points):
         self.solid['hulls'].append([[round(float(x), 3), round(float(z), 3), round(float(-y), 3)] for x, y, z in points])
 
+    def solid_bar(self, a, b, radius):
+        """手すりなどの細い棒。人は止まるが、カメラと視線は遮らず、地面を塞ぐ範囲にも数えない"""
+        self.solid['bars'].append([round(float(v), 3) for x, y, z in (a, b) for v in (x, z, -y)] + [radius])
+
     # ---- 描画と進行へ渡す位置 ----
 
     def mark(self, name, point):
         x, y, z = point
         self.points[name] = [round(float(v), 3) for v in (x, z, -y)]
+
+    def ladder(self, foot, spacing, rungs, lean, grip, top, landing):
+        """登れる梯子。正面 (-Y) から奥へ向かって登る。
+
+        foot は一番下の横木の中央、spacing は横木の上下の間隔、lean は1m登るごとに奥へ寄る長さ、
+        grip は中央から縦木までの幅、top は縦木の上端の高さ、landing は登り切って立つ所"""
+        at = lambda x, y, z: [round(float(v), 3) for v in (x, z, -y)]
+        self.points['ladder'] = {
+            'foot': at(*foot), 'spacing': spacing, 'rungs': rungs, 'lean': round(float(lean), 4), 'grip': grip,
+            'top': round(float(top), 3), 'landing': at(*landing)
+        }
 
     def door(self, model, hinge, turn, swing, width, height):
         """hinge は蝶番の足元。turn は閉じたときの向き (度)、swing は開く向き"""
@@ -299,7 +314,7 @@ def save_solids(path, kits):
 
 
 def save_parts(path, kits):
-    """戸、部屋、炉、煙突、寝台、腰掛けの位置を書き出す"""
+    """戸、部屋、炉、煙突、寝台、腰掛け、梯子の位置を書き出す"""
     table = {}
     for k in kits:
         entry = {**({'doors': k.doors} if k.doors else {}), **({'room': k.room} if k.room else {}), **({'beds': k.beds} if k.beds else {}), **({'seats': k.seats} if k.seats else {}), **k.points}

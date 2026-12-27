@@ -352,13 +352,19 @@ def tent():
 
 
 def lookout():
-    """丸太を組んだ見張り台"""
+    """丸太を組んだ見張り台。正面の梯子で上の床へ登れる"""
     k = Kit('lookout', 41)
     h = 4.3
+    floor = h + 0.15
+    # 雨よけの皮の高さ。立った人の後ろへカメラが引けるだけ、頭上を空ける。u と v は、中央を 0、縁を 1 とする位置
+    cover = lambda u, v: h + 3.1 - 0.22 * (u ** 2 + v ** 2) - 0.09 * np.sin(u * 3) * np.sin(v * 3) + v * 0.12
+    # 柱は上へ行くほど内へ寄り、皮のすぐ下まで届く
+    post = lambda z: 1.45 - 0.35 * (z + 0.6) / (h + 2.35)
     for a in (-1, 1):
         for b in (-1, 1):
-            k.log((a * 1.45, b * 1.45, -0.6), (a * 1.1, b * 1.1, h + 1.75), 0.13, segments=9, taper=0.8)
-            k.solid_cylinder((a * 1.3, b * 1.3, -0.4), 0.18, h + 1.6)
+            crown = float(cover(a * 0.69, b * 0.69)) - 0.08
+            k.log((a * 1.45, b * 1.45, -0.6), (a * post(crown), b * post(crown), crown), 0.13, segments=9, taper=0.8)
+            k.solid_cylinder((a * 1.3, b * 1.3, -0.4), 0.18, crown + 0.4)
         for z0, z1 in ((0.3, 2.1), (2.2, 4.0)):
             w0, w1 = 1.45 - z0 * 0.058, 1.45 - z1 * 0.058
             k.log((a * w0, -w0, z0), (a * w1, w1, z1), 0.05)
@@ -367,22 +373,38 @@ def lookout():
             w = 1.45 - z * 0.058 + 0.2
             k.log((a * (w - 0.2), -w, z), (a * (w - 0.2), w, z), 0.075)
             k.log((-w, a * (w - 0.2), z + 0.1), (w, a * (w - 0.2), z + 0.1), 0.075)
-        k.log((a * 1.14, -1.35, h + 0.95), (a * 1.14, 1.35, h + 0.95), 0.05)
-        if a > 0:
-            k.log((-1.35, a * 1.14, h + 0.95), (1.35, a * 1.14, h + 0.95), 0.05)
+    # 手すり。正面は、梯子から上がる所だけを空ける
+    rail, gap = h + 0.95, 0.5
+    for a, b in (
+        ((-1.14, -1.35), (-1.14, 1.35)), ((1.14, -1.35), (1.14, 1.35)), ((-1.35, 1.14), (1.35, 1.14)),
+        ((-1.35, -1.14), (-gap, -1.14)), ((gap, -1.14), (1.35, -1.14))
+    ):
+        k.log((*a, rail), (*b, rail), 0.05)
+        k.solid_bar((*a, rail), (*b, rail), 0.05)
+    for a in (-gap, gap):
+        k.log((a, -1.14, floor - 0.05), (a, -1.14, rail + 0.06), 0.05, segments=8)
     for i in range(9):
         k.box('planks', (-1.42 + (i + 0.5) * 2.84 / 9, 0, h + 0.12), (2.84 / 9 - 0.02, 2.9, 0.06), grain=1)
-    for a in (-0.28, 0.28):
-        k.log((a, -2.15, -0.3), (a, -1.42, h + 0.8), 0.045)
-    for i in range(13):
-        t = (i + 1) / 14
-        k.log((-0.36, -2.15 + 0.73 * t, -0.3 + (h + 1.1) * t), (0.36, -2.15 + 0.73 * t, -0.3 + (h + 1.1) * t), 0.026, segments=6, rows=2)
+    k.solid_box((0, 0, floor - 0.1), (2.9, 2.9, 0.2))
+    # 梯子。縦木を床より高く伸ばし、上り下りするときの手掛かりにする
+    lean, grip, spacing, rungs = 0.73 / 5.4, 0.3, 0.28, 16
+    side = lambda x, z: (x, -2.15 + (z + 0.3) * lean, z)
+    top, lowest = h + 1.3, floor - 0.05 - spacing * (rungs - 1)
+    for a in (-grip, grip):
+        k.log(side(a, -0.3), side(a, top), 0.045)
+        k.solid_bar(side(a, 0.1), side(a, floor - 0.2), 0.045)
+    for i in range(rungs):
+        z = lowest + spacing * i
+        k.log(side(-grip - 0.07, z), side(grip + 0.07, z), 0.026, segments=6, rows=2)
+    k.ladder(side(0, lowest), spacing, rungs, lean, grip, top, (0, -0.8, floor))
     u, v = np.meshgrid(np.linspace(-1, 1, 16), np.linspace(-1, 1, 16))
-    z = h + 2.05 - 0.22 * (u ** 2 + v ** 2) - 0.09 * np.sin(u * 3) * np.sin(v * 3) + v * 0.12
-    grid = np.stack([u * 1.55, v * 1.55, z], -1)
+    grid = np.stack([u * 1.55, v * 1.55, cover(u, v)], -1)
     k.surface('hide', grid, np.stack([u, v], -1))
     k.surface('hide', grid - [0, 0, 0.015], np.stack([u, v], -1), True)
-    k.solid_box((0, 0, h + 0.1), (2.9, 2.9, 0.2))
+    # 1つの凸包にすると、垂れた四隅の高さまで塞がってしまうので、反りに沿って分ける
+    for i in range(0, 15, 5):
+        for j in range(0, 15, 5):
+            k.solid_hull([p + [0, 0, shift] for p in grid[i:i + 6:5, j:j + 6:5].reshape(-1, 3) for shift in (0, -0.03)])
     return k
 
 

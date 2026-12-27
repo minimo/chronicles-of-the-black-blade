@@ -1,11 +1,13 @@
 import { ROOM_MODELS } from '../../data/dwellings'
 import { depthInside, distanceToPath, gatherHomesteads } from '../../data/homesteads'
 import type { ChestId, InscriptionId } from '../../data/places'
+import { CLIMB } from '../../data/player'
 import rockHulls from '../../data/rockHulls.json'
 import structureParts from '../../data/structureParts.json'
 import structureSolids from '../../data/structureSolids.json'
 import { WORLD, type BlockSpec, type Placement, type RampSpec, type Solid } from '../../data/world'
 import { createRandom, lerp, localToWorld, wrapAngle } from '../core/math'
+import type { Ladder } from '../systems/ladder'
 import type { PhysicsWorld } from '../systems/PhysicsWorld'
 import type { Vec3, Vec3Tuple } from '../types'
 import type { Terrain } from './Terrain'
@@ -113,6 +115,7 @@ export interface WorldLayout {
   /** 煙の出る所 */
   chimneys: { model: string, position: Vec3 }[]
   wells: Well[]
+  ladders: Ladder[]
   footprints: Footprint[]
 }
 
@@ -132,6 +135,8 @@ interface Parts {
   /** 位置と、体の正面か足の向く角度。寝台は幅も持つ */
   beds?: [...Spot, number][]
   seats?: Spot[]
+  /** 正面から奥へ登る梯子。foot は一番下の横木、landing は登り切って立つ所 */
+  ladder?: { foot: Vec3Tuple, spacing: number, rungs: number, lean: number, grip: number, top: number, landing: Vec3Tuple }
 }
 const PARTS = structureParts as unknown as Record<string, Parts | undefined>
 /** 後から足した物や畑の周りで、木と岩を取り除く幅 (m) */
@@ -169,16 +174,18 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
     paths.every((path) => distanceToPath(path, spot.x, spot.z) > YARD_MARGIN)
   const buildings = Object.entries(county.sites).flatMap(([name, list]) => list.map((spec, i) => ({ spec, placed: sites[name]![i]! })))
   const rooms = buildings.flatMap(({ spec, placed }) => createRoom(spec, placed))
+  const placed = [...buildings.map(({ placed }) => placed), ...late]
   const random = createRandom(county.rocks.seed)
   return {
     blocks, furnishings, idols, masonry, chests, tablets, rooms,
     sites: { ...sites, ...yards },
-    doorways: [...buildings.map(({ placed }) => placed), ...late].flatMap(createDoorway),
-    wells: [...buildings.map(({ placed }) => placed), ...late].flatMap(({ model, position, yaw, scale }) => {
+    doorways: placed.flatMap(createDoorway),
+    ladders: placed.flatMap((object) => createLadder(terrain, object)),
+    wells: placed.flatMap(({ model, position, yaw, scale }) => {
       const pulley = PARTS[model]?.pulley
       return pulley ? [{ position, yaw, pulley: localToWorld(scaled(pulley, scale), position, yaw) }] : []
     }),
-    chimneys: [...buildings.map(({ placed }) => placed), ...late].flatMap(({ model, position, yaw, scale }) => {
+    chimneys: placed.flatMap(({ model, position, yaw, scale }) => {
       const chimney = PARTS[model]?.chimney
       return chimney ? [{ model, position: localToWorld(scaled(chimney, scale), position, yaw) }] : []
     }),
@@ -235,6 +242,20 @@ function createDoorway ({ model, position, yaw, scale }: PlacedObject): Doorway[
   const middles = leaves.map((leaf) => localToWorld([leaf.width / 2, 0, 0], leaf.position, leaf.yaw))
   const mean = (axis: 'x' | 'y' | 'z') => middles.reduce((sum, point) => sum + point[axis], 0) / middles.length
   return [{ center: { x: mean('x'), y: mean('y'), z: mean('z') }, leaves }]
+}
+
+function createLadder (terrain: Terrain, { model, position, yaw, scale }: PlacedObject): Ladder[] {
+  const ladder = PARTS[model]?.ladder
+  if (!ladder) return []
+  const foot = localToWorld(scaled(ladder.foot, scale), position, yaw)
+  // 登る人は、正面から奥を向く
+  const heading = wrapAngle(yaw + Math.PI)
+  const front = localToWorld([0, 0, -CLIMB.approach], foot, heading)
+  return [{
+    foot, yaw: heading, spacing: ladder.spacing * scale, rungs: ladder.rungs, lean: ladder.lean, grip: ladder.grip * scale,
+    top: (ladder.top - ladder.foot[1]) * scale, ground: terrain.heightAt(front.x, front.z) - foot.y,
+    landing: { height: (ladder.landing[1] - ladder.foot[1]) * scale, depth: (ladder.foot[2] - ladder.landing[2]) * scale }
+  }]
 }
 
 /** 位置が部屋の中にあれば、その部屋を返す */
@@ -452,4 +473,5 @@ function addSolid (physics: PhysicsWorld, { model, position, yaw, scale, solid }
     physics.addCylinder(at(x!, y!, z!), radius! * scale, height! * scale, thin)
   }
   for (const hull of solid.hulls ?? []) physics.addConvexHull(transformPoints(hull, position, yaw, scale))
+  for (const [x0, y0, z0, x1, y1, z1, radius] of solid.bars ?? []) physics.addBar(at(x0!, y0!, z0!), at(x1!, y1!, z1!), radius! * scale)
 }

@@ -83,6 +83,11 @@ export class Skeleton {
     return out.copy(this.restRotations[bone]!).invert().premultiply(this.rotations[bone]!)
   }
 
+  /** 基準姿勢からの回り方で、骨の向きを決める。turnOf の逆 */
+  setTurn (pose: Pose, bone: number, turn: Quaternion): void {
+    this.setRotation(pose, bone, this.endRotation.copy(turn).multiply(this.restRotations[bone]!))
+  }
+
   /** 骨の向きを直接決める。呼んだ後に update すると子の位置も変わる */
   setRotation (pose: Pose, bone: number, rotation: Quaternion): void {
     const { parent } = this.motions.bones[bone]!

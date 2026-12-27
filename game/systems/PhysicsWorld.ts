@@ -50,6 +50,21 @@ export class PhysicsWorld {
     this.raw.createCollider(desc)
   }
 
+  /** 手すりなどの細い棒。人は止まるが、カメラと視線は遮らない */
+  addBar (from: Vec3, to: Vec3, radius: number): void {
+    const along = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }
+    const length = Math.hypot(along.x, along.y, along.z)
+    // +Y を棒の向きへ回す。真下を向く棒は、両端を入れ替えて渡す
+    const w = 1 + along.y / length
+    const scale = 1 / Math.hypot(along.z / length, along.x / length, w)
+    this.raw.createCollider(
+      RAPIER.ColliderDesc.capsule(length / 2, radius)
+        .setTranslation((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2)
+        .setRotation({ x: (along.z / length) * scale, y: 0, z: (-along.x / length) * scale, w: w * scale })
+        .setCollisionGroups(THIN_FILTER)
+    )
+  }
+
   addConvexHull (points: Float32Array): void {
     const desc = RAPIER.ColliderDesc.convexHull(points)
     if (!desc) throw new Error('凸包コライダーを生成できませんでした')

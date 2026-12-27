@@ -1,12 +1,13 @@
 import { ATTACKS, PLAYER_COMBAT as COMBAT, type AttackId } from '../../data/combat'
 import { MAGIC, SPELL_ORDER, SPELLS, type SpellId } from '../../data/magic'
 import { INTERACTION } from '../../data/places'
-import { PLAYER } from '../../data/player'
+import { CLIMB, PLAYER } from '../../data/player'
 import { clamp, lerp, localToWorld, moveToward, smoothstep, wrapAngle } from '../core/math'
 import { bladeSegment, DODGE_TRAVEL, sampleAdvance, sampleLeapHeight, type BladeContact, type BladeSegment } from '../systems/attackMotion'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Gesture } from '../systems/interactions'
 import { Inventory } from '../systems/Inventory'
+import { climberPosition, stationTime, topStation, type Ladder, type LadderPose } from '../systems/ladder'
 import type { PhysicsWorld } from '../systems/PhysicsWorld'
 import type { GameAction, Vec3 } from '../types'
 import { CharacterBody } from './CharacterBody'
@@ -52,7 +53,7 @@ export interface Interaction {
 
 export type PlayerAction =
   | 'move' | 'draw' | 'sheathe' | 'attack' | 'guard' | 'guardHit' | 'guardBreak' | 'deflect' | 'reel'
-  | 'dodge' | 'drink' | 'cast' | 'interact' | 'hurt' | 'dead'
+  | 'dodge' | 'drink' | 'cast' | 'interact' | 'climb' | 'hurt' | 'dead'
 
 export interface PlayerPose {
   position: Vec3
@@ -75,6 +76,19 @@ export interface PlayerPose {
   wantsMove: boolean
   /** 体の向きから見た、進む向き (rad)。左が正。ガード中の移動以外では 0 */
   moveAngle: number
+  /** 手足を掛けている梯子。梯子の前へ歩み寄る間と、上り下りしていない間は null */
+  climb?: LadderPose | null
+}
+
+/** 梯子の上り下りの途中 */
+interface Climb extends LadderPose {
+  previousStation: number
+  /** 上りなら 1、下りなら -1。横木の間で入力が途切れても、次の横木まではこの向きへ動く */
+  direction: number
+  /** 梯子の前に立ち、手足を掛け始めたか */
+  mounted: boolean
+  /** 乗り始めたときから続いている、逆向きの入力。いったん離すまでは無視する */
+  stale: number | null
 }
 
 export type HitResult = 'ignored' | 'evaded' | 'deflected' | 'guarded' | 'broken' | 'hurt' | 'dead'
@@ -136,6 +150,7 @@ export class Player {
   private gesture: Gesture = 'touch'
   private touchYaw = 0
   private touch: (() => void) | null = null
+  private climbing: Climb | null = null
   private sinceStaminaUse = Infinity
   private invulnerable = 0
 
@@ -217,6 +232,7 @@ export class Player {
   hold (): void {
     this.body.beginStep()
     this.previousActionTime = this.actionTime
+    if (this.climbing) this.climbing.previousStation = this.climbing.station
   }
 
   /** 固定タイムステップごとに、物理演算の更新前に呼ぶ */
@@ -282,6 +298,7 @@ export class Player {
     this.actionTime = 0
     this.previousActionTime = 0
     this.yawRate = 0
+    this.climbing = null
     if (action !== 'guard') return
     // 走りながら構えたら、その勢いから滑らかに減速する
     this.guardX = Math.sin(this.body.yaw) * this.moveSpeed
@@ -362,6 +379,9 @@ export class Player {
         if (time >= duration || (time >= touchAt + INTERACTION.releaseAfter && this.wantsMove)) this.finish()
         break
       }
+      case 'climb':
+        this.tryLetGo()
+        break
       case 'guardBreak':
         if (time >= COMBAT.guard.breakDuration) this.finish()
         break
@@ -484,14 +504,89 @@ export class Player {
     this.buffer = null
     if (!interaction) return false
     if (!interaction.gesture) {
+      const before = this.currentAction
       interaction.act()
-      return false
+      return this.currentAction !== before
     }
     this.gesture = interaction.gesture
     this.touchYaw = interaction.yaw
     this.touch = interaction.act
     this.begin('interact')
     return true
+  }
+
+  // ---- 梯子 ----
+
+  /** 梯子の前へ歩み寄り、上るか下り始める。descending なら、上の床から下りる */
+  startClimb (ladder: Ladder, descending: boolean): void {
+    const station = descending ? topStation(ladder) : 0
+    this.begin('climb')
+    this.climbing = { ladder, station, previousStation: station, direction: descending ? -1 : 1, mounted: false, stale: null }
+  }
+
+  /** 回避の操作で手を離し、飛び降りる。乗り降りの途中では離さない */
+  private tryLetGo (): void {
+    const { climbing } = this
+    if (!climbing || this.buffer?.action !== 'dodge') return
+    this.buffer = null
+    const { ladder, station, mounted } = climbing
+    if (!mounted || station < 1 || station > topStation(ladder) - 1) return
+    this.finish()
+    this.leave(ladder)
+  }
+
+  /** 梯子に引っかからずに落ちるよう、手前へ離れる */
+  private leave ({ yaw }: Ladder): void {
+    this.body.addImpulse(-Math.sin(yaw) * CLIMB.letGo, -Math.cos(yaw) * CLIMB.letGo)
+  }
+
+  /** 前へ倒すと上り、後ろへ倒すと下りる。カメラの向きには左右されない */
+  private climb (dt: number, climbing: Climb, intent: PlayerIntent): void {
+    const { body } = this
+    const { ladder } = climbing
+    const { speed, turnRate, patience } = CLIMB.walk
+    let wish = Math.abs(intent.y) > CLIMB.input ? Math.sign(intent.y) : 0
+    body.turnToward(ladder.yaw, turnRate * dt)
+    this.moveSpeed = 0
+
+    if (!climbing.mounted) {
+      const goal = climberPosition(ladder, climbing.station)
+      const dx = goal.x - body.position.x
+      const dz = goal.z - body.position.z
+      const distance = Math.hypot(dx, dz)
+      if (distance > 0.03 || Math.abs(wrapAngle(ladder.yaw - body.yaw)) > 0.05) {
+        if (this.actionTime > patience) return this.finish()
+        const ratio = Math.min(speed, distance / dt) / (distance || 1)
+        return body.move(dt, dx * ratio, dz * ratio)
+      }
+      climbing.mounted = true
+      climbing.stale = wish === -climbing.direction ? wish : null
+    }
+
+    if (wish !== climbing.stale) climbing.stale = null
+    else wish = 0
+    climbing.previousStation = climbing.station
+    climbing.station = this.nextStation(dt, climbing, wish)
+    const goal = climberPosition(ladder, climbing.station)
+    goal.y += PLAYER.controller.offset
+    body.glide(dt, goal)
+    if (climbing.station === 0 || climbing.station === topStation(ladder)) this.finish()
+  }
+
+  /** 横木に手足を掛け終えた所でだけ止まる */
+  private nextStation (dt: number, climbing: Climb, wish: number): number {
+    const { ladder, station } = climbing
+    const last = topStation(ladder)
+    if (wish !== 0) climbing.direction = wish
+    const { direction } = climbing
+    const resting = Number.isInteger(station) && station > 0 && station < last
+    if (resting && wish === 0) return station
+    const next = direction > 0 ? Math.floor(station) + 1 : Math.ceil(station) - 1
+    const remaining = Math.abs(next - station)
+    const step = dt / stationTime(ladder, station, direction)
+    if (step < remaining) return clamp(station + direction * step, 0, last)
+    // 続けて上り下りするときは、横木の所でつかえないよう、余った時間も進める
+    return clamp(wish !== 0 && next > 0 && next < last ? next + direction * (step - remaining) : next, 0, last)
   }
 
   private get wantsLightAttack (): boolean {
@@ -642,6 +737,10 @@ export class Player {
       case 'interact':
         body.turnToward(this.touchYaw, INTERACTION.turnRate * dt)
         this.advance(dt, body.yaw, 0)
+        return
+
+      case 'climb':
+        if (this.climbing) this.climb(dt, this.climbing, intent)
         return
 
       case 'guard':
@@ -848,7 +947,9 @@ export class Player {
     }
     this.health = Math.max(0, this.health - taken * this.inventory.damageScale)
     this.buffer = null
-    recoil(COMBAT.hurt.knockback)
+    // 梯子の上で背中を斬られても、梯子へ押し付けられずに落ちる
+    if (this.climbing?.mounted) this.leave(this.climbing.ladder)
+    else recoil(COMBAT.hurt.knockback)
     if (this.health <= 0) {
       this.begin('dead')
       return 'dead'
@@ -868,6 +969,7 @@ export class Player {
 
   /** 前回と今回の更新結果を補間した、描画用の姿勢 */
   getPose (alpha: number): PlayerPose {
+    const { climbing } = this
     return {
       position: this.body.positionAt(alpha),
       yaw: this.body.yawAt(alpha),
@@ -883,7 +985,8 @@ export class Player {
       gesture: this.gesture,
       armed: this.armed,
       inCombat: this.inCombat,
-      wantsMove: this.wantsMove
+      wantsMove: this.wantsMove,
+      climb: climbing?.mounted ? { ladder: climbing.ladder, station: lerp(climbing.previousStation, climbing.station, alpha) } : null
     }
   }
 

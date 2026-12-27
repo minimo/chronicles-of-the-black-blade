@@ -12,6 +12,8 @@ export const SIMULATION = {
   respawnDistance: 60,
   /** 命中を調べる敵の範囲 (m) */
   combatDistance: 16,
+  /** 足場に立つ主人公が、地面からも敵からもこれより高ければ、剣や牙で戦う敵は届かないとみなし、攻撃せずに待つ (m) */
+  strikeHeight: 2.6,
   /** 倒れてから結果画面を出すまでの時間 (秒) */
   defeatDelay: 1.9
 } as const

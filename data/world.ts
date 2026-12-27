@@ -62,6 +62,8 @@ export interface Solid {
   /** [中心 x, y, z, 半径, 高さ] */
   cylinders?: readonly (readonly number[])[]
   hulls?: readonly (readonly Vec3Tuple[])[]
+  /** 手すりや梯子の縦木。[端 x, y, z, もう一方の端 x, y, z, 半径]。人は止まるが、カメラと視線は遮らず、地面を塞ぐ範囲にも数えない */
+  bars?: readonly (readonly number[])[]
 }
 
 /** どの郡でも同じ値。郡ごとの配置は data/counties にある */

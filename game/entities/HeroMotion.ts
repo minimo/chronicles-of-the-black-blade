@@ -2,6 +2,7 @@ import type { Vector3 } from 'three'
 import { HERO_ANIMATION as ANIMATION } from '../../data/heroAnimation'
 import { DirectionalWalk, type Leg } from '../animation/DirectionalWalk'
 import { Inertia } from '../animation/Inertia'
+import { LadderClimb } from '../animation/LadderClimb'
 import { Locomotion } from '../animation/Locomotion'
 import type { MotionSet } from '../animation/MotionSet'
 import { Pose, type BoneMask } from '../animation/Pose'
@@ -10,6 +11,7 @@ import type { Skeleton } from '../animation/Skeleton'
 import { StanceStep } from '../animation/StanceStep'
 import { StanceTurn } from '../animation/StanceTurn'
 import { damp, smoothstep, wrapAngle } from '../core/math'
+import { HANDS } from './heroRig'
 import type { PlayerPose } from './Player'
 
 /** 魔術と、物に触れる動作の演技の名前 */
@@ -33,6 +35,7 @@ export class HeroMotion {
   private readonly guardStep: StanceStep
   private readonly guardTurn: StanceTurn
   private readonly sweep: ShieldSweep
+  private readonly ladder: LadderClimb
   /** 直前のコマで見えていた両足の位置と、構えて止まったときの両足の位置 */
   private readonly feet: Vector3[]
   private readonly guardStance: Vector3[]
@@ -72,6 +75,7 @@ export class HeroMotion {
     this.guardStep = new StanceStep(skeleton, this.legs, ANIMATION.guardStep)
     this.guardTurn = new StanceTurn(skeleton, this.legs, ANIMATION.guardTurn)
     this.sweep = new ShieldSweep(motions, skeleton, ANIMATION.deflect)
+    this.ladder = new LadderClimb(motions, skeleton, [HANDS.left, HANDS.right], ANIMATION.climb)
     skeleton.update(motions.sample('guard', 0, this.layer))
     this.guardStance = this.legs.map(({ end }) => skeleton.positions[end]!.clone())
     this.feet = this.guardStance.map((position) => position.clone())
@@ -145,7 +149,9 @@ export class HeroMotion {
       if (this.guardWalking) return { key: GUARD_WALK, duration: blend.guardWalk }
       return { key: GUARD_STAND, duration: this.key === GUARD_WALK ? blend.guardSettle : blend.guard }
     }
-    if (action !== 'move') return { key: `${action}/${armed && action !== 'draw' && action !== 'sheathe'}`, duration: blend[action] }
+    if (state.climb) return { key: 'climb', duration: blend.climb }
+    // 梯子の前へ歩み寄る間は、ふだんの歩きを使う
+    if (action !== 'move' && action !== 'climb') return { key: `${action}/${armed && action !== 'draw' && action !== 'sheathe'}`, duration: blend[action] }
     if (this.landing) return { key: `land/${this.landing.clip}`, duration: blend.land }
     if (this.stopping < Infinity) return { key: 'stop', duration: blend.stop }
     const moving = state.speed > ANIMATION.movingSpeed
@@ -206,6 +212,12 @@ export class HeroMotion {
         pose.blend(layer, 1 - moving).blend(layer, 1, this.upperBody)
         return
       }
+      case 'climb':
+        if (state.climb) {
+          motions.sample('idle', this.locomotion.idleTime, pose)
+          this.ladder.apply(pose, state.climb, state.position, state.yaw)
+        } else this.composeMove(dt, state, false)
+        return
       default:
         this.composeMove(dt, state, state.armed)
     }

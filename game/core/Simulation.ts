@@ -34,13 +34,14 @@ import { resolveCombat } from '../systems/CombatSystem'
 import { Campfire, Conversation, Reading, Slumber, type Dialogue } from '../systems/conversation'
 import { Drops, type Drop } from '../systems/Drops'
 import { findSpot, reachOf, type Spot } from '../systems/interactions'
+import type { Ladder } from '../systems/ladder'
 import { PhysicsWorld } from '../systems/PhysicsWorld'
 import { Projectiles } from '../systems/Projectiles'
 import { SAVE_VERSION, type SaveData } from '../systems/saveData'
 import type { GameAction, Vec3 } from '../types'
 import { Terrain } from '../world/Terrain'
 import { buildWorldColliders, createWorldLayout, type WorldLayout } from '../world/worldLayout'
-import { createRandom, wrapAngle } from './math'
+import { createRandom, localToWorld, wrapAngle } from './math'
 
 /** 進行の側から、画面や保存の仕組みへ頼むこと */
 export interface SimulationHost {
@@ -181,7 +182,24 @@ export class Simulation {
         this.host?.converse(new Conversation(villager.id, adventure, villager.phase !== 'day'))
       }
     }))
-    return [...chests, ...tablets, ...shrines, ...campfires, ...people]
+    return [...chests, ...tablets, ...shrines, ...campfires, ...people, ...layout.ladders.flatMap((ladder) => this.createLadderSpots(ladder))]
+  }
+
+  /** 梯子の下と、登り切った床の縁 */
+  private createLadderSpots (ladder: Ladder): Spot[] {
+    const { foot, yaw, ground, lean, landing } = ladder
+    const below = localToWorld([0, ground, 0], foot, yaw)
+    const above = localToWorld([0, landing.height, lean * landing.height], foot, yaw)
+    /** 主人公が梯子の手前側にいるか。裏側からは登れない */
+    const inFront = () => {
+      const { x, z } = this.player.body.position
+      return (x - foot.x) * Math.sin(yaw) + (z - foot.z) * Math.cos(yaw) < -this.player.body.radius
+    }
+    const spot = { name: INTERACTION.ladder, gesture: null }
+    return [
+      { ...spot, kind: 'climb', reach: reachOf('climb'), position: () => below, available: inFront, act: () => this.player.startClimb(ladder, false) },
+      { ...spot, kind: 'descend', reach: reachOf('descend'), position: () => above, available: () => true, act: () => this.player.startClimb(ladder, true) }
+    ]
   }
 
   /** 落とし物を拾う。持ち切れなければ、地面に残る */
@@ -405,11 +423,13 @@ export class Simulation {
   }
 
   private updateEnemies (dt: number, target: Vec3 | null): void {
-    const { activeDistance, respawnDistance } = SIMULATION
+    const { activeDistance, respawnDistance, strikeHeight } = SIMULATION
     const attackers = new Map<string, number>()
     const countOf = (kind: string) => attackers.get(kind) ?? 0
     for (const { kind, attacking } of this.enemies) if (attacking) attackers.set(kind, countOf(kind) + 1)
     const playerSwinging = this.player.action === 'attack'
+    // 坂の上なら歩いて届くので、地面から離れた足場の上にいるときだけを、高い所とみなす
+    const aloft = target !== null && target.y - this.terrain.heightAt(target.x, target.z) > strikeHeight
     this.enemies.forEach((enemy, i) => {
       const distance = this.distanceTo(enemy)
       const far = distance > respawnDistance
@@ -418,7 +438,9 @@ export class Simulation {
       if (distance > activeDistance || !enemy.present) enemy.rest(dt)
       else {
         const wasAttacking = enemy.attacking
-        enemy.update(dt, { player: target, mayAttack: countOf(enemy.kind) < enemy.simultaneous, playerSwinging })
+        // 高い所にいる主人公へは、塊を飛ばす亡霊と、同じ高さにいる敵だけが攻撃する
+        const reaches = !aloft || enemy.kind === 'wraith' || target.y - enemy.body.position.y < strikeHeight
+        enemy.update(dt, { player: target, mayAttack: reaches && countOf(enemy.kind) < enemy.simultaneous, playerSwinging })
         if (!wasAttacking && enemy.attacking) attackers.set(enemy.kind, countOf(enemy.kind) + 1)
       }
       if (enemy.readyToRespawn && belongs && far) enemy.respawn()
@@ -466,7 +488,8 @@ export class Simulation {
     }
     if (player.alive) {
       const { position: { x, z }, radius } = player.body
-      const own = { body: player.body, circles: [{ x, z, radius }], movable: true }
+      // 梯子につかまっている間は、押されても動かない
+      const own = { body: player.body, circles: [{ x, z, radius }], movable: player.action !== 'climb' }
       // 大きな獣の体は、すり抜けも飛び越えもできない
       if (passing) bodies.filter(({ movable }) => !movable).forEach((other) => pushApart(own, other))
       else bodies.push(own)
@@ -574,6 +597,8 @@ interface Occupant {
 
 function pushApart (a: Occupant, b: Occupant): void {
   if (!a.movable && !b.movable) return
+  // 見張り台の上と下のように、高さの離れた相手とは重ならない
+  if (a.body.position.y > b.body.position.y + b.body.height || b.body.position.y > a.body.position.y + a.body.height) return
   // 最も深く重なっている所だけを解く
   let deepest = 0
   let nx = 1

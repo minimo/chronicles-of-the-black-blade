@@ -1,5 +1,5 @@
 import {
-  Color, CylinderGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry, type BufferGeometry, type Material, type Object3D
+  Color, CylinderGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry, type Material, type Object3D
 } from 'three'
 import { ARMOR_LOOKS, BLADE_LOOKS, UNARMORED_LOOK } from '../../data/heroLooks'
 import type { ItemId } from '../../data/items'
@@ -21,6 +21,11 @@ export interface HeroRig {
   flask: Group
 }
 
+/** 握った手の、握りの中心、柄の向き、指の付け根の向き。基準姿勢で手首から測った値 */
+export const HANDS = {
+  left: { grip: new Vector3(-0.0067, -0.0893, 0.0112), handle: new Vector3(0, 0, 1), finger: new Vector3(0.24, -0.96, 0.12).normalize() },
+  right: { grip: new Vector3(0.0134, -0.0909, 0.0114), handle: new Vector3(0, 0, 1), finger: new Vector3(-0.24, -0.96, 0.12).normalize() }
+}
 /** 剣の原点から握りの中心までの高さ (m)。拳が鍔のすぐ下に接する位置。負の側に鍔と刃がある */
 export const SWORD_GRIP = -0.015
 /** 剣の素材の刃と柄を、当たり判定の長さへ合わせる倍率 */

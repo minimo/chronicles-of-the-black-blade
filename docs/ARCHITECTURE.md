@@ -9,10 +9,10 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 | --- | --- |
 | `game/core` | 進行 (`Simulation`)、エンジン本体、画面へ渡す内容 (`snapshots`)、ブラウザへの保存 (旅は `SaveStore`、設定は `SettingsStore`)、固定ステップ、イベント、数学関数 |
 | `game/input` | 入力機器をアクションへ変換。機器ごとに `InputSource` を実装し (`KeyboardMouseInput`, `GamepadInput`)、`CombinedInput` で1つにまとめる |
-| `game/systems` | 物理ワールド、追従カメラ (`FollowCamera`)、攻撃の軌道、命中判定、魔力の弾 (敵は `Projectiles`、主人公は `Bolts`)、音の入口 (`SoundSystem`)、コントローラーの震え (`rumble`)。旅の進み (`Adventure`) と、その部品の所持品 (`Inventory`)、依頼 (`QuestLog`)、均衡 (`CosmicBalance`)、会話と商店 (`conversation`)、触れられる物 (`interactions`)、地面に落ちた物 (`Drops`)、保存の形式 (`saveData`)。世界の時刻 (`Clock`) |
+| `game/systems` | 物理ワールド、追従カメラ (`FollowCamera`)、攻撃の軌道、命中判定、魔力の弾 (敵は `Projectiles`、主人公は `Bolts`)、梯子の上の体と手足の位置 (`ladder`)、音の入口 (`SoundSystem`)、コントローラーの震え (`rumble`)。旅の進み (`Adventure`) と、その部品の所持品 (`Inventory`)、依頼 (`QuestLog`)、均衡 (`CosmicBalance`)、会話と商店 (`conversation`)、触れられる物 (`interactions`)、地面に落ちた物 (`Drops`)、保存の形式 (`saveData`)。世界の時刻 (`Clock`) |
 | `game/ai` | 敵の知覚と障害物回避、住人の道を探す `PathFinder` |
 | `game/audio` | 音の出口と残響 (`SoundStage`)、録音の再生 (`SoundBank`)、風と焚き火 (`Ambience`)、曲 (`Music`) |
-| `game/animation` | 動きのファイルの再生 (`MotionSet`)、姿勢の混合 (`Pose`)、歩行 (`Locomotion`)、向きを保った歩行 (`DirectionalWalk`)、足の踏み替え (`StanceStep`、向き直るときは `StanceTurn`)、切り替え (`Inertia`)、骨の計算と IK (`Skeleton`)、接地の検出 (`FootSensor`)、坂への足の合わせ (`GroundFit`)、モデルへの書き込み (`SkinnedModel`)。主人公とすべての敵で共用する |
+| `game/animation` | 動きのファイルの再生 (`MotionSet`)、姿勢の混合 (`Pose`)、歩行 (`Locomotion`)、向きを保った歩行 (`DirectionalWalk`)、足の踏み替え (`StanceStep`、向き直るときは `StanceTurn`)、切り替え (`Inertia`)、骨の計算と IK (`Skeleton`)、接地の検出 (`FootSensor`)、坂への足の合わせ (`GroundFit`)、梯子に掛かる姿勢 (`LadderClimb`)、モデルへの書き込み (`SkinnedModel`)。主人公とすべての敵で共用する |
 | `game/entities` | 主人公 (`Player`)、敵に共通の状態機械 (`EnemyBase`) と種類ごとの戦い方 (`Hound`, `Marauder`, `Wraith`, `Beast`)、共通の体 (`CharacterBody`)、見た目 (`AdventurerView`, `HeroMotion`, `ClothCape`、敵は `EnemyViews` がまとめる)、住人 (`Villager`、`VillagerViews`。手に持つ道具 (`HandTools`)、揺れる物 (`Pendulum`)、井戸の釣瓶 (`WellView`)、まく餌と水 (`Crumbs`))、家畜 (`Livestock`、`LivestockViews`)、戸 (`Door`) |
 | `game/world` | 地形、道、配置の決定 (`worldLayout`)、コライダー、世界の描画 (`WorldView`。構造物、建物の中 (`DwellingView`)、畑 (`FieldView`)、煙突の煙 (`SmokeView`)、遺跡、宝箱と石板、均衡で育つ結晶と草、森、下草、炎、遠景、材質)、地面に落ちた物ときらめき (`DropsView`)、手帳の地図 (`mapImage`) |
 | `game/rendering` | 素材の読み込み、レンダラー、空、霧、時刻ごとの光 (`daylight`)、太陽と月の光と影、画面効果、解像度の自動調整、リソース解放 |
@@ -35,7 +35,7 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 - **広さで変わる値は、縁からの距離か密度で書く**: 外周の岩壁、地図の範囲、遠景の端は郡の縁からの距離で、岩壁の大岩、地面の塗り分けの点、遠景の木、均衡で育つ草の数は密度で決める。1辺は地形の升目 (2m) の倍数にする
 - **宝箱と石板は、郡をまたいで名前で引く**: 記録に残すのは名前だけなので、別の郡の物とも重ならないようにし、`data/places.ts` で1つにまとめる
 - **記録には郡の `id` を残す**: 位置は郡の中の座標なので、どの郡のものかが分からないと使えない。`parseSave` は `COUNTIES` から郡を引き、その広さで位置を確かめる。`Simulation.load` は、ほかの郡の記録をエラーにする。黙って読むと、同じ座標の、関係のない場所に立ってしまう
-- **見た目と判定の一致**: 郡の配置と `worldLayout` が決めた並びを、描画とコライダーの両方が読む。構造物の当たり判定 (`data/structureSolids.json`) と、戸、部屋、炉の位置 (`data/structureParts.json`) は、モデルを作るスクリプトが同じ寸法から書き出す。斜路は頂点まで共有し、岩は見た目と同じ形から作った凸包で判定する。石積みの表面の凹凸と崩れは見た目だけ
+- **見た目と判定の一致**: 郡の配置と `worldLayout` が決めた並びを、描画とコライダーの両方が読む。構造物の当たり判定 (`data/structureSolids.json`) と、戸、部屋、炉の位置 (`data/structureParts.json`。梯子の寸法も含む) は、モデルを作るスクリプトが同じ寸法から書き出す。斜路は頂点まで共有し、岩は見た目と同じ形から作った凸包で判定する。石積みの表面の凹凸と崩れは見た目だけ
 - **旅の進みは戦闘から切り離す**: `Adventure` は物理も画面も知らない。所持品、依頼、均衡、会話、保存を、世界を作らずに試験できる。`Simulation` は倒した敵や開けた箱を伝え、装備の倍率を受け取る
 - **会話の相手は `host` で渡す**: 会話を開くことと保存は `Simulation` の外の仕事なので、エンジンが `host` として受け持つ。会話中は、主人公と話している相手のほかを止める (`step` の `talking`)。主人公の回復、魔術の待ち時間も進めない。描画は続くので、止まった物の見た目には経過時間を渡さず、その場で足踏みさせない。止まった敵と家畜は押し合いの相手から外す。押した分が次に動くまで溜まり、話し終えたときに飛ぶため。手帳を開いている間は、すべてを止める
 - **会話でも同じ追従カメラを使う**: 話している間だけ、距離をズームの最短 (`CAMERA.distance.min`) まで詰め、向きは変えない。すでに最も寄っていれば動かない。プレイヤーが選んだ距離は書き換えないので、話し終えれば元の眺めへ戻る
@@ -51,7 +51,9 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 - **かすめた刃は待ってから当てる**: 猶予 (`PLAYER_COMBAT.sword.grace`) の内側に入った瞬間に当てると、刃が届く前に止まり、頭に入るはずの攻撃が手前の胴に当たる。最も近づいた所を `Player.grazes` に控え、刃が離れ始めるか振り終えたときに当たりにする
 - **跳躍攻撃は体の当たり判定を地面に残す**: 高さは演技だけにあり、壁や段差の扱いは歩くときと変わらない。足が地面から離れた高さを軌道と一緒に書き出し、被弾判定を上げることと、敵との押し合いを止めることに使う。跳ぶ距離は、足が滑らないように空中でだけ縮める
 - **キャラクター同士は押し合いで分離**: コントローラー同士を衝突させると段差として乗り上げるため、物理では地形だけに当て、重なりは別に解く
-- **細い物**: 松明の柱は人を止めるが、カメラと視線は遮らない
+- **梯子は進み具合の1つの値で表す**: 横木1本ごとに 1 増える値 (`station`) から、体の位置と、手足を掛ける場所を求める (`game/systems/ladder.ts`)。物理と姿勢が同じ関数を読むので、途中で止まっても逆へ動いても、手足が梯子の上を滑らない。梯子の寸法は `structureParts.json` から読む。体は `CharacterBody.glide` で、重さだけを外してコントローラーに通す
+- **高い所かどうかは、足元の地面から測る**: 敵との高さの差だけで決めると、坂の上の主人公へ遠くから突進する敵まで止まる。主人公が地面から `SIMULATION.strikeHeight` より高い足場にいて、敵からもそれより高いときだけ、攻撃を始めさせない
+- **細い物**: 松明の柱、手すり、梯子は人を止めるが、カメラと視線は遮らない
 - **集落の中の木と岩は、並べた後で取り除く**: 木と岩は1本の乱数の列で並べるため、避ける場所を増やすと、離れた森や岩壁の並びまで変わる。後から加えた集落は郡の `cleared` に書き、並びが決まってから中の物だけを除く
 - **暮らしの設備は、それと重なる木と岩だけを除く**: 井戸、畑、囲い、小道は郡の `homesteads.ts` に書き、木と岩の並びが決まってから、重なる物だけを取り除く。理由は集落と同じ
 - **家は初めから中まである**: 家の形と部屋の位置を1つのスクリプトから書き出し、部屋を別の場所へ切り替えずに歩いて入る。`worldLayout` の `roomAt` が中にいるかを答え、環境光、風の音、カメラの距離の上限がそれに従う。家具は人を止めるが、カメラは遮らない

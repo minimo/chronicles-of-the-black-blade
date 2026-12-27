@@ -143,6 +143,16 @@ describe('衝突判定', () => {
     player.dispose()
   })
 
+  it('壁を押し続けても、足元が浮き沈みしない', () => {
+    const player = spawn(-4.4, -7)
+    walk(player, 2, NORTH)
+    const heights: number[] = []
+    walk(player, 2, NORTH, {}, () => heights.push(positionOf(player).y))
+    // 計算の誤差で、まれに数mm動く
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.012)
+    player.dispose()
+  })
+
   it('壁へ向かって跳躍攻撃をしても、通り抜けない', () => {
     const player = spawn(-4.4, -6)
     player.press('attack')

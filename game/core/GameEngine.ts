@@ -648,6 +648,7 @@ export class GameEngine {
       // 回避では転がる方へ体が向くため、その間は追わない
       if (pose.action !== 'dodge') this.camera.follow(dt, pose.yaw, true)
     } else if (targetPosition) this.camera.track(dt, pose.position, targetPosition)
+    else if (pose.climb) this.camera.follow(dt, pose.climb.ladder.yaw, false)
     else if (pose.action === 'guard' || pose.action === 'guardHit' || pose.action === 'deflect') this.camera.follow(dt, pose.yaw, false)
     const room = roomAt(this.simulation.layout.rooms, pose.position)
     const target = room ? 1 : 0

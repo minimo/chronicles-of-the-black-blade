@@ -14,14 +14,9 @@ import type { CharacterView } from './CharacterView'
 import { ClothCape, type CapeCollider, type CapeFrame, type CapePlate } from './ClothCape'
 import { Footsteps, type Footing } from './Footing'
 import { HeroMotion } from './HeroMotion'
-import { attachEquipment, createHeroRig, SWORD_GRIP } from './heroRig'
+import { attachEquipment, createHeroRig, HANDS, SWORD_GRIP } from './heroRig'
 import type { PlayerPose } from './Player'
 
-/** 握った手の、握りの中心、柄の向き、指の付け根の向き。基準姿勢で手首から測った値 */
-const HANDS = {
-  left: { grip: new Vector3(-0.0067, -0.0893, 0.0112), handle: new Vector3(0, 0, 1), finger: new Vector3(0.24, -0.96, 0.12).normalize() },
-  right: { grip: new Vector3(0.0134, -0.0909, 0.0114), handle: new Vector3(0, 0, 1), finger: new Vector3(-0.24, -0.96, 0.12).normalize() }
-}
 /**
  * 盾は手首ではなく前腕に革帯で留める。手首の曲げやひねりには付いてこない。
  * roll は前腕の骨から見た手の甲の向き (rad)、残りは手首から見た盾の中心の位置 (m)
@@ -133,9 +128,9 @@ export class AdventurerView implements CharacterView {
 
   update (dt: number, state: PlayerPose): void {
     const { rig, motion, skeleton } = this
-    // 階段では体を一段ごとに跳ねさせず、高さを滑らかに追従させる
+    // 階段では体を一段ごとに跳ねさせず、高さを滑らかに追従させる。梯子では、手足が横木からずれるので遅らせない
     const targetY = state.position.y
-    this.viewY = this.viewY === null || !state.grounded || Math.abs(this.viewY - targetY) > 1
+    this.viewY = this.viewY === null || !state.grounded || state.climb || Math.abs(this.viewY - targetY) > 1
       ? targetY
       : damp(this.viewY, targetY, ANIMATION.heightDamping, dt)
     rig.root.position.set(state.position.x, this.viewY, state.position.z)
@@ -148,7 +143,7 @@ export class AdventurerView implements CharacterView {
     this.leanBody(dt, state)
     const pose = this.shown.copy(motion.pose)
     if (state.grounded) this.footsteps?.update(state.position, state.yaw, clamp(state.speed / ANIMATION.fullStride, 0.15, 1))
-    const planted = state.grounded && state.action !== 'dodge' && state.action !== 'dead'
+    const planted = state.grounded && !state.climb && state.action !== 'dodge' && state.action !== 'dead'
     this.fit?.apply(dt, pose, rig.root.position, state.yaw, planted ? 1 : 0)
     for (const { group, bone, offset } of this.bodyParts) {
       skeleton.turnOf(bone, group.quaternion)

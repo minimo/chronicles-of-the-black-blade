@@ -11,6 +11,8 @@ const FREE_PROGRESS = 0.97
 const WALL_NORMAL = 0.05
 /** 計算し直すときに体を浮かせる高さ (m) */
 const RETRY_LIFT = 0.005
+/** 計算し直して、進んだ割合がこれより増えたときだけ採る。壁を押し続ける間のわずかな差で採ると、足元が浮き沈みする */
+const RETRY_GAIN = 0.02
 const WALKABLE_NORMAL = Math.cos(PLAYER.controller.maxClimbAngle)
 
 /** 主人公と敵に共通の体。すべての移動を Rapier のキャラクターコントローラーに通す */
@@ -38,7 +40,7 @@ export class CharacterBody {
     spawn: Vec3,
     yaw: number,
     readonly radius: number,
-    height: number,
+    readonly height: number,
     private readonly impulseDamping: number
   ) {
     this.halfHeight = height / 2
@@ -109,6 +111,21 @@ export class CharacterBody {
     this.pushZ = 0
   }
 
+  /** 重さを受けずに target へ動く。梯子の上り下りに使う。たどり着けなかった分は、次の呼び出しで取り戻す */
+  glide (dt: number, target: Vec3): void {
+    const { x, y, z } = this.position
+    // 床の縁を離れるときに、下の地面へ吸い寄せられないようにする
+    this.controller.disableSnapToGround()
+    const movement = this.compute(target.x - x, target.y - y, target.z - z)
+    this.controller.enableSnapToGround(PLAYER.controller.snapToGround)
+    this.position = { x: x + movement.x, y: y + movement.y, z: z + movement.z }
+    this.body.setNextKinematicTranslation(this.centerOf(this.position))
+    this.speed = Math.hypot(movement.x, movement.z) / dt
+    this.verticalSpeed = 0
+    this.grounded = true
+    this.impulseX = this.impulseZ = this.pushX = this.pushZ = 0
+  }
+
   /**
    * 衝突を解いた移動量を求める。
    * 接地中は地面へ軽く押し付けて動かすが、Rapier は平らな地面でも、これを衝突とみなして前進ごと捨てることがある。
@@ -121,7 +138,7 @@ export class CharacterBody {
     const progress = (moved: Vec3) => (moved.x * x + moved.z * z) / (wanted * wanted)
     if (!wasGrounded || wanted < 1e-4 || progress(movement) >= FREE_PROGRESS || this.touchesSteepSlope()) return movement
     const retried = this.compute(x, RETRY_LIFT, z)
-    if (progress(retried) <= progress(movement)) return movement
+    if (progress(retried) <= progress(movement) + RETRY_GAIN) return movement
     // 浮かせたのは計算の都合で、足は地面を離れていない
     this.grounded = true
     return retried
