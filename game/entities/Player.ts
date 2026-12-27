@@ -43,6 +43,8 @@ export interface Interaction {
   yaw: number
   /** 手を伸ばす演技。null なら、その場ですぐに働く */
   gesture: Gesture | null
+  /** 剣を手にしたままで使える */
+  handy?: boolean
   act: () => void
 }
 
@@ -469,9 +471,9 @@ export class Player {
     if (this.alive) this.health = Math.min(COMBAT.maxHealth, this.health + amount)
   }
 
-  /** 目の前の物に手を伸ばす。武器を手にしていれば、先に納める */
+  /** 目の前の物に手を伸ばす。武器を手にしていれば、落とし物を拾うときのほかは、先に納める */
   private tryInteract ({ interaction }: PlayerIntent): boolean {
-    if (interaction && this.armed) {
+    if (interaction && this.armed && !interaction.handy) {
       this.switchGrip('sheathe')
       return true
     }

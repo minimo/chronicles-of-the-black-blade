@@ -24,7 +24,7 @@ import { GroundCover } from './GroundCover'
 import { GroundView } from './GroundView'
 import { GrowthView } from './GrowthView'
 import { InstancePool, merge, transform, type PoolView } from './instancing'
-import { PlantField } from './PlantField'
+import { PlantField, type Clearing } from './PlantField'
 import { RelicsView } from './RelicsView'
 import { RuinsView } from './RuinsView'
 import { createSmoke } from './SmokeView'
@@ -128,6 +128,11 @@ export class WorldView {
   /** 林の中か。0 から 1 */
   woodsAt (x: number, z: number): number {
     return this.cover.woodsAt(x, z)
+  }
+
+  /** 落ちている物のまわりの下草を寝かせる。近い順に渡す */
+  clearPlants (spots: readonly Clearing[]): void {
+    this.plants.clear(spots)
   }
 
   /** 下草の量を 0 から 1 の割合で変える */

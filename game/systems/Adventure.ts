@@ -1,5 +1,5 @@
 import { DISCARDABLE_KINDS, ITEMS, SHOPS, type ItemId } from '../../data/items'
-import { LOOT } from '../../data/loot'
+import { LOOT, type LootPiece } from '../../data/loot'
 import { CHESTS, type ChestId, type InscriptionId } from '../../data/places'
 import { QUESTS, type QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
@@ -36,16 +36,33 @@ export class Adventure {
     return { has: (item) => this.inventory.count(item) > 0, beastSlain: this.beastSlain }
   }
 
-  /** 敵を倒した。落とした物を荷物に入れ、依頼を進める。持ち切れなかった物は失う */
-  slay (kind: EnemyKind): void {
+  /** 敵を倒した。依頼を進め、地面に落とす物を返す */
+  slay (kind: EnemyKind): LootPiece[] {
     const { gold, items } = LOOT[kind]
     if (kind === 'beast') this.beastSlain = true
-    const dropped: ItemCounts = {}
-    for (const { id, chance, count = 1 } of items) if (this.random() < chance) dropped[id] = count
-    const received = this.gain('foe', gold ? Math.round(lerp(gold.min, gold.max, this.random())) : 0, dropped)
-    if ((Object.keys(dropped) as ItemId[]).some((id) => received[id] !== dropped[id])) this.emit({ type: 'bagFull', position: this.where() })
+    const pieces: LootPiece[] = gold ? [{ id: 'gold', count: Math.round(lerp(gold.min, gold.max, this.random())) }] : []
+    for (const { id, chance, count = 1 } of items) {
+      if (this.random() < chance) for (let i = 0; i < count; i++) pieces.push({ id, count: 1 })
+    }
     this.quests.countSlain(kind)
     this.settleQuests()
+    return pieces
+  }
+
+  hasRoomFor ({ id }: LootPiece): boolean {
+    return id === 'gold' || this.inventory.hasRoom(id)
+  }
+
+  /** 地面に落ちている物を拾う。持ち切れなければ false を返し、失わないよう地面に残す */
+  pickUp (piece: LootPiece): boolean {
+    const { id, count } = piece
+    if (!this.hasRoomFor(piece)) {
+      this.emit({ type: 'bagFull', position: this.where() })
+      return false
+    }
+    if (id === 'gold') this.gain('ground', count)
+    else this.gain('ground', 0, { [id]: count })
+    return true
   }
 
   /** 宝箱を開ける。荷物に入り切らなければ、中身を失わないよう開けずに残す */
@@ -86,34 +103,40 @@ export class Adventure {
     return true
   }
 
-  /** 店で買う。金貨が足りないか、持ち切れなければ false */
-  buy (id: ItemId, shop: ShopId): boolean {
+  /** 店で買えるか。金貨が足りないか、持ち切れなければ false */
+  canBuy (id: ItemId, shop: ShopId): boolean {
     const { price } = ITEMS[id]
-    const { inventory } = this
-    if (price === undefined || !SHOPS[shop].goods.includes(id) || inventory.gold < price) return false
-    if (inventory.add(id) === 0) return false
-    inventory.gold -= price
+    return price !== undefined && SHOPS[shop].goods.includes(id) && this.inventory.gold >= price && this.inventory.hasRoom(id)
+  }
+
+  buy (id: ItemId, shop: ShopId): boolean {
+    if (!this.canBuy(id, shop)) return false
+    this.inventory.add(id)
+    this.inventory.gold -= ITEMS[id].price!
     this.emit({ type: 'trade', position: this.where() })
     return true
   }
 
+  /** 1つ売る。身に着けている武具は売れない */
   sell (id: ItemId, shop: ShopId): boolean {
     const { value } = ITEMS[id]
-    if (value === undefined || !SHOPS[shop].buys || !this.inventory.remove(id)) return false
+    if (value === undefined || !SHOPS[shop].buys || this.inventory.spare(id) === 0) return false
+    this.inventory.remove(id)
     this.inventory.gold += value
     this.emit({ type: 'trade', position: this.where() })
     return true
   }
 
-  /** 道具を1つ捨てる。武具と、依頼に関わる物は捨てられない */
+  /** 1つ捨てる。身に着けている武具と、依頼に関わる物は捨てられない */
   discard (id: ItemId): boolean {
-    if (!DISCARDABLE_KINDS.includes(ITEMS[id].kind) || !this.inventory.remove(id)) return false
+    if (!DISCARDABLE_KINDS.includes(ITEMS[id].kind) || this.inventory.spare(id) === 0) return false
+    this.inventory.remove(id)
     this.emit({ type: 'discard', position: this.where() })
     return true
   }
 
-  /** 金貨と品物を受け取り、実際に増えた品物を返す */
-  private gain (source: GainSource, gold: number, items: ItemCounts = {}): ItemCounts {
+  /** 金貨と品物を受け取り、実際に増えた分を知らせる */
+  private gain (source: GainSource, gold: number, items: ItemCounts = {}): void {
     this.inventory.gold += gold
     const received: ItemCounts = {}
     for (const [id, count] of Object.entries(items) as [ItemId, number][]) {
@@ -121,7 +144,6 @@ export class Adventure {
       if (added > 0) received[id] = added
     }
     this.emit({ type: 'gain', source, gold, items: received, position: this.where() })
-    return received
   }
 
   private settleQuests (): void {

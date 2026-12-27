@@ -10,7 +10,7 @@ import type { CombatEvent } from '../../game/systems/combatEvents'
 import { Conversation } from '../../game/systems/conversation'
 import { parseSave } from '../../game/systems/saveData'
 
-// 今ある品物の種類では、実際の枠は埋まらない。埋まったときの扱いを、枠を減らして確かめる
+// 埋まったときの扱いを、枠を減らして確かめる
 vi.mock('../../data/items', async (original) => ({ ...await original<typeof import('../../data/items')>(), BAG_SLOTS: 12 }))
 
 const DT = SIMULATION.fixedStep
@@ -30,7 +30,7 @@ describe('荷物の上限', () => {
   const fill = (free: number, except: readonly ItemId[]) => {
     const { inventory } = adventure
     for (const id of Object.keys(ITEMS) as ItemId[]) {
-      if (inventory.used < BAG_SLOTS - free && !except.includes(id)) inventory.add(id)
+      if (inventory.used < BAG_SLOTS - free && inventory.count(id) === 0 && !except.includes(id)) inventory.add(id)
     }
     expect(inventory.used).toBe(BAG_SLOTS - free)
   }
@@ -42,6 +42,17 @@ describe('荷物の上限', () => {
     expect(inventory.add('potion')).toBe(1)
     inventory.remove('potion', inventory.count('potion'))
     expect(inventory.add('bronzeFinger')).toBe(1)
+  })
+
+  it('同じ武具も1つずつ枠を使い、枠が埋まれば、持っている武具でも拾えず買えない', () => {
+    const { inventory } = adventure
+    const free = BAG_SLOTS - inventory.used
+    expect([inventory.add('steelSword', free + 3), inventory.used]).toEqual([free, BAG_SLOTS])
+    inventory.gold = 500
+    expect([adventure.pickUp({ id: 'steelSword', count: 1 }), adventure.buy('steelSword', 'smith'), inventory.gold]).toEqual([false, false, 500])
+    // 1つ売れば、その枠に別の物が入る
+    expect([adventure.sell('steelSword', 'merchant'), inventory.used, adventure.buy('steelSword', 'smith')]).toEqual([true, BAG_SLOTS - 1, true])
+    expect(parseSave(sim.save('灰の人'))!.items.steelSword).toBe(free)
   })
 
   it('入り切らない宝箱は開かずに残り、空ければ開けられる', () => {

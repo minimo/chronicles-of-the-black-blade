@@ -128,6 +128,29 @@ function addKiteShield (parent: Group, assets: GameAssets): Object3D {
   return shield
 }
 
+/** 地面に寝かせた剣と盾。鍔や裏の握りの分だけ浮かせ (m)、刃先や縁が地面に着くよう傾ける (rad)。center は剣の長さの中ほど (m) */
+const LYING = { sword: { lift: 0.052, tilt: 0.055, center: 0.33 }, shield: { lift: 0.04, tilt: 0.1 } }
+
+/** 地面に落ちている剣か盾。手に持つ物と同じ形を、中心を原点にして寝かせる。剣でも盾でもなければ null */
+export function createLyingGear (id: ItemId, assets: GameAssets): Group | null {
+  const lying = new Group()
+  const gear = group(lying, 0, 0, 0)
+  if (id === 'kiteShield' || id === 'wardenShield') {
+    if (id === 'kiteShield') addKiteShield(gear, assets)
+    else addWardenShield(gear, assets, createClothMaterial(assets.cloth, { color: PALETTE.leather, roughness: 0.62 }))
+    // 盾は表が -Z
+    gear.rotation.x = Math.PI / 2 - LYING.shield.tilt
+    gear.position.y = LYING.shield.lift
+    return lying
+  }
+  if (id !== 'ironSword' && id !== 'soldierSword' && id !== 'steelSword') return null
+  addSteelBlade(gear, assets, id)
+  // 剣は刃が -Y で、身幅は X に広がる
+  gear.rotation.x = Math.PI / 2 - LYING.sword.tilt
+  gear.position.set(0, LYING.sword.lift, LYING.sword.center)
+  return lying
+}
+
 /** 鎧の金属の部分を、着ている鎧に合わせて染め直せるようにする */
 function createArmorDye (body: Object3D): (id: ItemId | null) => void {
   const uniforms = {

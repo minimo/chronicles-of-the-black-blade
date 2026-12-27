@@ -4,13 +4,13 @@ import { BALANCE } from '../../data/balance'
 import { GRAUEN } from '../../data/counties/grauen'
 import { CLOCK } from '../../data/daylight'
 import { BAG_SLOTS, ITEMS, SHOPS, STACK_LIMITS, STARTING_GEAR, type ItemId } from '../../data/items'
-import { LOOT } from '../../data/loot'
+import { LOOT, type LootPiece } from '../../data/loot'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
 import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
 import { createRandom } from '../../game/core/math'
-import { noticesFor, rewardFor } from '../../game/core/snapshots'
+import { listSlots, noticesFor, rewardFor } from '../../game/core/snapshots'
 import { Adventure } from '../../game/systems/Adventure'
 import type { CombatEvent } from '../../game/systems/combatEvents'
 import { Campfire, Conversation, Epilogue, Reading } from '../../game/systems/conversation'
@@ -71,7 +71,7 @@ describe('所持品と装備', () => {
     expect(inventory.count('potion')).toBe(MAX_POTIONS)
   })
 
-  it('道具は1つずつ捨てられ、武具と依頼の品は捨てられない', () => {
+  it('1つずつ捨てられ、身に着けている武具と依頼の品は捨てられない', () => {
     const { inventory } = adventure
     inventory.add('woodenBird')
     inventory.add('starPlate')
@@ -81,6 +81,11 @@ describe('所持品と装備', () => {
     expect([adventure.discard('potion'), adventure.discard('starPlate'), adventure.discard('starPlate')]).toEqual([true, true, false])
     expect([inventory.count('potion'), inventory.count('starPlate')]).toEqual([2, 0])
     expect(events.map(({ type }) => type)).toEqual(['discard', 'discard'])
+    // 武具は、身に着けている1つだけが残る。外せば捨てられる
+    inventory.add('ironSword')
+    expect([1, 2].map(() => adventure.discard('ironSword'))).toEqual([true, false])
+    inventory.unequip('ironSword')
+    expect([adventure.discard('ironSword'), inventory.count('ironSword')]).toEqual([true, 0])
     // 依頼で届ける物は、どれも捨てられない
     for (const { goal } of Object.values(QUESTS)) {
       if (goal.type !== 'bring') continue
@@ -89,10 +94,10 @@ describe('所持品と装備', () => {
     }
   })
 
-  it('荷物の枠は、縦6横6の36。今ある品物は、すべての種類を一度に持てる', () => {
+  it('荷物の枠は、縦8横6の48。今ある品物は、すべての種類を一度に持てる', () => {
     const { inventory } = adventure
-    for (const id of Object.keys(ITEMS) as ItemId[]) inventory.add(id)
-    expect([BAG_SLOTS, inventory.used]).toEqual([36, Object.keys(ITEMS).length])
+    for (const id of Object.keys(ITEMS) as ItemId[]) if (inventory.count(id) === 0) inventory.add(id)
+    expect([BAG_SLOTS, inventory.used]).toEqual([48, Object.keys(ITEMS).length])
   })
 
   it('品物ごとに、別の絵がある', () => {
@@ -102,27 +107,60 @@ describe('所持品と装備', () => {
 })
 
 describe('商人', () => {
-  it('金貨を払って買い、足りなければ買えず、同じ装備は二つ買えない', () => {
+  it('金貨を払って買い、足りなければ買えない。同じ武具も続けて買え、1つずつ枠を使う', () => {
     const { inventory } = adventure
     expect(adventure.buy('wardenShield', 'merchant')).toBe(false)
     inventory.gold = 500
     expect(adventure.buy('wardenShield', 'merchant')).toBe(true)
     expect(inventory.gold).toBe(500 - ITEMS.wardenShield.price!)
-    expect(adventure.buy('wardenShield', 'merchant')).toBe(false)
+    const { used } = inventory
+    expect([adventure.buy('wardenShield', 'merchant'), adventure.buy('wardenShield', 'merchant')]).toEqual([true, false])
+    expect([inventory.count('wardenShield'), inventory.used - used, inventory.gold]).toEqual([2, 1, 500 - ITEMS.wardenShield.price! * 2])
     // 店に並んでいない物は買えない
     expect(adventure.buy('steelSword', 'merchant')).toBe(false)
     expect(adventure.buy('blackSword', 'smith')).toBe(false)
   })
 
-  it('遺物と戦利品は商人だけが買い取り、装備は売れない', () => {
+  it('遺物と戦利品は商人だけが買い取り、旅の初めの武具は売れない', () => {
     adventure.inventory.add('bronzeShard')
     expect(adventure.sell('bronzeShard', 'smith')).toBe(false)
     expect(adventure.sell('ironSword', 'merchant')).toBe(false)
     expect(adventure.sell('bronzeShard', 'merchant')).toBe(true)
     expect(adventure.inventory.gold).toBe(STARTING_GEAR.gold + ITEMS.bronzeShard.value!)
     expect(adventure.sell('bronzeShard', 'merchant')).toBe(false)
-    adventure.slay('hound')
+    adventure.pickUp({ id: 'houndPelt', count: 1 })
     expect([adventure.sell('houndPelt', 'smith'), adventure.sell('houndPelt', 'merchant')]).toEqual([false, true])
+  })
+
+  it('店に並ぶ武具は、身に着けている1つを残して売れる', () => {
+    const { inventory } = adventure
+    for (const id of ['steelSword', 'wardenShield', 'mailArmor', 'plateArmor'] as const) {
+      for (let i = 0; i < 3; i++) expect(adventure.pickUp({ id, count: 1 })).toBe(true)
+      expect(inventory.equip(id)).toBe(true)
+      const { gold } = inventory
+      expect([1, 2, 3].map(() => adventure.sell(id, 'merchant')), id).toEqual([true, true, false])
+      expect([inventory.count(id), inventory.gold - gold]).toEqual([1, ITEMS[id].value! * 2])
+      // 外せば、最後の1つも売れる
+      inventory.unequip(id)
+      expect([adventure.sell(id, 'merchant'), inventory.count(id)]).toEqual([true, 0])
+    }
+  })
+
+  it('手帳には、同じ武具も1つずつ別の枠で並び、身に着けている物が先頭になる', () => {
+    const { inventory } = adventure
+    inventory.add('steelSword', 2)
+    inventory.equip('steelSword')
+    const slots = listSlots(inventory)
+    expect(slots).toHaveLength(inventory.used)
+    expect(new Set(slots.map(({ key }) => key)).size).toBe(slots.length)
+    expect(slots.filter(({ id }) => id === 'steelSword').map(({ count, equipped }) => [count, equipped])).toEqual([[1, true], [1, false]])
+    expect(slots.filter(({ id }) => id === 'potion').map(({ count }) => count)).toEqual([STARTING_GEAR.items.potion])
+  })
+
+  it('武具は、買って売ると損をする', () => {
+    const sold = Object.values(ITEMS).filter(({ price, value }) => price !== undefined && value !== undefined)
+    expect(sold.length).toBeGreaterThan(0)
+    for (const { name, price, value } of sold) expect(value!, name).toBeLessThan(price! / 2)
   })
 })
 
@@ -203,53 +241,67 @@ describe('宝箱と報酬', () => {
     expect(adventure.inventory.count('starPlate')).toBe(1)
   })
 
-  /** 何度も倒して、1体ごとに得た金貨と品物を集める */
-  const plunder = (kind: EnemyKind, times: number) => {
-    events.length = 0
-    for (let i = 0; i < times; i++) {
-      adventure.slay(kind)
-      // 荷物の上限に掛からないようにする
-      for (const { id } of LOOT[kind].items) adventure.inventory.remove(id, adventure.inventory.count(id))
-    }
-    return events.flatMap((event) => event.type === 'gain' ? [event] : [])
-  }
+  /** 何度も倒して、1体ごとに落とした物を集める */
+  const plunder = (kind: EnemyKind, times: number) => Array.from({ length: times }, () => adventure.slay(kind))
+  const countOf = (pieces: readonly LootPiece[], id: LootPiece['id']) => pieces.filter((piece) => piece.id === id).length
 
-  it('略奪者は決まった範囲の金貨を落とし、ときどき品物も落とす', () => {
+  it('略奪者は決まった範囲の金貨を必ず落とし、ときどき薬、留め金、剣、盾も落とす', () => {
     const { min, max } = LOOT.marauder.gold!
-    const gains = plunder('marauder', 60)
-    expect(gains).toHaveLength(60)
-    for (const { gold } of gains) {
-      expect(gold).toBeGreaterThanOrEqual(min)
-      expect(gold).toBeLessThanOrEqual(max)
+    const drops = plunder('marauder', 400)
+    for (const pieces of drops) {
+      const [gold] = pieces.filter(({ id }) => id === 'gold')
+      expect(countOf(pieces, 'gold')).toBe(1)
+      expect(gold!.count).toBeGreaterThanOrEqual(min)
+      expect(gold!.count).toBeLessThanOrEqual(max)
     }
-    for (const { id } of LOOT.marauder.items) {
-      const dropped = gains.filter(({ items }) => items[id]).length
-      expect(dropped, id).toBeGreaterThan(0)
-      expect(dropped, id).toBeLessThan(60)
+    expect(LOOT.marauder.items.map(({ id }) => ITEMS[id].kind)).toEqual(expect.arrayContaining(['sword', 'shield']))
+    for (const { id, chance } of LOOT.marauder.items) {
+      const share = drops.filter((pieces) => countOf(pieces, id) > 0).length / drops.length
+      expect(Math.abs(share - chance), id).toBeLessThan(0.06)
+      expect(share, id).toBeGreaterThan(0)
     }
   })
 
   it.each(['hound', 'wraith', 'beast'] as const)('%s は金貨を持たず、売れる物を必ず落とす', (kind) => {
-    const gains = plunder(kind, 40)
-    for (const { gold, items } of gains) {
-      const ids = Object.keys(items) as ItemId[]
-      expect(gold).toBe(0)
-      expect(ids.length).toBeGreaterThan(0)
-      for (const id of ids) expect(ITEMS[id].value, id).toBeGreaterThan(0)
+    const drops = plunder(kind, 40)
+    for (const pieces of drops) {
+      expect(pieces.length).toBeGreaterThan(0)
+      expect(countOf(pieces, 'gold')).toBe(0)
+      for (const { id, count } of pieces) expect([count, ITEMS[id as ItemId].value! > 0], id).toEqual([1, true])
     }
-    for (const { id } of LOOT[kind].items) expect(gains.some(({ items }) => items[id]), id).toBe(true)
+    for (const { id, count = 1 } of LOOT[kind].items) expect(Math.max(...drops.map((pieces) => countOf(pieces, id))), id).toBe(count)
   })
 
-  it('落とした物を持ち切れなければ、増えた分だけを受け取って知らせる', () => {
+  it('もう持っている武具も落とし、2つ目からは別の枠を使って拾える', () => {
     const { inventory } = adventure
+    inventory.add('steelSword')
+    inventory.add('wardenShield')
+    const { used } = inventory
+    const drops = plunder('marauder', 400).flat()
+    for (const id of ['steelSword', 'wardenShield'] as const) {
+      expect(countOf(drops, id), id).toBeGreaterThan(0)
+      events.length = 0
+      expect([adventure.pickUp({ id, count: 1 }), inventory.count(id)]).toEqual([true, 2])
+      expect(events.flatMap(noticesFor).map(({ text }) => text)).toEqual([`${ITEMS[id].name} +1`])
+    }
+    expect(inventory.used).toBe(used + 2)
+  })
+
+  it('倒しただけでは荷物は増えず、拾うと1つずつ増える。持ち切れなければ拾わずに知らせる', () => {
+    const { inventory } = adventure
+    const before = [inventory.gold, inventory.counts]
+    const pieces = adventure.slay('beast')
+    expect([inventory.gold, inventory.counts]).toEqual(before)
+    expect(pieces.map(({ id }) => id)).toEqual(['beastHorn', 'beastFang', 'beastFang'])
+
     inventory.add('beastFang', STACK_LIMITS.spoil - 1)
     events.length = 0
-    adventure.slay('beast')
+    expect(pieces.map((piece) => [adventure.hasRoomFor(piece), adventure.pickUp(piece)])).toEqual([[true, true], [true, true], [false, false]])
     expect([inventory.count('beastFang'), inventory.count('beastHorn')]).toEqual([STACK_LIMITS.spoil, 1])
-    expect(events.flatMap(noticesFor).map(({ text }) => text)).toEqual(['青銅喰いの角 +1、青銅喰いの牙 +1', '荷物がいっぱいで、持ち切れない'])
+    expect(events.flatMap(noticesFor).map(({ text }) => text)).toEqual(['青銅喰いの角 +1', '青銅喰いの牙 +1', '荷物がいっぱいで、持ち切れない'])
   })
 
-  it('宝箱と依頼の礼は中央に、敵が落とした物は端に知らせ、同じ物を両方には出さない', () => {
+  it('宝箱と依頼の礼は中央に、拾った物は端に知らせ、同じ物を両方には出さない', () => {
     const shown = () => {
       const gains = events.splice(0).filter(({ type }) => type === 'gain')
       return { rewards: gains.map(rewardFor), notices: gains.flatMap(noticesFor) }
@@ -259,12 +311,12 @@ describe('宝箱と報酬', () => {
     adventure.quests.records.set('hounds', { stage: 'ready', count: 5 })
     adventure.turnIn('hounds')
     expect(shown()).toEqual({ rewards: [{ title: '「門の外の野犬」の報酬を受け取った', gold: 60, items: [{ id: 'potion', count: 2 }] }], notices: [] })
-    adventure.slay('hound')
-    const hunted = shown()
-    expect(hunted.rewards).toEqual([null])
-    expect(hunted.notices.map(({ text }) => text)).toEqual([expect.stringMatching(/^野犬の毛皮 \+1(、野犬の尾 \+1)?$/)])
-    adventure.slay('marauder')
-    expect(shown().notices.map(({ text }) => text)).toEqual([expect.stringMatching(/^金貨 \+(1[2-9]|20)(、|$)/)])
+    adventure.pickUp({ id: 'houndPelt', count: 1 })
+    const found = shown()
+    expect(found.rewards).toEqual([null])
+    expect(found.notices.map(({ text }) => text)).toEqual(['野犬の毛皮 +1'])
+    adventure.pickUp({ id: 'gold', count: 17 })
+    expect(shown().notices.map(({ text }) => text)).toEqual(['金貨 +17'])
   })
 
   it('持ち切れなかった薬は、受け取った物として出さない', () => {
@@ -371,13 +423,19 @@ describe('会話', () => {
     adventure.inventory.add('bronzeShard')
     pick(talk, '品物を売る')
     const { price } = talk.view.shop!.entries[0]!
-    expect(talk.view.shop).toEqual({ side: 'sell', used: adventure.inventory.used, entries: [{ id: 'bronzeShard', price: ITEMS.bronzeShard.value, owned: 1, available: true }] })
+    expect(talk.view.shop).toEqual({ side: 'sell', used: adventure.inventory.used, entries: [{ id: 'bronzeShard', price: ITEMS.bronzeShard.value, owned: 1, worn: false, available: true }] })
     const { gold } = adventure.inventory
     expect(talk.buy('potion')).toBe(false)
     expect(talk.sell('potion')).toBe(false)
     expect(talk.sell('bronzeShard')).toBe(true)
     expect(adventure.inventory.gold).toBe(gold + price)
     expect(talk.view.shop).toEqual({ side: 'sell', used: adventure.inventory.used, entries: [] })
+    // 身に着けている武具は、余りがあるときだけ並ぶ
+    adventure.inventory.add('steelSword', 2)
+    adventure.inventory.equip('steelSword')
+    expect(talk.view.shop!.entries).toEqual([{ id: 'steelSword', price: ITEMS.steelSword.value, owned: 2, worn: true, available: true }])
+    expect(talk.sell('steelSword')).toBe(true)
+    expect(talk.view.shop!.entries).toEqual([])
     // 続けて買う画面へ移れる
     pick(talk, '戻る')
     pick(talk, '品物を買う')
@@ -544,11 +602,11 @@ describe('保存', () => {
   it('範囲を外れた値は収め、知らない品物や依頼は捨てる', () => {
     const saved = record()
     const loaded = parseSave({
-      ...saved, health: 900, mana: -5, balance: 400, gold: 12.7, items: { ...saved.items, potion: 99, excalibur: 1 },
+      ...saved, health: 900, mana: -5, balance: 400, gold: 12.7, items: { ...saved.items, potion: 99, steelSword: 3, excalibur: 1 },
       quests: { hounds: { stage: 'active', count: 2 }, unknown: { stage: 'done', count: 0 }, ruins: { stage: 'odd', count: 1 } }, openedChests: ['hall', 'hall', 'nowhere']
     })!
     expect([loaded.health, loaded.mana, loaded.balance, loaded.gold]).toEqual([100, 0, BALANCE.limit, 12])
-    expect(loaded.items.potion).toBe(MAX_POTIONS)
+    expect([loaded.items.potion, loaded.items.steelSword]).toEqual([MAX_POTIONS, 3])
     expect(Object.keys(loaded.items) as ItemId[]).not.toContain('excalibur')
     expect(loaded.quests).toEqual({ hounds: { stage: 'active', count: 2 } })
     expect(loaded.openedChests).toEqual(['hall'] satisfies ChestId[])

@@ -128,7 +128,7 @@ uv run --no-project --with numpy --with scipy --with soundfile python -I -B tool
 - 亡霊: 服と体の色を抜いて透ける材質に替え、裾を溶かした。動きは同じパックの casting と power up
 - 青銅喰い: 熊の体を約2倍にし、耳と尾を落とし、肩を盛り上げ、角、牙、青銅の破片、節のある尾を計算で作って足した。歩きと駆け足は熊の動きを直したもの。攻撃、咆哮、転倒は、立ち姿から体の各部を時刻ごとに動かして作った
 - 村人: 三角形を減らし、服、髪、革の色を塗り替えた。商人は鼻と顔の大きさ、薬草摘みはとんがり帽子の山を作り直した。鍛冶屋は槌を握った形に手を曲げた
-- 黒の剣、門番の丸盾、結晶、異形の草: 形も材質も計算で作った。刻文の石板と街道の祠は構造物と同じ手順で作った
+- 黒の剣、門番の丸盾、結晶、異形の草: 形も材質も計算で作った。敵が落とす毛皮、尾、留め金、薬、灰、雫、牙、角、金貨 (`drops.glb`) も同じで、外部の素材は使っていない。落ちた剣と盾は、主人公が持つモデルをそのまま使う。刻文の石板と街道の祠は構造物と同じ手順で作った
 - 鎧の3種類は、同じモデルを描画のときに染め分けている
 - 村人の仕事のうち、鍬、薪割り、水汲み、餌まき、洗濯は、合う演技がないため計算で作った。手の通り道を決め、上体を倒し、腕と脚を曲げて届かせる。洗濯だけは膝をついた姿から作り、手の通り道を、洗い桶の縁に掛けた洗い板の面に合わせてある (`build_people_motions.py` の `scrub` と `homestead.py` の `washtub`)。握りの位置と、刃や桶が届く時刻も同じファイルに書き出す
 - 住人18人は4つの体と動きを使い回し、背丈と、布と革の色を描画のときに変えている。頭は1人ずつ違う
@@ -171,6 +171,7 @@ python tools/assets/build_foe_motions.py wraith 変換/mixamo 変換/wraith.glb 
 blender -b -P tools/assets/build_people.py -- merchant medieval-villager.glb 素材 変換/merchant.glb   # smith、keeper、herbalist も同じ
 python tools/assets/build_people_motions.py merchant 変換/mixamo 変換/ual 変換/merchant.glb 変換/merchant.json public/assets/motions/merchant.bin
 blender -b -P tools/assets/build_relics.py -- 素材 変換/relics.glb
+blender -b -P tools/assets/build_drops.py -- public/assets/models/drops.glb
 blender -b -P tools/assets/build_beast.py -- grizzly-bear.glb 素材 変換/beast.glb
 python tools/assets/build_beast_motions.py grizzly-bear.glb 変換/beast.glb public/assets/motions/beast.bin data/beastParts.json
 blender -b -P tools/assets/build_structures.py -- 変換/structures.glb data/structureSolids.json data/structureParts.json   # 家は homes.py、暮らしの道具は homestead.py

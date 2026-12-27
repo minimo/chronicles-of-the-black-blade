@@ -4,10 +4,12 @@ import { FIRST_COUNTY } from '../../data/counties'
 import type { County } from '../../data/county'
 import { DOOR } from '../../data/dwellings'
 import { gatherHomesteads } from '../../data/homesteads'
+import { ITEMS } from '../../data/items'
 import { HERDING } from '../../data/livestock'
+import { LOOT } from '../../data/loot'
 import { MAGIC } from '../../data/magic'
 import { PEOPLE } from '../../data/people'
-import { INSCRIPTIONS } from '../../data/places'
+import { INSCRIPTIONS, INTERACTION } from '../../data/places'
 import { PLAYER } from '../../data/player'
 import { REST, restingFires } from '../../data/rest'
 import { VILLAGER, type Stop } from '../../data/routines'
@@ -30,6 +32,7 @@ import { Clock } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import { resolveCombat } from '../systems/CombatSystem'
 import { Campfire, Conversation, Reading, Slumber, type Dialogue } from '../systems/conversation'
+import { Drops, type Drop } from '../systems/Drops'
 import { findSpot, reachOf, type Spot } from '../systems/interactions'
 import { PhysicsWorld } from '../systems/PhysicsWorld'
 import { Projectiles } from '../systems/Projectiles'
@@ -57,13 +60,15 @@ export class Simulation {
   readonly enemies: Enemy[]
   readonly projectiles: Projectiles
   readonly bolts: Bolts
+  /** 倒した敵が地面に落とした物 */
+  readonly drops: Drops
   readonly adventure: Adventure
   readonly clock = new Clock()
   readonly villagers: Villager[]
   readonly livestock: Livestock[]
   readonly doors: Door[]
   host: SimulationHost | null = null
-  /** 目の前にある、触れられる物と、その方角 */
+  /** 手の届く所にある、触れられる物と、その方角 */
   reachable: { spot: Spot, yaw: number } | null = null
   kills = 0
   private readonly spots: Spot[]
@@ -98,6 +103,7 @@ export class Simulation {
     this.player = new Player(physics, this.onGround(x, z), yaw, report, this.adventure.inventory)
     this.projectiles = new Projectiles(physics, report)
     this.bolts = new Bolts(physics, report)
+    this.drops = new Drops(physics, (x, z) => this.terrain.heightAt(x, z), createRandom(seed + 9))
     this.livestock = createHerds(physics, county.herds, createRandom(seed + HERDING.seed), (x, z) => this.onGround(x, z))
     this.doors = this.layout.doorways.map((doorway) => new Door(physics, doorway, report))
     // 形状クエリは直前の step で登録されたコライダーを参照する。住人の立てる所を調べる前に一度進める
@@ -178,15 +184,28 @@ export class Simulation {
     return [...chests, ...tablets, ...shrines, ...campfires, ...people]
   }
 
+  /** 落とし物を拾う。持ち切れなければ、地面に残る */
+  private createDropSpot (drop: Drop): Spot {
+    const { piece, position } = drop
+    return {
+      kind: 'item', name: piece.id === 'gold' ? INTERACTION.gold : ITEMS[piece.id].name, gesture: null, reach: reachOf('item'),
+      position: () => position, available: () => drop.landed, handy: true, refused: !this.adventure.hasRoomFor(piece),
+      act: () => {
+        if (this.adventure.pickUp(piece)) this.drops.remove(drop)
+      }
+    }
+  }
+
   /** 会話の画面を閉じた。住人をふだんの暮らしへ戻す */
   endDialogue (): void {
     this.villagers.forEach((villager) => villager.setTalking(false))
   }
 
-  /** 倒した敵から報酬を得る。黒の剣で斬り伏せたなら、その魂を啜って体力に変え、相手に応じて均衡を傾ける */
+  /** 倒した敵が、主人公のいる側へ物を落とす。黒の剣で斬り伏せたなら、その魂を啜って体力に変え、相手に応じて均衡を傾ける */
   private reward (kind: Enemy['kind'], position: Vec3): void {
     this.kills++
-    this.adventure.slay(kind)
+    const { position: { x, z } } = this.player.body
+    this.drops.scatter(this.adventure.slay(kind), position, Math.atan2(x - position.x, z - position.z), LOOT[kind].scatter)
     if (!this.bladeStruck || this.adventure.inventory.equipment.sword !== 'blackSword') return
     this.player.heal(BALANCE.soulDrain.heal)
     this.adventure.balance.shift(BALANCE.soulDrain.shift[kind])
@@ -207,12 +226,20 @@ export class Simulation {
   }
 
   /**
-   * 手が空いていれば、敵に追われていても、目の前の物を回避より優先する。
+   * 手の届く落とし物があっても、襲ってくる敵が近ければ、interactOrDodge を回避のままにするか。
+   * 落とし物は戦いのさなかに足元へ増えるので、拾う操作を優先すると、群れと戦う間に避けられなくなる
+   */
+  get dodgeFirst (): boolean {
+    return this.reachable?.spot.kind === 'item' && this.near(INTERACTION.wary).some(({ threatening }) => threatening)
+  }
+
+  /**
+   * 手が空いていれば、敵に追われていても、目の前の物を回避より優先する。落とし物だけは、敵が近ければ回避を優先する。
    * 調べるために納刀している間と、手を伸ばしている間も含め、続けて押したときに回避で中断しないようにする
    */
   private interactOrDodge (): GameAction {
     const free = ['move', 'sheathe', 'interact'].includes(this.player.action)
-    return this.reachable && free ? 'interact' : 'dodge'
+    return this.reachable && free && !this.dodgeFirst ? 'interact' : 'dodge'
   }
 
   /** hidden の間、敵は主人公に気付かず、時刻も進まない (題名、序文、会話、焚き火の暗転の画面用) */
@@ -225,6 +252,7 @@ export class Simulation {
       this.enemies.forEach((enemy) => enemy.hold())
       this.projectiles.hold()
       this.bolts.hold()
+      this.drops.hold()
       this.villagers.forEach((villager) => villager.hold())
       this.livestock.forEach((animal) => animal.hold())
       this.doors.forEach((door) => door.hold())
@@ -240,13 +268,14 @@ export class Simulation {
     this.player.update(dt, {
       ...intent, assistYaw, focusYaw, findEnemy: this.findEnemy, launchBolt: this.launchBolt,
       aimYaw: focusYaw ?? this.findBoltTarget(intent.cameraYaw)?.yaw ?? intent.cameraYaw,
-      interaction: reachable ? { yaw: reachable.yaw, gesture: reachable.spot.gesture, act: reachable.spot.act } : null
+      interaction: reachable ? { yaw: reachable.yaw, gesture: reachable.spot.gesture, handy: reachable.spot.handy, act: reachable.spot.act } : null
     })
     const target = hidden || !this.player.alive ? null : this.player.body.position
     this.updateEnemies(dt, target)
     this.updateVillagers(dt)
     this.updateLivestock(dt)
     this.updateDoors(dt)
+    this.drops.update(dt)
     this.projectiles.update(dt, target)
     this.bolts.update(dt)
     this.separate()
@@ -271,8 +300,9 @@ export class Simulation {
   }
 
   private updateReachable (): void {
-    const { player } = this
-    this.reachable = player.alive ? findSpot(this.spots, player.body.position, player.body.yaw) : null
+    const { player, drops, spots } = this
+    const near = [...spots, ...drops.active.map((drop) => this.createDropSpot(drop))]
+    this.reachable = player.alive ? findSpot(near, player.body.position, player.body.yaw) : null
   }
 
   private updateVillagers (dt: number): void {
@@ -481,6 +511,8 @@ export class Simulation {
     this.kills = 0
     this.enemies.forEach((enemy) => enemy.respawn())
     this.banishStrangers()
+    // 落ちている物は記録に残さない
+    this.drops.clear()
     this.rearrange()
   }
 

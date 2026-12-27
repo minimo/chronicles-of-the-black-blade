@@ -1,5 +1,5 @@
 import {
-  Color, DoubleSide, MeshStandardMaterial, ShaderChunk, Vector2, type IUniform, type Texture, type WebGLProgramParametersWithUniforms
+  Color, DoubleSide, MeshStandardMaterial, ShaderChunk, Vector2, type IUniform, type Texture, type Vector3, type WebGLProgramParametersWithUniforms
 } from 'three'
 import { PALETTE } from '../../data/rendering'
 import { WORLD } from '../../data/world'
@@ -232,7 +232,12 @@ export const GUST_GLSL = `
     return sin(time * 1.1 + root.x * 0.21 + root.y * 0.17) * 0.6 + sin(time * 2.7 + root.x * 0.9) * 0.25;
   }`
 
+/** 草を寝かせる所の数の上限。頂点ごとに調べるため、増やし過ぎない */
+export const CLEARINGS = 12
+
 export interface FoliageOptions {
+  /** 草を寝かせる所。x と y に東西と南北の位置、z に幅の半分 (m) を入れ、使わない所は 0 にする */
+  clearings?: IUniform<Vector3[]>
   map: Texture
   normalMap?: Texture
   wind: IUniform<number>
@@ -254,15 +259,17 @@ export interface FoliageOptions {
 
 /** 風に揺れ、逆光で透ける葉や草 */
 export function createFoliageMaterial (options: FoliageOptions): MeshStandardMaterial {
-  const { map, normalMap, wind, sway, swayHeight, alphaTest = 0.4, translucency = 0.6, rootShade = 0, fadeAt = 0, atlasRows = 1 } = options
+  const { map, normalMap, wind, sway, swayHeight, alphaTest = 0.4, translucency = 0.6, rootShade = 0, fadeAt = 0, atlasRows = 1, clearings } = options
   const material = new MeshStandardMaterial({
     map, normalMap: normalMap ?? null, alphaTest, alphaToCoverage: true, side: DoubleSide, roughness: 0.82,
     color: options.color ?? 0xffffff, vertexColors: options.vertexColors ?? false, envMapIntensity: 0.8
   })
   material.onBeforeCompile = (shader: Shader) => {
     shader.uniforms.uTime = wind
+    if (clearings) shader.uniforms.uClearings = clearings
     shader.vertexShader = patch(shader.vertexShader, '#include <common>', `#include <common>
       uniform float uTime;
+      ${clearings ? `uniform vec3 uClearings[${CLEARINGS}];` : ''}
       varying float vTall;
       ${GUST_GLSL}`)
     shader.vertexShader = patch(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>
@@ -275,6 +282,14 @@ export function createFoliageMaterial (options: FoliageOptions): MeshStandardMat
         float flutter = sin(uTime * 5.3 + position.x * 3.0 + position.z * 4.0 + root.y) * 0.15;
         transformed.x += (gust + flutter) * bendAmount;
         transformed.z += (gust * 0.4 + flutter) * bendAmount;
+        ${clearings ? `
+        vec2 spot = (instanceMatrix * vec4(transformed, 1.0)).xz;
+        float standing = 1.0;
+        for (int i = 0; i < ${CLEARINGS}; i++) {
+          if (uClearings[i].z <= 0.0) break;
+          standing = min(standing, smoothstep(uClearings[i].z, uClearings[i].z * 1.9, distance(spot, uClearings[i].xy)));
+        }
+        transformed.y *= mix(0.1, 1.0, standing);` : ''}
         ${fadeAt > 0 ? `transformed *= smoothstep(${fadeAt.toFixed(1)}, ${(fadeAt * 0.78).toFixed(1)}, distance(cameraPosition.xz, root));` : ''}
         ${atlasRows > 1 ? `vMapUv.y = (vMapUv.y + floor(fract(sin(dot(floor(root * 50.0), vec2(12.99, 78.23))) * 437.58) * ${atlasRows.toFixed(1)})) / ${atlasRows.toFixed(1)};` : ''}
       }
@@ -306,6 +321,6 @@ export function createFoliageMaterial (options: FoliageOptions): MeshStandardMat
       #endif`)
   }
   // 設定をシェーダーに直接書き込むため、設定が違えば別のプログラムにする
-  material.customProgramCacheKey = () => ['foliage', sway, swayHeight, rootShade, translucency, fadeAt, atlasRows].join('-')
+  material.customProgramCacheKey = () => ['foliage', sway, swayHeight, rootShade, translucency, fadeAt, atlasRows, clearings !== undefined].join('-')
   return material
 }

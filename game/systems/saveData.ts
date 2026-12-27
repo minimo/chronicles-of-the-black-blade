@@ -3,7 +3,7 @@ import { PLAYER_COMBAT } from '../../data/combat'
 import { COUNTIES } from '../../data/counties'
 import type { County } from '../../data/county'
 import { CLOCK } from '../../data/daylight'
-import { ITEMS, STACK_LIMITS, type EquipSlot, type ItemId } from '../../data/items'
+import { BAG_SLOTS, GEAR_KINDS, ITEMS, STACK_LIMITS, type EquipSlot, type ItemId } from '../../data/items'
 import { MAGIC } from '../../data/magic'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
 import { QUESTS, type QuestId } from '../../data/quests'
@@ -115,7 +115,9 @@ export function parseSave (stored: unknown, counties: ReadonlyMap<string, County
   const known = keysOf(ITEMS)
   const counts: ItemCounts = {}
   for (const [id, count] of Object.entries(items)) {
-    if (known.has(id) && isNumber(count) && count >= 1) counts[id as ItemId] = Math.min(Math.floor(count), STACK_LIMITS[ITEMS[id as ItemId].kind])
+    if (!known.has(id) || !isNumber(count) || count < 1) continue
+    const { kind } = ITEMS[id as ItemId]
+    counts[id as ItemId] = Math.min(Math.floor(count), GEAR_KINDS.includes(kind) ? BAG_SLOTS : STACK_LIMITS[kind])
   }
   const worn = {} as Equipment
   for (const slot of ['sword', 'shield', 'armor'] satisfies EquipSlot[]) {

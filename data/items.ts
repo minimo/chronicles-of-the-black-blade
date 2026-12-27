@@ -18,24 +18,24 @@ export interface ItemData {
   power?: number
   /** 店で買う値段 */
   price?: number
-  /** 商人が引き取る値段。古代の遺物と、倒した敵の戦利品だけが売れる */
+  /** 商人が引き取る値段。古代の遺物、倒した敵の戦利品、店に並ぶ武具だけが売れる。武具は、買って売ると損をする値段にする */
   value?: number
 }
 
 export const ITEMS: Record<ItemId, ItemData> = {
   ironSword: { name: '鉄の剣', kind: 'sword', power: 10, description: '旅人なら誰もが提げている、飾り気のない剣。' },
   soldierSword: { name: '王国の長剣', kind: 'sword', power: 12, description: '滅びた王国の兵の長剣。長く櫃に眠っていたのに、刃は鈍っていない。' },
-  steelSword: { name: '鋼の長剣', kind: 'sword', power: 13, price: 250, description: 'ドゥランが折り返して鍛えた幅広の刃。重さを乗せて斬れる。' },
+  steelSword: { name: '鋼の長剣', kind: 'sword', power: 13, price: 250, value: 80, description: 'ドゥランが折り返して鍛えた幅広の刃。重さを乗せて斬れる。' },
   blackSword: {
     // 中盤以降に登場させる。今はどこにも置いていない。銘は未定で、決まったらここの名前を変える
     name: '黒の剣', kind: 'sword', power: 14,
     description: '神々が鍛えた魔剣の、数ある分身の一振り。斬ったものの魂を啜り、使い手の活力に変える。何を斬るかによって、天秤は法にも混沌にも傾く。'
   },
   kiteShield: { name: '使い古しの盾', kind: 'shield', power: 4, description: '戦場跡で拾った長盾。へこみの数だけ持ち主が替わった。' },
-  wardenShield: { name: '門番の丸盾', kind: 'shield', power: 8, price: 180, description: '村の門を守る者のための丸盾。中央の青銅は、刃を滑らせるために丸く打ち出してある。' },
+  wardenShield: { name: '門番の丸盾', kind: 'shield', power: 8, price: 180, value: 60, description: '村の門を守る者のための丸盾。中央の青銅は、刃を滑らせるために丸く打ち出してある。' },
   leatherArmor: { name: '革鎧', kind: 'armor', power: 6, description: '脂を塗り重ねた革の鎧。雨には強いが、刃にはそれなり。' },
-  mailArmor: { name: '鎖と鋼の鎧', kind: 'armor', power: 12, price: 310, description: '鎖帷子に鋼の板を重ねた鎧。街道を行く隊商の護衛が着る。' },
-  plateArmor: { name: '磨き鋼の鎧', kind: 'armor', power: 18, price: 600, description: '継ぎ目を真鍮で留めた全身の鋼。大きな獣の爪でも、すぐには通さない。' },
+  mailArmor: { name: '鎖と鋼の鎧', kind: 'armor', power: 12, price: 310, value: 100, description: '鎖帷子に鋼の板を重ねた鎧。街道を行く隊商の護衛が着る。' },
+  plateArmor: { name: '磨き鋼の鎧', kind: 'armor', power: 18, price: 600, value: 200, description: '継ぎ目を真鍮で留めた全身の鋼。大きな獣の爪でも、すぐには通さない。' },
   potion: { name: '赤い薬', kind: 'potion', price: 25, description: '苦い根と蜜を煮詰めた薬。傷の痛みを忘れさせ、体力を取り戻す。' },
   woodenBird: { name: '木彫りの小鳥', kind: 'quest', description: '掌に収まる木彫りの小鳥。腹に「兄さんへ」と彫られ、片方の翼が欠けている。' },
   bronzeShard: { name: '神代の青銅片', kind: 'relic', value: 45, description: '神々の武具から欠けたという、爪ほどの青銅。どれだけ寒い夜でも、ほのかに温かい。' },
@@ -58,15 +58,18 @@ export const STARTING_GEAR = {
   equipment: { sword: 'ironSword', shield: 'kiteShield', armor: 'leatherArmor' }
 } as const satisfies { gold: number, items: Partial<Record<ItemId, number>>, equipment: Record<EquipSlot, ItemId> }
 
-/** 荷物の枠の数。種類ごとに1枠を使い、身に着けている武具も数える */
-export const BAG_SLOTS = 36
+/** 荷物の枠の数。種類ごとに1枠を使い、武具だけは同じ物でも1つずつ枠を使う。身に着けている武具も数える */
+export const BAG_SLOTS = 48
 
-/** 1つの枠に重ねて持てる数 */
+/** 重ねずに、1つずつ枠を使う物。空いた枠の分だけ、同じ物をいくつでも持てる */
+export const GEAR_KINDS: readonly ItemKind[] = ['sword', 'shield', 'armor']
+
+/** 1つの枠に重ねて持てる数。武具のほかは2つ目の枠を使わないので、持てる数の上限でもある */
 export const STACK_LIMITS: Record<ItemKind, number> = { sword: 1, shield: 1, armor: 1, potion: 9, quest: 1, relic: 9, spoil: 20 }
 
 /** 使える物と、捨てられる物。依頼の品は、失うと依頼を果たせなくなるので捨てられない */
 export const USABLE_KINDS: readonly ItemKind[] = ['potion']
-export const DISCARDABLE_KINDS: readonly ItemKind[] = ['potion', 'relic', 'spoil']
+export const DISCARDABLE_KINDS: readonly ItemKind[] = ['sword', 'shield', 'armor', 'potion', 'relic', 'spoil']
 
 /** 装備の値を、与えるダメージと受けるダメージの倍率に直すときの基準 */
 export const GEAR_SCALE = {
@@ -77,7 +80,7 @@ export const GEAR_SCALE = {
   softness: 40
 } as const
 
-/** 店の品ぞろえ。buys は、遺物と戦利品を引き取るか */
+/** 店の品ぞろえ。buys は、値段 (value) の付いた物を引き取るか */
 export const SHOPS: Record<'merchant' | 'smith', { goods: readonly ItemId[], buys: boolean }> = {
   merchant: { goods: ['potion', 'wardenShield'], buys: true },
   smith: { goods: ['steelSword', 'mailArmor', 'plateArmor'], buys: false }

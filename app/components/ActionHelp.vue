@@ -36,8 +36,8 @@ const items = computed<HelpItem[]>(() => {
   }
   if (hasSword) list.push(item(keyOf('heavy', 'Q'), '強攻撃', stamina >= ATTACKS.heavy.stamina))
   if (hasShield) list.push(item(keyOf('guard', '右クリック'), 'ガード'))
-  // コントローラーでは、目の前の物を調べられる間、同じボタンが回避にならない
-  const interacting = gamepad && snapshot.hint !== null
+  // コントローラーでは、手の届く物を調べられる間、同じボタンが回避にならない
+  const interacting = gamepad && snapshot.hint !== null && !snapshot.hint.dodgeFirst
   list.push(item(keyOf('interactOrDodge', 'Shift'), '回避', stamina >= PLAYER_COMBAT.dodge.stamina && !interacting))
   if (armed) list.push(item(gamepad ? `${keyOf('sheathe', '')} / ${keyOf('sheatheOrPotion', '')}` : 'X', hasSword ? '納刀' : '盾を背負う'))
   else if (!gamepad && hasSword) list.push(item('X', '抜刀'))

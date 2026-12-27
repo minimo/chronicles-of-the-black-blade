@@ -237,7 +237,7 @@ describe('装備と黒の剣', () => {
       expect(sim.adventure.balance.value).toBe(0)
       expect(count('soul')).toBe(black ? 1 : 0)
     }
-    expect(sim.adventure.inventory.count('houndPelt')).toBeGreaterThan(0)
+    expect(sim.drops.active.filter(({ piece }) => piece.id === 'houndPelt').length).toBeGreaterThan(0)
   })
 
   it('均衡は、黒の剣で混沌の勢力を斬ったときだけ法へ傾く。人を斬っても、鉄の剣で斬っても動かない', async () => {

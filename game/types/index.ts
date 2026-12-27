@@ -31,7 +31,7 @@ export type GameAction =
   | 'sheathe'
   /** 構えていれば納め、納刀中ならポーションを飲む */
   | 'sheatheOrPotion'
-  /** 目の前に話せる相手や触れられる物があれば調べ、なければ回避する */
+  /** 話せる相手や触れられる物があれば調べ、なければ回避する */
   | 'interactOrDodge'
   | 'potion'
   | 'cast'
@@ -108,8 +108,8 @@ export interface PlaySnapshot {
   gold: number
   /** -100 (法) から 100 (混沌)。黒の剣を手に入れるまでは null で、画面に出さない */
   balance: number | null
-  /** 目の前の物に対してできること。出ている間、interactOrDodge は回避にならない */
-  hint: { label: string, name: string } | null
+  /** 手の届く物に対してできること。出ている間、interactOrDodge は回避にならない。敵が迫っていて dodgeFirst なら、回避のまま */
+  hint: { label: string, name: string, dodgeFirst: boolean } | null
   armed: boolean
   /** 剣と盾を身に着けているか */
   hasSword: boolean
@@ -163,7 +163,8 @@ export interface JournalView {
   gold: number
   /** 黒の剣を手に入れるまでは null */
   balance: number | null
-  items: { id: ItemId, count: number, equipped: boolean }[]
+  /** 荷物の枠を1つずつ。同じ武具も別の枠になるので、key で見分ける */
+  items: { key: string, id: ItemId, count: number, equipped: boolean }[]
   equipment: Equipment
   quests: JournalQuest[]
   /** 今いる郡の地図。extent は収める範囲の半分 (m) */

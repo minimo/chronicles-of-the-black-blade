@@ -309,8 +309,10 @@ test('コントローラーだけで、会話、買い物、装備の変更が�
     await tap(page, button)
     await expect(page.getByTestId('equip')).toBeFocused()
   }
-  await tap(page, BUTTON.down)
-  await expect(page.getByTestId('close-menu')).toBeFocused()
+  for (const id of ['discard', 'close-menu']) {
+    await tap(page, BUTTON.down)
+    await expect(page.getByTestId(id)).toBeFocused()
+  }
   await tap(page, BUTTON.east)
   await expect(menu).toBeHidden()
   await expect(item).toBeFocused()

@@ -135,7 +135,7 @@ export const SOUNDS = {
   equip: [{ cue: 'gear', gain: 0.45 }, { cue: 'leather', gain: 0.3, delay: 0.05 }],
   /** 袋から出し、地面へ落とす */
   discard: [{ cue: 'pelt', gain: 0.3 }, { cue: 'stepDirt', gain: 0.3, rate: 0.8, delay: 0.24 }],
-  /** 受け取った金貨と品物。倒した敵の落とし物は、袋へしまう音だけにする */
+  /** 受け取った金貨と品物。地面から拾った物は、袋へしまう音だけにする */
   gold: [{ cue: 'coin', gain: 0.35 }],
   loot: [{ cue: 'pelt', gain: 0.3 }],
   treasure: [{ cue: 'pelt', gain: 0.25 }, ...strings(0.4, [220, 294], 0.12, 0.14)],

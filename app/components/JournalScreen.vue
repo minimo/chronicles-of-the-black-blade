@@ -76,7 +76,7 @@ watch(() => store.journal?.page, () => {
       <div class="panel-parchment relative grid min-h-0 grid-rows-[minmax(0,1fr)]">
         <OrnateCorners class="m-1 text-[#2c160b]/80 [--corner:1.75rem] max-sm:hidden" />
         <!-- コントローラーと矢印キーで移れるのは、この中だけ。選べる物がない頁では、頁の全体を選ぶ -->
-        <div ref="body" data-layer tabindex="-1" class="relative overflow-auto p-5 outline-none! sm:p-8">
+        <div ref="body" data-layer tabindex="-1" class="relative overflow-auto p-5 outline-none! [container-type:size] sm:p-8">
           <JournalItems
             v-if="store.journal.page === 'items'" :journal="store.journal" @menu="nested = $event"
             @equip="emit('equip', $event)" @unequip="emit('unequip', $event)" @use="emit('use', $event)" @discard="emit('discard', $event)"

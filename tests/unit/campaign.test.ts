@@ -72,16 +72,18 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
     expect(stage(id), id).toBe('done')
     return talked
   }
+  /** 店で買って身に着ける。敵が落とした物を拾っていれば、買わずに済ませる */
   const buy = (person: PersonId, id: ItemId) => {
-    expect(talk(person, '品物').buy(id), `${id} 金貨${inventory.gold}`).toBe(true)
+    if (inventory.count(id) === 0) expect(talk(person, '品物').buy(id), `${id} 金貨${inventory.gold}`).toBe(true)
     expect(inventory.equip(id)).toBe(true)
   }
 
-  /** 倒した敵の戦利品を、すべて商人に売る */
+  /** 倒した敵の戦利品を、すべて商人に売る。拾った剣と盾は、この後で使うので残す */
   const sellSpoils = () => {
     const talked = talk('merchant', '品物を売る')
-    for (const { id } of talked.view.shop!.entries) while (talked.sell(id)) expect(ITEMS[id].kind).toBe('spoil')
-    expect(talked.view.shop!.entries).toEqual([])
+    const spoils = () => talked.view.shop!.entries.filter(({ id }) => ITEMS[id].kind === 'spoil')
+    for (const { id } of spoils()) while (talked.sell(id)) continue
+    expect(spoils()).toEqual([])
   }
 
   const distance = ({ body }: Enemy) => Math.hypot(body.position.x - player.body.position.x, body.position.z - player.body.position.z)
@@ -109,8 +111,24 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
     expect([target.kind, target.alive, player.alive]).toEqual([target.kind, false, true])
     run(0.5, true)
   }
+  /** 地面に落ちている物を、そばに立ってすべて拾う */
+  const gather = () => {
+    expect(sim.drops.active.length).toBeGreaterThan(0)
+    // 剣を振り終えるのを待つ
+    run(1.5, true)
+    while (sim.drops.active.length > 0) {
+      const left = sim.drops.active.length
+      const { x, z } = sim.drops.active[0]!.position
+      stand(x, z, 0)
+      run(0.1, true)
+      sim.press('interact')
+      run(0.1, true)
+      expect(sim.drops.active.length).toBe(left - 1)
+    }
+  }
   const hunt = (id: QuestId, kind: EnemyKind) => {
     for (const enemy of sim.enemies) if (enemy.kind === kind && enemy.present && enemy.alive && stage(id) !== 'ready') defeat(enemy)
+    gather()
   }
 
   accept('hounds')

@@ -69,7 +69,14 @@ it('依頼、戦い、宝箱、報酬、買い物、装備を経て、強くな�
       run(0.25, false, { cameraYaw, y: Math.hypot(foe.x - me.x, foe.z - me.z) > 1.7 ? 1 : 0 })
     }
     expect([hound.alive, player.alive]).toEqual([false, true])
-    run(1, true)
+    run(1.5, true)
+    for (const { position } of [...sim.drops.active]) {
+      stand(position.x, position.z, 0)
+      run(0.1, true)
+      sim.press('interact')
+      run(0.1, true)
+    }
+    expect(sim.drops.active).toEqual([])
   }
   expect(quests.records.get('hounds')?.stage).toBe('ready')
 

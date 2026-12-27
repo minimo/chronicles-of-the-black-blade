@@ -297,7 +297,7 @@ test('集落の焚き火のそばで、夜まで、朝まで過ごすと、暗�
 
 test('商人と売り買いし、装備を替え、読み直しても続きから始められる', async ({ page }) => {
   await placeSave(page, {
-    ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 200,
+    ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 380,
     items: { ironSword: 1, blackSword: 1, kiteShield: 1, leatherArmor: 1, potion: 1, bronzeShard: 1 }
   })
   await page.goto('/')
@@ -307,9 +307,13 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
   await expect(page.getByTestId('dialogue')).toContainText('オルベ')
   await page.getByText('品物を買う').click()
   await expect(page.getByTestId('sell-bronzeShard')).toBeHidden()
+  // 同じ武具も続けて買え、1つずつ枠を使う
+  await page.getByTestId('buy-wardenShield').click()
+  await expect(page.getByTestId('shop-gold')).toHaveText('200')
   await page.getByTestId('buy-wardenShield').click()
   await expect(page.getByTestId('shop-gold')).toHaveText('20')
-  // 金貨が足りない物と、もう持っている装備は買えない
+  await expect(page.getByTestId('shop-bag')).toContainText(`8 / ${BAG_SLOTS}`)
+  // 金貨が足りない物は買えない
   await expect(page.getByTestId('buy-wardenShield')).toBeDisabled()
   // 売る画面は別にあり、戻ればすぐに選べる
   await page.getByText('戻る').click()
@@ -330,6 +334,13 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
     await expect(page.getByTestId(`item-${id}`)).toHaveAccessibleName(/装備中/)
   }
   await expect(page.getByTestId('item-ironSword')).not.toHaveAccessibleName(/装備中/)
+  // 身に着けた物と同じ盾は、別の枠に残り、重ねて装備することはできない
+  await page.getByTestId('item-wardenShield-2').click()
+  await expect(page.getByTestId('item-wardenShield-2')).not.toHaveAccessibleName(/装備中/)
+  await expect(page.getByTestId('discard')).toBeVisible()
+  await expect(page.getByTestId('equip')).toBeHidden()
+  await expect(page.getByTestId('item-note')).toContainText('もう身に着けている')
+  await page.getByTestId('close-menu').click()
   await page.getByTestId('tab-status').click()
   await expect(page.getByTestId('journal-balance')).toBeVisible()
   await expect(page.getByTestId('defense')).toHaveText('14')
@@ -412,15 +423,22 @@ test('所持品を選ぶと詳細と操作の一覧が出て、武具は着け�
   await page.getByTestId('item-steelSword').click()
   await expect(detail).toHaveAttribute('data-item', 'steelSword')
   await expect(page.getByTestId('gear-change')).toContainText('10 → 13')
-  await expect(page.getByTestId('discard')).toBeHidden()
+  await expect(page.getByTestId('discard')).toBeVisible()
   await page.getByTestId('equip').click()
   // 操作を決めると一覧が閉じ、品物の選択へ戻る
   await expect(menu).toBeHidden()
   await expect(page.getByTestId('item-steelSword')).toBeFocused()
   await expect(page.getByTestId('item-steelSword')).toHaveAccessibleName(/装備中/)
+  // 身に着けている武具は捨てられず、外せば捨てられる
   await page.getByTestId('item-steelSword').click()
+  await expect(page.getByTestId('discard')).toBeHidden()
   await page.getByTestId('unequip').click()
   await expect(page.getByTestId('item-steelSword')).not.toHaveAccessibleName(/装備中/)
+  await page.getByTestId('item-steelSword').click()
+  await page.getByTestId('discard').click()
+  await page.getByTestId('confirm-discard').click()
+  await expect(page.getByTestId('item-steelSword')).toBeHidden()
+  await expect(page.getByTestId('bag')).toHaveText(`5 / ${BAG_SLOTS}`)
   await page.getByTestId('tab-status').click()
   await expect(page.getByTestId('worn-sword')).toContainText('なし')
   await expect(page.getByTestId('attack')).toHaveText('0')
@@ -435,7 +453,7 @@ test('所持品を選ぶと詳細と操作の一覧が出て、武具は着け�
   await page.getByTestId('discard').click()
   await page.getByTestId('confirm-discard').click()
   await expect(page.getByTestId('item-starPlate')).toBeHidden()
-  await expect(page.getByTestId('bag')).toHaveText(`5 / ${BAG_SLOTS}`)
+  await expect(page.getByTestId('bag')).toHaveText(`4 / ${BAG_SLOTS}`)
   await expect(detail).toHaveAttribute('data-item', 'potion')
   await expect(page.getByTestId('item-count')).toHaveText('2 / 9')
   await page.getByTestId('item-potion').click()
@@ -485,10 +503,10 @@ test('手帳は、矢印キーと WASD で選び、Space か Enter で決め、E
   await page.keyboard.press('Space')
   await expect(page.getByTestId('equip')).toBeFocused()
   await expect(back).toHaveText('Esc戻る')
-  await page.keyboard.press('KeyS')
-  await expect(page.getByTestId('close-menu')).toBeFocused()
-  await page.keyboard.press('ArrowUp')
-  await expect(page.getByTestId('equip')).toBeFocused()
+  for (const [key, id] of [['KeyS', 'discard'], ['ArrowDown', 'close-menu'], ['KeyW', 'discard'], ['ArrowUp', 'equip']] as const) {
+    await page.keyboard.press(key)
+    await expect(page.getByTestId(id)).toBeFocused()
+  }
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
   await expect(page.getByTestId('item-steelSword')).toBeFocused()

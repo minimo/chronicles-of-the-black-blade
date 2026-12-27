@@ -145,7 +145,7 @@ export class SoundSystem {
       case 'chant': return this.gather(CHANT_SOUNDS[event.spell], SPELLS[event.spell].castTime)
       case 'gain':
         if (event.gold > 0) this.layer(SOUNDS.gold)
-        if (Object.keys(event.items).length > 0) this.layer(event.source === 'foe' ? SOUNDS.loot : SOUNDS.treasure)
+        if (Object.keys(event.items).length > 0) this.layer(event.source === 'ground' ? SOUNDS.loot : SOUNDS.treasure)
         return
       case 'quest': return this.layer({ active: SOUNDS.questActive, ready: SOUNDS.questReady, done: SOUNDS.questDone }[event.stage])
       // 文字の知らせだけで足りる

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { EquipSlot, ItemId } from '~~/data/items'
+import type { ItemId } from '~~/data/items'
 
 /** 選んだ品物の枠の右に出す、操作の一覧 */
 const props = defineProps<{
-  item: { id: ItemId, name: string, slot: EquipSlot | null, equipped: boolean, usable: boolean, discardable: boolean }
+  /** wearable は、着けるか外せる武具 */
+  item: { id: ItemId, name: string, wearable: boolean, equipped: boolean, usable: boolean, discardable: boolean }
   /** 傷がなく、薬を使えない */
   healthy: boolean
   /** 選んだ品物の枠 */
@@ -20,7 +21,7 @@ const position = ref({ left: '0px', top: '0px' })
 /** 捨ててよいかを確かめている間 */
 const discarding = ref(false)
 /** 開いたときに選んでおく操作 */
-const first = computed(() => props.item.slot ? 'wear' : props.item.usable && !props.healthy ? 'use' : 'discard')
+const first = computed(() => props.item.wearable ? 'wear' : props.item.usable && !props.healthy ? 'use' : 'discard')
 
 /** 枠の右に置く。頁からはみ出すなら左に置き、下にはみ出す分は上へずらす */
 function place (): void {
@@ -76,7 +77,7 @@ onBeforeUnmount(() => {
     </template>
     <template v-else>
       <button
-        v-if="item.slot" type="button" :data-default="first === 'wear' || undefined" :data-testid="item.equipped ? 'unequip' : 'equip'" class="outline-none!"
+        v-if="item.wearable" type="button" :data-default="first === 'wear' || undefined" :data-testid="item.equipped ? 'unequip' : 'equip'" class="outline-none!"
         @click="item.equipped ? emit('unequip') : emit('equip')"
       >{{ item.equipped ? '外す' : '装備する' }}</button>
       <button

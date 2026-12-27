@@ -11,7 +11,11 @@ const potionKey = computed(() => {
   if (store.device === 'keyboardMouse') return 'R'
   return store.snapshot?.armed ? null : gamepadLabel(store.device, 'sheatheOrPotion')
 })
-const interactKey = computed(() => store.device === 'keyboardMouse' ? 'E' : gamepadLabel(store.device, 'interactOrDodge'))
+/** コントローラーでは、敵が迫っている間、同じボタンが回避になるため、落とし物の名前だけを出す */
+const interactKey = computed(() => {
+  if (store.device === 'keyboardMouse') return 'E'
+  return store.snapshot?.hint?.dodgeFirst ? null : gamepadLabel(store.device, 'interactOrDodge')
+})
 const emptyPotion = computed(() => store.snapshot?.potions === 0)
 
 const metrics = computed(() => {
@@ -59,8 +63,10 @@ const metrics = computed(() => {
       v-if="store.snapshot?.hint" data-testid="hint"
       class="absolute inset-x-0 bottom-28 mx-auto flex w-fit items-baseline gap-3 border-y border-iron-500/50 bg-iron-950/75 px-6 py-2"
     >
-      <span class="text-ember">{{ interactKey }}</span>
-      <span>{{ store.snapshot.hint.label }}</span>
+      <template v-if="interactKey">
+        <span class="text-ember">{{ interactKey }}</span>
+        <span>{{ store.snapshot.hint.label }}</span>
+      </template>
       <span class="text-sm text-parchment-dim">{{ store.snapshot.hint.name }}</span>
     </p>
     <ActionHelp class="absolute top-5 right-6" />

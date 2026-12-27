@@ -1,7 +1,7 @@
 import { PLAYER_COMBAT } from '../../data/combat'
 import { COUNTIES } from '../../data/counties'
 import { DAY_NOTICES } from '../../data/daylight'
-import { ITEMS, type ItemId } from '../../data/items'
+import { GEAR_KINDS, ITEMS, type ItemId } from '../../data/items'
 import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
 import { INTERACTION } from '../../data/places'
 import { PEOPLE } from '../../data/people'
@@ -10,7 +10,7 @@ import type { Player } from '../entities/Player'
 import { describeHour, isWithin } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Leaning } from '../systems/CosmicBalance'
-import type { ItemCounts } from '../systems/Inventory'
+import type { Inventory, ItemCounts } from '../systems/Inventory'
 import type { SaveData, SaveSlot } from '../systems/saveData'
 import type { JournalPage, JournalQuest, JournalView, MagicSnapshot, MapMark, Notice, PlaySnapshot, Reward, SaveList, SaveSummary } from '../types'
 import { mapExtent } from '../world/mapImage'
@@ -40,7 +40,7 @@ export function describePlay (simulation: Simulation): PlaySnapshot {
     magic: describeMagic(player),
     potions: player.potions, gold: inventory.gold, balance: adventure.hasBlackSword ? balance.value : null,
     hint: reachable && player.action === 'move'
-      ? { label: INTERACTION.labels[reachable.spot.kind], name: reachable.spot.name }
+      ? { label: INTERACTION.labels[reachable.spot.kind], name: reachable.spot.name, dodgeFirst: simulation.dodgeFirst }
       : null,
     armed: player.armed, hasSword: player.hasSword, hasShield: player.hasShield, action: player.action, kills,
     threatened: enemies.some((enemy) => enemy.threatening)
@@ -64,18 +64,24 @@ function describeMarks (simulation: Simulation, quests: readonly JournalQuest[])
   })
 }
 
+/** 荷物の枠を1つずつ並べる。武具は1つずつ分け、身に着けている物は同じ武具の先頭に置く */
+export function listSlots (inventory: Inventory): JournalView['items'] {
+  return (Object.entries(inventory.counts) as [ItemId, number][]).flatMap(([id, count]) => {
+    if (!GEAR_KINDS.includes(ITEMS[id].kind)) return [{ key: id, id, count, equipped: false }]
+    return Array.from({ length: count }, (_, i) => ({ key: i === 0 ? id : `${id}-${i + 1}`, id, count: 1, equipped: i === 0 && inventory.isWorn(id) }))
+  })
+}
+
 /** 手帳に書かれている内容 */
 export function describeJournal (simulation: Simulation, name: string, page: JournalPage): JournalView {
   const { clock, county, terrain, player: { body: { position, yaw }, health, stamina, mana, knowsMagic }, adventure: { inventory, balance, hasBlackSword } } = simulation
-  const { counts, equipment, attack, defense, gold } = inventory
+  const { equipment, attack, defense, gold } = inventory
   const quests = describeQuests(simulation)
   return {
     page, name, time: describeHour(clock.hour),
     health, maxHealth: PLAYER_COMBAT.maxHealth, stamina, maxStamina: PLAYER_COMBAT.maxStamina, mana: knowsMagic ? mana : null, maxMana: MAGIC.maxMana,
     attack, defense, gold, balance: hasBlackSword ? balance.value : null, equipment,
-    items: (Object.entries(counts) as [ItemId, number][]).map(([id, count]) => ({
-      id, count, equipped: Object.values(equipment).includes(id)
-    })),
+    items: listSlots(inventory),
     quests,
     chart: { county: county.name, extent: mapExtent(terrain), places: county.placeNames },
     position: { x: position.x, z: position.z }, yaw,
@@ -123,9 +129,9 @@ export const LEANING_NOTICES: Record<Leaning, string> = {
 
 const listItems = (items: ItemCounts) => (Object.entries(items) as [ItemId, number][]).map(([id, count]) => ({ id, count }))
 
-/** 宝箱か依頼の礼で受け取った物。敵が落とした物と、薬を持ち切れずに何も増えなかったときは null */
+/** 宝箱か依頼の礼で受け取った物。地面から拾った物と、薬を持ち切れずに何も増えなかったときは null */
 export function rewardFor (event: CombatEvent): Reward | null {
-  if (event.type !== 'gain' || event.source === 'foe') return null
+  if (event.type !== 'gain' || event.source === 'ground') return null
   const items = listItems(event.items)
   if (event.gold === 0 && items.length === 0) return null
   return { title: event.source === 'chest' ? '宝箱から手に入れた' : `「${QUESTS[event.source.quest].title}」の報酬を受け取った`, gold: event.gold, items }
@@ -136,7 +142,7 @@ export function noticesFor (event: CombatEvent): Notice[] {
   switch (event.type) {
     // 宝箱と依頼の礼は、画面の中央に出す
     case 'gain': {
-      if (event.source !== 'foe') return []
+      if (event.source !== 'ground') return []
       const gained = [...(event.gold > 0 ? [`金貨 +${event.gold}`] : []), ...listItems(event.items).map(({ id, count }) => `${ITEMS[id].name} +${count}`)]
       return gained.length > 0 ? [{ tone: 'gain', text: gained.join('、') }] : []
     }
@@ -144,7 +150,7 @@ export function noticesFor (event: CombatEvent): Notice[] {
       const detail = { active: '依頼を引き受けた', ready: '依頼の目的を果たした', done: '依頼を終えた' }[event.stage]
       return [{ tone: 'quest', text: QUESTS[event.id].title, detail }]
     }
-    case 'bagFull': return [{ tone: 'warning', text: '荷物がいっぱいで、持ち切れない', detail: '要らない道具は、手帳で捨てられる' }]
+    case 'bagFull': return [{ tone: 'warning', text: '荷物がいっぱいで、持ち切れない', detail: '要らない物は、手帳で捨てられる' }]
     case 'swordless': return [{ tone: 'warning', text: '剣を身に着けていない', detail: '手帳で装備できる' }]
     case 'fizzle': return [{ tone: 'warning', text: '魔力が足りない' }]
     default: return []

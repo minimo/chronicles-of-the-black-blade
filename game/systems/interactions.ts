@@ -17,12 +17,19 @@ export interface Spot {
   position: () => Vec3
   /** もう用が済んだ物なら false */
   available: () => boolean
+  /** 剣を納めずに、体の向きも問わず、歩きながらでも使える */
+  handy?: boolean
+  /** 今は荷物に入らない物。ほかに使える物があれば、そちらを先に選ぶ */
+  refused?: boolean
   act: () => void
 }
 
 export const reachOf = (kind: SpotKind): number => INTERACTION.reach[kind]
 
-/** 目の前にある、最も近い物を選ぶ */
+/** 荷物に入らない物を、どの使える物よりも後に回すための値 */
+const REFUSED = 100
+
+/** 手の届く物から、最も近い物を選ぶ。落とし物のほかは、目の前にある物だけ */
 export function findSpot (spots: readonly Spot[], from: Vec3, yaw: number): { spot: Spot, yaw: number } | null {
   let best: { spot: Spot, yaw: number, score: number } | null = null
   for (const spot of spots) {
@@ -33,9 +40,9 @@ export function findSpot (spots: readonly Spot[], from: Vec3, yaw: number): { sp
     const distance = Math.hypot(dx, dz)
     if (distance > spot.reach || Math.abs(y - from.y) > 2.4) continue
     const direction = Math.atan2(dx, dz)
-    const angle = Math.abs(wrapAngle(direction - yaw))
+    const angle = spot.handy ? 0 : Math.abs(wrapAngle(direction - yaw))
     if (angle > INTERACTION.halfAngle) continue
-    const score = distance + angle * 0.6
+    const score = distance + angle * 0.6 + (spot.refused ? REFUSED : 0)
     if (!best || score < best.score) best = { spot, yaw: direction, score }
   }
   return best

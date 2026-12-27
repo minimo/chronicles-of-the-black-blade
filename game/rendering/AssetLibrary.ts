@@ -64,6 +64,8 @@ export interface GameAssets {
   furnishings: Record<string, ModelPart[]>
   /** 宝箱、灯籠、手に入る武具、均衡で育つ物 */
   relics: Record<string, ModelPart[]>
+  /** 地面に落ちている品物と金貨 */
+  drops: Record<string, ModelPart[]>
   trees: Record<string, BufferGeometry>
   groundColor: DataArrayTexture
   groundDetail: DataArrayTexture
@@ -181,7 +183,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
 
   const [
     sounds, hero, wolf, heroMotions, wolfMotions, rocks, plants, arms, ruins, trees, groundColor, groundDetail, wall, floor, cloth,
-    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, people, heads, livestock
+    bark, branch, farTree, grass, sky, skyLight, structures, furnishings, marauder, wraith, beast, marauderMotions, wraithMotions, beastMotions, surfaces, relics, drops, people, heads, livestock
   ] = await Promise.all([
     SoundBank.load(root, track), model('hero'), model('wolf'), motions('hero'), motions('wolf'), model('rocks'), model('plants'), model('arms'), model('ruins'), model('trees'),
     image('ground_color.webp', true), image('ground_detail.jpg'), surface('wall'), surface('floor'), surface('cloth'),
@@ -190,7 +192,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     track(new HDRLoader().loadAsync(`${root}textures/sky_light.hdr`)),
     model('structures'), model('furnishings'), model('marauder'), model('wraith'), model('beast'),
     motions('marauder'), motions('wraith'), motions('beast'), Promise.all(SURFACES.map(surface)),
-    model('relics'), figures(PEOPLE),
+    model('relics'), model('drops'), figures(PEOPLE),
     Promise.all(HEAD_IDS.map(async (id) => [id, (await model(`heads/${id}`)).getObjectByProperty('isMesh', true) as Mesh] as const)), figures(LIVESTOCK)
   ])
   sky.wrapS = RepeatWrapping
@@ -203,6 +205,7 @@ export async function loadAssets (baseUrl: string, onProgress: (ratio: number) =
     structures: collectParts(structures),
     furnishings: collectParts(furnishings),
     relics: collectParts(relics),
+    drops: collectParts(drops),
     people, heads: Object.fromEntries(heads), livestock,
     rocks: only(collectParts(rocks)),
     plants: only(collectParts(plants)),

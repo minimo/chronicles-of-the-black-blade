@@ -59,6 +59,16 @@ body,
   box-shadow: inset 0 0 70px rgb(32 15 5 / 0.7), inset 0 0 16px rgb(14 7 3 / 0.75), 0 20px 50px rgb(0 0 0 / 0.65);
 }
 
+/*
+ * 所持品の頁の左右の幅。低い画面でも荷物の8段が巻かずに収まるよう、枠の列の幅を、頁の高さから決める。
+ * 2rem は見出し、残りは枠の間と縁の分。狭くし過ぎると見分けられないので、18rem より小さくせずに巻く
+ */
+@media (width >= 48rem) {
+  .bag-page {
+    grid-template-columns: min(50% - 1.125rem, max(18rem, (100cqh - 2rem - 64px) * 6 / 8 + 52px)) minmax(0, 1fr);
+  }
+}
+
 /* 荷物の枠を並べる、黒鉄で縁取った盆 */
 .bag-tray {
   border: 1px solid #0b0908;

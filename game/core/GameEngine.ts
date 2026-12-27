@@ -33,6 +33,7 @@ import { rumbleFor } from '../systems/rumble'
 import { DEFAULT_NAME, toHeroName, withEquipment, type SaveSlot } from '../systems/saveData'
 import { SoundSystem, type Footfall } from '../systems/SoundSystem'
 import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, JournalPage, MenuCommand, Vec3 } from '../types'
+import { DropsView } from '../world/DropsView'
 import { paintMap } from '../world/mapImage'
 import { roomAt } from '../world/worldLayout'
 import { WorldView } from '../world/WorldView'
@@ -74,6 +75,7 @@ export class GameEngine {
   private readonly enemyViews: EnemyViews
   private readonly villagerViews: VillagerViews
   private readonly livestockViews: LivestockViews
+  private readonly dropsView: DropsView
   private readonly effects = new CombatEffects()
   private readonly sound: SoundSystem
   private readonly camera: FollowCamera
@@ -141,9 +143,10 @@ export class GameEngine {
     this.enemyViews = new EnemyViews(enemies, assets, footing)
     this.villagerViews = new VillagerViews(villagers, assets, this.world.materials, layout.wells, footing, (work, position) => this.sound.work(work, position))
     this.livestockViews = new LivestockViews(livestock, assets, footing)
+    this.dropsView = new DropsView(assets, footing.groundHeight)
     this.renderer.scene.add(
       this.world.object, this.playerView.object, this.enemyViews.object, this.villagerViews.object, this.livestockViews.object,
-      this.effects.object
+      this.dropsView.object, this.effects.object
     )
 
     this.camera = new FollowCamera(physics, (x, z) => terrain.heightAt(x, z))
@@ -396,6 +399,7 @@ export class GameEngine {
     this.enemyViews.dispose()
     this.villagerViews.dispose()
     this.livestockViews.dispose()
+    this.dropsView.dispose()
     disposeAssets(this.assets)
     this.renderer.dispose()
     this.simulation.dispose()
@@ -636,7 +640,7 @@ export class GameEngine {
 
   private present (dt: number): void {
     this.worldTime += dt
-    const { player, projectiles, bolts, adventure } = this.simulation
+    const { player, projectiles, bolts, drops, adventure } = this.simulation
     const pose = player.getPose(this.alpha)
     this.updateTarget()
     const targetPosition = this.target?.body.positionAt(this.alpha) ?? null
@@ -658,6 +662,8 @@ export class GameEngine {
     this.enemyViews.update(dt, this.alpha, this.renderer.camera, pose.position)
     this.villagerViews.update(dt, this.alpha, this.renderer.camera, pose.position)
     this.livestockViews.update(dt, this.alpha, this.renderer.camera, pose.position)
+    this.dropsView.update(this.worldTime, this.alpha, drops.active, pose.position)
+    this.world.clearPlants(this.dropsView.clearings(drops.active, pose.position))
 
     this.shake *= Math.exp(-EFFECTS.shake.damping * dt)
     const { frequency } = EFFECTS.shake

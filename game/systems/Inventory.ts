@@ -1,8 +1,12 @@
-import { BAG_SLOTS, GEAR_SCALE, ITEMS, STACK_LIMITS, STARTING_GEAR, type EquipSlot, type ItemId } from '../../data/items'
+import { BAG_SLOTS, GEAR_KINDS, GEAR_SCALE, ITEMS, STACK_LIMITS, STARTING_GEAR, type EquipSlot, type ItemId } from '../../data/items'
 
 export type ItemCounts = Partial<Record<ItemId, number>>
 /** 身に着けている武具。外している所は null */
 export type Equipment = Record<EquipSlot, ItemId | null>
+
+const isGear = (id: ItemId) => GEAR_KINDS.includes(ITEMS[id].kind)
+/** count 個を持つのに使う枠の数 */
+const slotsOf = (id: ItemId, count: number): number => isGear(id) ? count : count > 0 ? 1 : 0
 
 /** 所持品、装備、金貨 */
 export class Inventory {
@@ -18,13 +22,24 @@ export class Inventory {
     return this.items.get(id) ?? 0
   }
 
+  isWorn (id: ItemId): boolean {
+    return Object.values(this.equipment).includes(id)
+  }
+
+  /** 身に着けている1つを除いた、手放せる数 */
+  spare (id: ItemId): number {
+    return this.count(id) - (this.isWorn(id) ? 1 : 0)
+  }
+
   /** 使っている枠の数 */
   get used (): number {
-    return this.items.size
+    return [...this.items].reduce((sum, [id, count]) => sum + slotsOf(id, count), 0)
   }
 
   private roomFor (id: ItemId): number {
-    if (this.count(id) === 0 && this.used >= BAG_SLOTS) return 0
+    const free = Math.max(0, BAG_SLOTS - this.used)
+    if (isGear(id)) return free
+    if (this.count(id) === 0 && free === 0) return 0
     return Math.max(0, STACK_LIMITS[ITEMS[id].kind] - this.count(id))
   }
 
@@ -32,10 +47,11 @@ export class Inventory {
     return this.roomFor(id) > 0
   }
 
-  /** 新しく加わる種類の分だけ、枠が空いているか。given は、受け取る前に手放す物 */
+  /** 新しく使う枠の分だけ、空いているか。given は、受け取る前に1つ手放す物 */
   hasSlotsFor (items: ItemCounts, given: ItemId | null = null): boolean {
-    const fresh = (Object.keys(items) as ItemId[]).filter((id) => this.count(id) === 0).length
-    const freed = given && this.count(given) === 1 ? 1 : 0
+    const added = (id: ItemId, amount: number) => slotsOf(id, this.count(id) + amount) - slotsOf(id, this.count(id))
+    const fresh = (Object.entries(items) as [ItemId, number][]).reduce((sum, [id, amount]) => sum + added(id, amount), 0)
+    const freed = given ? -added(given, -1) : 0
     return fresh === 0 || this.used - freed + fresh <= BAG_SLOTS
   }
 

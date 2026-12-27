@@ -9,12 +9,12 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 | --- | --- |
 | `game/core` | 進行 (`Simulation`)、エンジン本体、画面へ渡す内容 (`snapshots`)、ブラウザへの保存 (旅は `SaveStore`、設定は `SettingsStore`)、固定ステップ、イベント、数学関数 |
 | `game/input` | 入力機器をアクションへ変換。機器ごとに `InputSource` を実装し (`KeyboardMouseInput`, `GamepadInput`)、`CombinedInput` で1つにまとめる |
-| `game/systems` | 物理ワールド、追従カメラ (`FollowCamera`)、攻撃の軌道、命中判定、魔力の弾 (敵は `Projectiles`、主人公は `Bolts`)、音の入口 (`SoundSystem`)、コントローラーの震え (`rumble`)。旅の進み (`Adventure`) と、その部品の所持品 (`Inventory`)、依頼 (`QuestLog`)、均衡 (`CosmicBalance`)、会話と商店 (`conversation`)、触れられる物 (`interactions`)、保存の形式 (`saveData`)。世界の時刻 (`Clock`) |
+| `game/systems` | 物理ワールド、追従カメラ (`FollowCamera`)、攻撃の軌道、命中判定、魔力の弾 (敵は `Projectiles`、主人公は `Bolts`)、音の入口 (`SoundSystem`)、コントローラーの震え (`rumble`)。旅の進み (`Adventure`) と、その部品の所持品 (`Inventory`)、依頼 (`QuestLog`)、均衡 (`CosmicBalance`)、会話と商店 (`conversation`)、触れられる物 (`interactions`)、地面に落ちた物 (`Drops`)、保存の形式 (`saveData`)。世界の時刻 (`Clock`) |
 | `game/ai` | 敵の知覚と障害物回避、住人の道を探す `PathFinder` |
 | `game/audio` | 音の出口と残響 (`SoundStage`)、録音の再生 (`SoundBank`)、風と焚き火 (`Ambience`)、曲 (`Music`) |
 | `game/animation` | 動きのファイルの再生 (`MotionSet`)、姿勢の混合 (`Pose`)、歩行 (`Locomotion`)、向きを保った歩行 (`DirectionalWalk`)、足の踏み替え (`StanceStep`、向き直るときは `StanceTurn`)、切り替え (`Inertia`)、骨の計算と IK (`Skeleton`)、接地の検出 (`FootSensor`)、坂への足の合わせ (`GroundFit`)、モデルへの書き込み (`SkinnedModel`)。主人公とすべての敵で共用する |
 | `game/entities` | 主人公 (`Player`)、敵に共通の状態機械 (`EnemyBase`) と種類ごとの戦い方 (`Hound`, `Marauder`, `Wraith`, `Beast`)、共通の体 (`CharacterBody`)、見た目 (`AdventurerView`, `HeroMotion`, `ClothCape`、敵は `EnemyViews` がまとめる)、住人 (`Villager`、`VillagerViews`。手に持つ道具 (`HandTools`)、揺れる物 (`Pendulum`)、井戸の釣瓶 (`WellView`)、まく餌と水 (`Crumbs`))、家畜 (`Livestock`、`LivestockViews`)、戸 (`Door`) |
-| `game/world` | 地形、道、配置の決定 (`worldLayout`)、コライダー、世界の描画 (`WorldView`。構造物、建物の中 (`DwellingView`)、畑 (`FieldView`)、煙突の煙 (`SmokeView`)、遺跡、宝箱と石板、均衡で育つ結晶と草、森、下草、炎、遠景、材質)、手帳の地図 (`mapImage`) |
+| `game/world` | 地形、道、配置の決定 (`worldLayout`)、コライダー、世界の描画 (`WorldView`。構造物、建物の中 (`DwellingView`)、畑 (`FieldView`)、煙突の煙 (`SmokeView`)、遺跡、宝箱と石板、均衡で育つ結晶と草、森、下草、炎、遠景、材質)、地面に落ちた物ときらめき (`DropsView`)、手帳の地図 (`mapImage`) |
 | `game/rendering` | 素材の読み込み、レンダラー、空、霧、時刻ごとの光 (`daylight`)、太陽と月の光と影、画面効果、解像度の自動調整、リソース解放 |
 | `data` | 調整値、どの郡でも同じ地形と森と岩の値 (`world.ts`)、郡に書く物の型 (`county.ts`)、部屋と戸 (`dwellings.ts`)、住人の人となり (`people.ts`)、顔 (`faces.ts`)、時刻と光 (`daylight.ts`)、焚き火での過ごし方 (`rest.ts`)、敵が落とす物 (`loot.ts`)、出来事ごとに重ねる音 (`audio.ts`)、素材と一緒に書き出した当たり判定と軌道 (`*.json`)。`homesteads.ts`、`livestock.ts`、`routines.ts`、`places.ts` は、郡の配置を書くための型と道具、作物や家畜の性質を持つ |
 | `data/counties` | 郡ごとの配置。最初の郡は `grauen`: 主な場所 (`sites.ts`)、地形と道と森 (`land.ts`)、建物と小物と灯り (`buildings.ts`)、暮らしの設備と畑と囲い (`homesteads.ts`)、家畜 (`livestock.ts`)、住人の1日 (`routines.ts`)、宝箱と石板と祠と地名 (`places.ts`)、敵 (`enemies.ts`)。郡の `index.ts` で1つの `County` にまとめる |
@@ -104,6 +104,11 @@ SSR は無効。`.output/public` をそのまま静的配信できる。
 - **1つの出来事に、いくつかの音を重ねる**: 斬撃なら、刃、当たった物の材質、相手の声を別々に鳴らす。重ね方は `data/audio.ts` の表に書き、`SoundSystem` は `CombatEvent` を受けて表を引くだけにする。命中の知らせは相手の種類 (`kind`) を持ち、鎧、霊、青銅ならその材質の音を足す
 - **坂に合わせた姿勢は次のコマへ渡さない**: `GroundFit` の結果は画面に出す `Pose` にだけ書く。演技の側へ戻すと、足の踏み替えが地面の傾きに引きずられる
 - **入り切らない物は、受け取る前に断る**: `Inventory.hasSlotsFor` で枠を確かめてから、宝箱を開け、依頼を終える。受け取ってから捨てると、1つしかない剣や遺物が消えてしまう。上限ができる前の記録で枠を超えていても、減らさずに読む
+- **落とし物は `Drops` が持ち、拾うまで `Adventure` に入れない**: `Adventure.slay` は落とす物を返すだけで、`Simulation` が地面に散らし、拾ったときに `Adventure.pickUp` へ渡す。記録に残すのは荷物だけなので、落ちた物は保存しない
+- **落ちる先は、歩いて行ける所に決める**: 飛び方は見た目だけで、物理では動かさない。主人公の側へ地面を少しずつたどり、壁や高い段差の手前で止める。崖の下や壁の中へ転がって、拾えなくなるのを防ぐ
+- **落とし物も、宝箱や人と同じ `findSpot` で、近い順に選ぶ**: 荷物に入らない物だけは距離によらず後に回し、足元に残ったその物の陰で、宝箱やほかの落とし物が選べなくなるのを防ぐ
+- **落とし物のまわりの草は、シェーダーで寝かせる**: 石ころほどの物は草に埋もれる。主人公に近い物から12か所までを草の材質へ渡し、頂点を下げる。草の並びは作り直さない
+- **武具は数で持ち、枠だけを1つずつ数える**: 同じ武具に違いはないので、`Inventory` も記録も品物ごとの数のまま持つ。枠の数え方 (`used`) と手帳の並び (`listSlots`) だけが1つずつに分け、身に着けている物は同じ武具の先頭に出す。記録の形は変わらない
 - **手帳の薬も、いつもの操作で飲む**: `GameEngine.use` は手帳を閉じて `Player.press` に渡すだけで、体力は直に変えない。途中の行動が終わるまで待てるよう、先行入力の期限だけを延ばす
 - **品物の絵は前もって描いておく**: `public/assets/icons/` に品物の名前で置き、画面はその名前で引く。描画中の画面とは別に小さな3Dを描かずに済み、エンジンの外の Vue だけで表示できる。品物を増やして絵を忘れると、単体テストが失敗する
 - **装備だけを記録へ写す**: 装備を替えるたびに旅全体を記録すると、どこでも記録できてしまう。`withEquipment` は前の記録の装備だけを書き換え、その記録でまだ持っていない物は写さない

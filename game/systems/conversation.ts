@@ -14,9 +14,10 @@ export type Trade = 'buy' | 'sell'
 
 export interface ShopEntry {
   id: ItemId
-  /** 売り買いの値段と、持っている数 */
+  /** 売り買いの値段と、持っている数。worn なら、そのうち1つを身に着けている */
   price: number
   owned: number
+  worn: boolean
   available: boolean
 }
 
@@ -153,17 +154,18 @@ export class Conversation implements Dialogue {
   private shopView (side: Trade): NonNullable<DialogueView['shop']> {
     const { inventory } = this.adventure
     if (side === 'sell') {
-      const goods = (Object.keys(ITEMS) as ItemId[]).filter((id) => ITEMS[id].value !== undefined && inventory.count(id) > 0)
-      return { side, used: inventory.used, entries: goods.map((id) => ({ id, price: ITEMS[id].value!, owned: inventory.count(id), available: true })) }
+      const goods = (Object.keys(ITEMS) as ItemId[]).filter((id) => ITEMS[id].value !== undefined && inventory.spare(id) > 0)
+      return {
+        side, used: inventory.used,
+        entries: goods.map((id) => ({ id, price: ITEMS[id].value!, owned: inventory.count(id), worn: inventory.isWorn(id), available: true }))
+      }
     }
+    const shop = PEOPLE[this.person].shop!
     return {
-      side,
-      used: inventory.used,
-      entries: SHOPS[PEOPLE[this.person].shop!].goods.map((id) => {
-        const owned = inventory.count(id)
-        const price = ITEMS[id].price ?? 0
-        return { id, price, owned, available: inventory.gold >= price && inventory.hasRoom(id) }
-      })
+      side, used: inventory.used,
+      entries: SHOPS[shop].goods.map((id) => ({
+        id, price: ITEMS[id].price ?? 0, owned: inventory.count(id), worn: inventory.isWorn(id), available: this.adventure.canBuy(id, shop)
+      }))
     }
   }
 }

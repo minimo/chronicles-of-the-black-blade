@@ -15,7 +15,7 @@ const emit = defineEmits<{ buy: [id: ItemId], sell: [id: ItemId] }>()
     </h3>
     <p v-if="shop.entries.length === 0" data-testid="shop-empty" class="px-3 py-2 text-parchment-dim">売れる物を持っていない</p>
     <button
-      v-for="{ id, price, owned, available } in shop.entries" :key="id" type="button" :disabled="!available" :data-testid="`${shop.side}-${id}`"
+      v-for="{ id, price, owned, worn, available } in shop.entries" :key="id" type="button" :disabled="!available" :data-testid="`${shop.side}-${id}`"
       class="group grid cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-3 border border-transparent bg-black/25 px-3 py-2 text-left transition-colors outline-none! focus:border-ember disabled:cursor-default disabled:opacity-45"
       @click="shop.side === 'buy' ? emit('buy', id) : emit('sell', id)"
     >
@@ -23,7 +23,7 @@ const emit = defineEmits<{ buy: [id: ItemId], sell: [id: ItemId] }>()
       <span>
         {{ ITEMS[id].name }}
         <span v-if="ITEMS[id].power" class="ml-2 text-xs text-parchment-dim">{{ ITEMS[id].kind === 'sword' ? '攻撃力' : '防御力' }} {{ ITEMS[id].power }}</span>
-        <span v-if="owned > 0" class="ml-2 text-xs text-parchment-dim">所持 {{ owned }}</span>
+        <span v-if="owned > 0" class="ml-2 text-xs text-parchment-dim">所持 {{ owned }}{{ worn ? owned > 1 ? ' (1つは装備中)' : ' (装備中)' : '' }}</span>
         <span class="block text-xs leading-relaxed text-parchment-dim">{{ ITEMS[id].description }}</span>
       </span>
       <span class="tabular-nums text-ember">{{ price }}</span>

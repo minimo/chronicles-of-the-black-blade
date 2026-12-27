@@ -9,7 +9,7 @@ import type { Vec3 } from '../types'
 import { grassToneAt } from './grassTone'
 import type { GroundCover } from './GroundCover'
 import { InstancePool, merge, type PoolItem, type PoolView } from './instancing'
-import { createFoliageMaterial } from './surfaceMaterials'
+import { CLEARINGS, createFoliageMaterial } from './surfaceMaterials'
 import type { Terrain } from './Terrain'
 
 const UP = new Vector3(0, 1, 0)
@@ -27,6 +27,13 @@ interface Kind {
   castShadow: boolean
   maxSlope: number
   accept: (x: number, z: number) => boolean
+}
+
+/** 草を寝かせる所。radius は幅の半分 (m) */
+export interface Clearing {
+  x: number
+  z: number
+  radius: number
 }
 
 interface GrassCell {
@@ -47,6 +54,7 @@ export class PlantField {
   private queue: { key: string, cx: number, cz: number }[] = []
   private cell = { x: NaN, z: NaN }
   private density = 1
+  private readonly clearings = { value: Array.from({ length: CLEARINGS }, () => new Vector3()) }
 
   constructor (
     private readonly terrain: Terrain, private readonly cover: GroundCover, assets: GameAssets, time: IUniform<number>
@@ -56,15 +64,24 @@ export class PlantField {
     this.grassGeometry = createGrassCards()
     this.grassMaterial = createFoliageMaterial({
       map: assets.grass, wind: time, sway: 0.08, swayHeight: 0.45, alphaTest: 0.3, rootShade: 0.2, translucency: 0.5,
-      fadeAt: WORLD.plants.viewDistance, atlasRows: 4
+      fadeAt: WORLD.plants.viewDistance, atlasRows: 4, clearings: this.clearings
     })
-    this.undergrowth = new Undergrowth(terrain, cover, assets, time)
+    this.undergrowth = new Undergrowth(terrain, cover, assets, time, this.clearings)
     this.object.add(this.undergrowth.object)
   }
 
   /** 下草の量を 0 から 1 の割合で変える */
   setDensity (ratio: number): void {
     this.density = ratio
+  }
+
+  /** 落ちている小さな物が草に埋もれないよう、まわりの草を寝かせる。近い順に渡し、上限を超えた分は使わない */
+  clear (spots: readonly Clearing[]): void {
+    this.clearings.value.forEach((clearing, i) => {
+      const spot = spots[i]
+      if (spot) clearing.set(spot.x, spot.z, spot.radius)
+      else clearing.set(0, 0, 0)
+    })
   }
 
   update (view: PoolView): void {
@@ -193,7 +210,7 @@ class Undergrowth {
   readonly object = new Group()
   private readonly pools: { pool: InstancePool, castShadow: boolean }[] = []
 
-  constructor (terrain: Terrain, cover: GroundCover, assets: GameAssets, time: IUniform<number>) {
+  constructor (terrain: Terrain, cover: GroundCover, assets: GameAssets, time: IUniform<number>, clearings: IUniform<Vector3[]>) {
     const { clumps, ferns, shrubs, seed, viewDistance } = WORLD.plants
     const inWoods = (x: number, z: number) => cover.woodsAt(x, z) > 0.4
     const kinds: Kind[] = [
@@ -212,7 +229,7 @@ class Undergrowth {
         const { geometry, material } = assets.plants[name]!
         const foliage = materials.get(material) ?? createFoliageMaterial({
           map: material.map!, normalMap: material.normalMap ?? undefined, wind: time, sway, swayHeight,
-          alphaTest: 0.35, rootShade: swayHeight * 0.3, translucency: 0.55, fadeAt: viewDistance
+          alphaTest: 0.35, rootShade: swayHeight * 0.3, translucency: 0.55, fadeAt: viewDistance, clearings
         })
         materials.set(material, foliage)
         const items: PoolItem[] = []
