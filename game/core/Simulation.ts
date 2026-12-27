@@ -50,7 +50,7 @@ export interface SimulationHost {
   save: () => void
 }
 
-export type StepIntent = Omit<PlayerIntent, 'assistYaw' | 'focusYaw' | 'findEnemy' | 'aimYaw' | 'launchBolt' | 'interaction'>
+export type StepIntent = Omit<PlayerIntent, 'assistYaw' | 'focusYaw' | 'findEnemy' | 'aimYaw' | 'launchBolt' | 'interaction' | 'talking'>
 
 /** ゲームの進行。描画と入力機器に依存せず、単体で動かしてテストできる */
 export class Simulation {
@@ -242,20 +242,17 @@ export class Simulation {
     return this.reachable && free && !this.dodgeFirst ? 'interact' : 'dodge'
   }
 
-  /** hidden の間、敵は主人公に気付かず、時刻も進まない (題名、序文、会話、焚き火の暗転の画面用) */
-  step (dt: number, intent: StepIntent, hidden = false): void {
+  /**
+   * hidden の間、敵は主人公に気付かず、時刻も進まない (題名、序文、会話、焚き火の暗転の画面用)。
+   * talking の間は、さらに主人公と話している相手のほかを止め、話し終えたら続きから再開する
+   */
+  step (dt: number, intent: StepIntent, hidden = false, talking = false): void {
     this.updateFocus(intent.guard)
     if (!hidden) this.clock.advance(dt)
     if (this.hitStop > 0) {
       this.hitStop -= dt
       this.player.hold()
-      this.enemies.forEach((enemy) => enemy.hold())
-      this.projectiles.hold()
-      this.bolts.hold()
-      this.drops.hold()
-      this.villagers.forEach((villager) => villager.hold())
-      this.livestock.forEach((animal) => animal.hold())
-      this.doors.forEach((door) => door.hold())
+      this.holdOthers()
       return
     }
 
@@ -266,31 +263,59 @@ export class Simulation {
     this.updateReachable()
     const { reachable } = this
     this.player.update(dt, {
-      ...intent, assistYaw, focusYaw, findEnemy: this.findEnemy, launchBolt: this.launchBolt,
+      ...intent, talking, assistYaw, focusYaw, findEnemy: this.findEnemy, launchBolt: this.launchBolt,
       aimYaw: focusYaw ?? this.findBoltTarget(intent.cameraYaw)?.yaw ?? intent.cameraYaw,
       interaction: reachable ? { yaw: reachable.yaw, gesture: reachable.spot.gesture, handy: reachable.spot.handy, act: reachable.spot.act } : null
     })
     const target = hidden || !this.player.alive ? null : this.player.body.position
-    this.updateEnemies(dt, target)
-    this.updateVillagers(dt)
-    this.updateLivestock(dt)
-    this.updateDoors(dt)
-    this.drops.update(dt)
+    if (talking) this.updateTalk(dt)
+    else {
+      this.updateEnemies(dt, target)
+      this.updateVillagers(dt)
+      this.updateLivestock(dt)
+      this.updateDoors(dt)
+      this.drops.update(dt)
+    }
+    this.separate(talking)
+    if (talking) this.physics.step()
+    else this.fight(dt, target)
+
+    const { x, z, yaw } = this.county.spawn
+    if (this.player.body.position.y < WORLD.killHeight) this.player.placeAt(this.onGround(x, z), yaw)
+  }
+
+  /** 主人公のほかを、その場で止める。補間の起点は合わせ、描画の揺れを防ぐ */
+  private holdOthers (): void {
+    this.enemies.forEach((enemy) => enemy.hold())
+    this.projectiles.hold()
+    this.bolts.hold()
+    this.drops.hold()
+    this.villagers.forEach((villager) => villager.hold())
+    this.livestock.forEach((animal) => animal.hold())
+    this.doors.forEach((door) => door.hold())
+  }
+
+  /** 会話の間は、話している相手と、倒れ込む途中の敵だけを動かす */
+  private updateTalk (dt: number): void {
+    this.holdOthers()
+    for (const villager of this.villagers) if (villager.engaged) villager.update(dt, this.clock.hour, this.player.body.position)
+    for (const enemy of this.near(SIMULATION.activeDistance)) {
+      if (!enemy.alive && enemy.present) enemy.update(dt, { player: null, mayAttack: false, playerSwinging: false })
+    }
+  }
+
+  /** 飛んでいる塊を動かし、互いの攻撃の命中を判定する */
+  private fight (dt: number, target: Vec3 | null): void {
     this.projectiles.update(dt, target)
     this.bolts.update(dt)
-    this.separate()
     this.physics.step()
     this.bladeStruck = true
-    // 敵に追われたまま話しかけても、動けない会話の間に、先に放たれた塊が当たらないようにする
-    const flying = hidden ? [] : this.projectiles.active
-    this.hitStop = resolveCombat(this.player, this.near(SIMULATION.combatDistance), this.emit, flying)
+    // 会話から焚き火の暗転へ移ると塊がまた動き出すので、操作できない間は当てない
+    this.hitStop = resolveCombat(this.player, this.near(SIMULATION.combatDistance), this.emit, target ? this.projectiles.active : [])
     this.bladeStruck = false
     if (this.bolts.active.length > 0) this.bolts.resolve(this.near(SIMULATION.activeDistance))
     this.projectiles.sweep()
     this.bolts.sweep()
-
-    const { x, z, yaw } = this.county.spawn
-    if (this.player.body.position.y < WORLD.killHeight) this.player.placeAt(this.onGround(x, z), yaw)
   }
 
   /** 敵が近くにいるか、離れていても敵に気付かれていれば、戦闘中とみなす */
@@ -420,10 +445,13 @@ export class Simulation {
     return this.enemies.filter((enemy) => this.distanceTo(enemy) < distance)
   }
 
-  /** キャラクター同士の重なりを、互いを押し出して解く。動かない相手とは、もう一方だけが下がる */
-  private separate (): void {
+  /**
+   * キャラクター同士の重なりを、互いを押し出して解く。動かない相手とは、もう一方だけが下がる。
+   * 会話で止まっている敵と家畜は押さない。押した分は次に動くまで溜まり、話し終えたときに飛んでしまう
+   */
+  private separate (talking: boolean): void {
     const bodies = this.near(SIMULATION.activeDistance).filter((enemy) => enemy.solid)
-      .map((enemy) => ({ body: enemy.body, circles: enemy.footprint(), movable: enemy.movable }))
+      .map((enemy) => ({ body: enemy.body, circles: enemy.footprint(), movable: enemy.movable && !talking }))
     // 回避中は敵の脇をすり抜け、跳んでいる間は飛び越えられるようにする
     const { player } = this
     const passing = player.action === 'dodge' || player.leapHeight > PLAYER_COMBAT.leap.clearance
@@ -434,7 +462,7 @@ export class Simulation {
     const { position: here } = player.body
     for (const animal of this.livestock) {
       if (Math.hypot(animal.body.position.x - here.x, animal.body.position.z - here.z) > HERDING.activeDistance) continue
-      bodies.push({ body: animal.body, circles: animal.footprint(), movable: animal.movable })
+      bodies.push({ body: animal.body, circles: animal.footprint(), movable: animal.movable && !talking })
     }
     if (player.alive) {
       const { position: { x, z }, radius } = player.body

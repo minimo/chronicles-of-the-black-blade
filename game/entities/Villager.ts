@@ -90,6 +90,11 @@ export class Villager {
     return this.state !== 'stay'
   }
 
+  /** 主人公と話しているか */
+  get engaged (): boolean {
+    return this.talking
+  }
+
   get asleep (): boolean {
     return this.perch?.pastime === 'sleep'
   }

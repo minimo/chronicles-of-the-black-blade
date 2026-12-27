@@ -64,6 +64,7 @@ export class LivestockViews {
     for (const { object } of this.views) this.object.add(object)
   }
 
+  /** dt を 0 にすると、姿勢を保つ */
   update (dt: number, alpha: number, camera: PerspectiveCamera, focus: Vec3): void {
     for (const range of this.ranges.values()) range.aim(camera, focus)
     this.herd.forEach((animal, i) => {

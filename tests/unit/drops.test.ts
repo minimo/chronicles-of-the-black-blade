@@ -158,6 +158,17 @@ describe('敵が落とした物', () => {
     expect([sim.player.action, lying()]).toEqual(['move', []])
   })
 
+  it('会話の間は、落ちる途中で止まる', () => {
+    place(FIELD.x, FIELD.z)
+    sim.drops.scatter([{ id: 'potion', count: 1 }], sim.player.body.position, 0, { from: 1, to: 1 })
+    run(0.1)
+    const [drop] = sim.drops.active
+    const before = drop!.positionAt(1)
+    for (let i = 0; i < 120; i++) sim.step(DT, IDLE, true, true)
+    expect(drop!.positionAt(1)).toEqual(before)
+    expect(before.y).toBeGreaterThan(drop!.position.y + 0.3)
+  })
+
   it('焚き火で過ごしても残り、旅をやり直すか記録を読むと消える。たまり過ぎたら古い物から消える', () => {
     place(FIELD.x, FIELD.z)
     lay([['potion', 3]])

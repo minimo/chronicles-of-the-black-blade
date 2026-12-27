@@ -34,7 +34,8 @@ export class EnemyViews {
     for (const { object } of this.views) this.object.add(object)
   }
 
-  update (dt: number, alpha: number, camera: PerspectiveCamera, focus: Vec3): void {
+  /** frozen の間、生きている敵は姿勢を保つ。体だけを止めて時間を進めると、その場で足踏みしてしまう */
+  update (dt: number, alpha: number, camera: PerspectiveCamera, focus: Vec3, frozen: boolean): void {
     this.range.aim(camera, focus)
     this.enemies.forEach((enemy, i) => {
       const view = this.views[i]!
@@ -43,7 +44,7 @@ export class EnemyViews {
         return
       }
       const radius = enemy.kind === 'beast' ? BOUNDS.beast : BOUNDS.radius
-      if (this.range.includes(enemy.body.position, radius)) view.update(dt, enemy.getPose(alpha))
+      if (this.range.includes(enemy.body.position, radius)) view.update(frozen && enemy.alive ? 0 : dt, enemy.getPose(alpha))
       else view.object.visible = false
     })
   }

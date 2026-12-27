@@ -13,6 +13,7 @@ import type { EnemySpawn } from '../../data/world'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
 import { describeJournal, describePlay } from '../../game/core/snapshots'
 import type { Enemy } from '../../game/entities/Enemy'
+import type { Livestock } from '../../game/entities/Livestock'
 import type { CombatEvent } from '../../game/systems/combatEvents'
 import { Campfire, Conversation, Slumber, type Dialogue } from '../../game/systems/conversation'
 import { parseSave } from '../../game/systems/saveData'
@@ -38,8 +39,8 @@ async function start (spawns: readonly EnemySpawn[]): Promise<void> {
 beforeEach(() => start([{ kind: 'hound', x: 0, z: 22, yaw: Math.PI }]))
 afterEach(() => sim.dispose())
 
-function run (seconds: number, intent: Partial<StepIntent> = {}, hidden = true): void {
-  for (let i = 0; i < Math.round(seconds / DT); i++) sim.step(DT, { ...IDLE, ...intent }, hidden)
+function run (seconds: number, intent: Partial<StepIntent> = {}, hidden = true, talking = false): void {
+  for (let i = 0; i < Math.round(seconds / DT); i++) sim.step(DT, { ...IDLE, ...intent }, hidden, talking)
 }
 
 function place (x: number, z: number, yaw: number, who: { body: Enemy['body'] } = sim.player): void {
@@ -432,27 +433,86 @@ describe('触れられる物', () => {
     expect(sim.player.action).toBe('dodge')
   })
 
-  it('敵に追われていても住人と話せ、話している間は敵も、先に放たれた塊も主人公を傷付けない', () => {
+  it('敵に追われていても住人と話せ、話している間は敵と飛んでいる塊が止まり、話し終えると続きから動く', () => {
     const { x, z } = sim.villagers.find(({ id }) => id === 'keeper')!.body.position
+    const foe = sim.enemies[0]!
     place(x + 1.6, z, -Math.PI / 2)
-    provoke(x + 8, z, -Math.PI / 2)
-    expect(sim.reachable?.spot.name).toBe('セナ')
-    const shoot = () => {
-      const { position } = sim.player.body
-      sim.projectiles.launch({ x: position.x + 4, y: position.y + 1.2, z: position.z }, position)
-    }
-    shoot()
+    provoke(x + 6, z, -Math.PI / 2)
+    // 動かない住人に敵が重なっているときに話しかける
+    place(x, z + 0.3, -Math.PI / 2, foe)
+    Object.assign(foe, { health: 5 })
+    const { position } = sim.player.body
+    sim.projectiles.launch({ x: position.x + 4, y: position.y + 1.2, z: position.z }, position)
     sim.press('interactOrDodge')
     run(DT, {}, false)
     expect(dialogues[0]).toBeInstanceOf(Conversation)
-    run(2)
-    expect([sim.player.health, sim.enemies[0]!.threatening]).toEqual([PLAYER_COMBAT.maxHealth, false])
+    const scene = () => {
+      const { state, stateTime, position } = foe.getPose(1)
+      return { state, stateTime, position, foe: foe.health, orb: { ...sim.projectiles.active[0]!.position }, player: sim.player.health }
+    }
+    const before = scene()
+    expect(before.player).toBe(PLAYER_COMBAT.maxHealth)
+    run(20, {}, true, true)
+    expect(scene()).toEqual(before)
+    expect(foe.threatening).toBe(true)
+
     sim.endDialogue()
-    // 操作に戻れば、同じ塊が当たる
-    sim.enemies[0]!.banish()
-    shoot()
+    // 止まっていた間の押し合いが溜まって、敵が飛んでいかない
+    run(2 * DT, {}, false)
+    const after = foe.body.position
+    expect(Math.hypot(after.x - before.position.x, after.z - before.position.z)).toBeLessThan(1)
     run(1, {}, false)
     expect(sim.player.health).toBeLessThan(PLAYER_COMBAT.maxHealth)
+  })
+
+  it('話している間は、相手のほかの住人、家畜、戸が止まり、主人公の回復も進まない', () => {
+    const { player } = sim
+    const keeper = sim.villagers.find(({ id }) => id === 'keeper')!
+    const { x, z } = keeper.body.position
+    place(x + 1.6, z, -Math.PI / 2)
+    run(DT, {}, false)
+    sim.press('interactOrDodge')
+    run(DT, {}, false)
+    expect(dialogues[0]).toBeInstanceOf(Conversation)
+    // 羊どうしが重なったまま、会話に入ったことにする
+    const [sheep, mate] = sim.livestock.filter(({ kind }) => kind === 'sheep') as [Livestock, Livestock]
+    place(mate.body.position.x + 0.1, mate.body.position.z, mate.body.yaw, sheep)
+    Object.assign(player, { stamina: 10, mana: 5, barrier: 4 })
+    const away = keeper.body.yaw
+    const others = () => ({
+      people: sim.villagers.filter((villager) => villager !== keeper).map((villager) => villager.getPose(1)),
+      herd: sim.livestock.map((animal) => animal.getPose(1)),
+      doors: sim.doors.map((door) => door.angleAt(1))
+    })
+    const hero = () => [player.stamina, player.mana, player.barrierTime]
+    const [before, strength] = [others(), hero()]
+    run(10, {}, true, true)
+    expect(others()).toEqual(before)
+    expect(hero()).toEqual(strength)
+    expect(keeper.getPose(1).activity).toBe('talk')
+    expect(keeper.body.yaw).not.toBe(away)
+
+    // 話し終えれば、どちらもまた動く。止まっていた間の押し合いが溜まって、家畜が飛んでいかない
+    const from = { ...sheep.body.position }
+    sim.endDialogue()
+    run(2 * DT, {}, false)
+    expect(Math.hypot(sheep.body.position.x - from.x, sheep.body.position.z - from.z)).toBeLessThan(1)
+    run(3, {}, false)
+    const after = others()
+    expect(after.people).not.toEqual(before.people)
+    expect(after.herd).not.toEqual(before.herd)
+    expect(player.stamina).toBeGreaterThan(10)
+    expect(player.mana).toBeGreaterThan(5)
+  })
+
+  it('話している間に、倒した敵は倒れ込むところまで動く', () => {
+    const { x, z } = sim.villagers.find(({ id }) => id === 'keeper')!.body.position
+    place(x + 1.6, z, -Math.PI / 2)
+    provoke(x + 6, z, -Math.PI / 2)
+    sim.enemies[0]!.receiveHit({ part: 'body', damage: 9999, stagger: 0, heavy: false, direction: { x: 1, y: 0, z: 0 }, knockback: 0 })
+    run(1, {}, true, true)
+    expect(sim.enemies[0]!.getPose(1)).toMatchObject({ state: 'dead' })
+    expect(sim.enemies[0]!.getPose(1).stateTime).toBeGreaterThan(0.9)
   })
 })
 

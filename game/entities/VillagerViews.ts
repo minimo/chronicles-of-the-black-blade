@@ -73,7 +73,8 @@ export class VillagerViews {
     )
   }
 
-  update (dt: number, alpha: number, camera: PerspectiveCamera, focus: Vec3): void {
+  /** frozen の間は、主人公と話している住人のほかは姿勢を保つ */
+  update (dt: number, alpha: number, camera: PerspectiveCamera, focus: Vec3, frozen: boolean): void {
     this.range.aim(camera, focus)
     const drawers: Drawer[] = []
     this.villagers.forEach((villager, i) => {
@@ -86,19 +87,20 @@ export class VillagerViews {
         this.unseen[i] = true
         return
       }
-      const passed = this.unseen[i] ? AWAY : dt
+      const elapsed = frozen && !villager.engaged ? 0 : dt
+      const passed = this.unseen[i] ? AWAY : elapsed
       this.unseen[i] = false
       const pose = villager.getPose(alpha)
       view.bearing = tools.bearing
-      view.update(dt, pose)
-      tools.update(dt, view, pose)
+      view.update(elapsed, pose)
+      tools.update(elapsed, view, pose)
       blanket.update(passed, pose)
       this.skins[i]!.update(passed, pose, blanket.edge)
-      if (i === this.bearer) this.lantern.update(dt, view, pose)
+      if (i === this.bearer) this.lantern.update(elapsed, view, pose)
       if (pose.activity === 'draw') drawers.push({ hands: view.hands(), time: pose.time })
       if (view.struck) this.strike(view.struck, tools, pose)
     })
-    this.wells.update(dt, camera.position, drawers)
+    this.wells.update(frozen ? 0 : dt, camera.position, drawers)
     this.crumbs.update(dt)
   }
 

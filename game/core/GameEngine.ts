@@ -627,7 +627,7 @@ export class GameEngine {
       sprint: this.input.isHeld('sprint'),
       guard: this.input.isHeld('guard'),
       cameraYaw: this.camera.yaw
-    }, HIDDEN_STATES.includes(this.state))
+    }, HIDDEN_STATES.includes(this.state), this.state === 'talking')
   }
 
   private checkDefeat (dt: number): void {
@@ -659,9 +659,10 @@ export class GameEngine {
     this.playerView.wear(adventure.inventory.equipment)
     this.playerView.update(dt, pose)
     this.playerView.object.visible = this.camera.distanceTo(pose.position) > CAMERA.hideCharacterDistance
-    this.enemyViews.update(dt, this.alpha, this.renderer.camera, pose.position)
-    this.villagerViews.update(dt, this.alpha, this.renderer.camera, pose.position)
-    this.livestockViews.update(dt, this.alpha, this.renderer.camera, pose.position)
+    const talking = this.state === 'talking'
+    this.enemyViews.update(dt, this.alpha, this.renderer.camera, pose.position, talking)
+    this.villagerViews.update(dt, this.alpha, this.renderer.camera, pose.position, talking)
+    this.livestockViews.update(talking ? 0 : dt, this.alpha, this.renderer.camera, pose.position)
     this.dropsView.update(this.worldTime, this.alpha, drops.active, pose.position)
     this.world.clearPlants(this.dropsView.clearings(drops.active, pose.position))
 

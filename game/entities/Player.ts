@@ -37,6 +37,8 @@ export interface PlayerIntent {
   launchBolt?: (from: Vec3, yaw: number) => void
   /** 手の届く所にある物。なければ null */
   interaction?: Interaction | null
+  /** 会話中か。スタミナ、魔力、魔術の待ち時間、障壁を、話し始めたときのまま保つ */
+  talking?: boolean
 }
 
 export interface Interaction {
@@ -236,8 +238,10 @@ export class Player {
     this.wantsMove = Math.hypot(intent.x, intent.y) > 0.1
     this.updateDeflect(dt, intent.guard)
     this.transition(intent)
-    this.updateStamina(dt, intent)
-    this.updateMagic(dt)
+    if (!intent.talking) {
+      this.updateStamina(dt, intent)
+      this.updateMagic(dt)
+    }
     this.act(dt, intent)
   }
 
