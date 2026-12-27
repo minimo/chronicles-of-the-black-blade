@@ -1,7 +1,8 @@
+import type { Point } from '../../data/county'
 import { DISCARDABLE_KINDS, ITEMS, SHOPS, type ItemId } from '../../data/items'
 import { LOOT, type LootPiece } from '../../data/loot'
 import { CHESTS, type ChestId, type InscriptionId } from '../../data/places'
-import { QUESTS, type QuestId } from '../../data/quests'
+import { QUESTS, type QuestGoal, type QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
 import { lerp } from '../core/math'
 import type { Vec3 } from '../types'
@@ -13,6 +14,12 @@ import type { SaveData } from './saveData'
 
 export type ShopId = keyof typeof SHOPS
 
+/** 報告するときに手放す物 */
+function handedIn (goal: QuestGoal): ItemId | null {
+  if (goal.type === 'bring') return goal.item
+  return goal.type === 'deliver' ? (goal.back ?? goal).item : null
+}
+
 /** 旅の進み具合。所持品、依頼、均衡、開けた箱をまとめ、報酬の受け渡しを行う */
 export class Adventure {
   readonly inventory = new Inventory()
@@ -22,6 +29,8 @@ export class Adventure {
   /** この旅で手に入れたことのある品物。初めから持つ物と、店で買った物も含める */
   readonly obtainedItems = new Set<ItemId>()
   beastSlain = false
+  /** 吊り橋の修理の段階。終えた依頼の数から決まるので、記録には残さない */
+  bridgeStage = 0
 
   /** where は、出来事の起きた位置として知らせる主人公の位置 */
   constructor (
@@ -40,15 +49,15 @@ export class Adventure {
     return { has: (item) => this.inventory.count(item) > 0, beastSlain: this.beastSlain }
   }
 
-  /** 敵を倒した。依頼を進め、地面に落とす物を返す */
-  slay (kind: EnemyKind): LootPiece[] {
+  /** 敵を倒した。依頼を進め、地面に落とす物を返す。home は、その敵が居着いていた所 */
+  slay (kind: EnemyKind, home?: Point): LootPiece[] {
     const { gold, items } = LOOT[kind]
     if (kind === 'beast') this.beastSlain = true
     const pieces: LootPiece[] = gold ? [{ id: 'gold', count: Math.round(lerp(gold.min, gold.max, this.random())) }] : []
     for (const { id, chance, count = 1 } of items) {
       if (this.random() < chance) for (let i = 0; i < count; i++) pieces.push({ id, count: 1 })
     }
-    this.quests.countSlain(kind)
+    this.quests.countSlain(kind, home)
     this.settleQuests()
     return pieces
   }
@@ -88,18 +97,37 @@ export class Adventure {
     this.settleQuests()
   }
 
+  /** 依頼を受ける。届ける物が荷物に入り切らなければ、受けられない */
   accept (id: QuestId): boolean {
-    if (!this.quests.accept(id)) return false
+    const { goal, giver } = QUESTS[id]
+    const entrusted: ItemCounts = goal.type === 'deliver' ? { [goal.item]: 1 } : {}
+    if (!this.inventory.hasSlotsFor(entrusted) || !this.quests.accept(id)) return false
     this.emit({ type: 'quest', id, stage: 'active', position: this.where() })
+    if (goal.type === 'deliver') this.gain({ person: giver }, 0, entrusted)
     // 受ける前に済ませていた依頼は、その場で報告できる
     this.settleQuests()
+    return true
+  }
+
+  /** 届け物を相手に渡す。持ち帰る物があれば代わりに受け取り、なければ、その場で礼をもらって終える */
+  handOver (id: QuestId): boolean {
+    const { goal, reward } = QUESTS[id]
+    if (goal.type !== 'deliver' || this.quests.stageOf(id) !== 'active') return false
+    const { item, to, back } = goal
+    const received: ItemCounts = back ? { [back.item]: 1 } : reward.items ?? {}
+    if (!this.inventory.hasSlotsFor(received, item)) return false
+    this.quests.deliver(id)
+    if (!back) return this.turnIn(id)
+    this.inventory.remove(item)
+    this.emit({ type: 'quest', id, stage: 'ready', position: this.where() })
+    this.gain({ person: to }, 0, received)
     return true
   }
 
   /** 依頼を報告して礼を受け取る。礼が荷物に入り切らなければ、受け取れるようになるまで報告を待つ */
   turnIn (id: QuestId): boolean {
     const { goal, reward } = QUESTS[id]
-    const brought = goal.type === 'bring' ? goal.item : null
+    const brought = handedIn(goal)
     if (!this.inventory.hasSlotsFor(reward.items ?? {}, brought) || !this.quests.complete(id)) return false
     if (brought) this.inventory.remove(brought)
     this.emit({ type: 'quest', id, stage: 'done', position: this.where() })
@@ -172,6 +200,7 @@ export class Adventure {
     this.obtainedItems.clear()
     this.noteHeld()
     this.beastSlain = false
+    this.bridgeStage = 0
   }
 
   restore (data: SaveData): void {

@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BALANCE } from '../../data/balance'
 import { GRAUEN } from '../../data/counties/grauen'
+import { SITES } from '../../data/counties/grauen/sites'
 import { CLOCK } from '../../data/daylight'
 import { BAG_SLOTS, ITEMS, SHOPS, STACK_LIMITS, STARTING_GEAR, type ItemId } from '../../data/items'
 import { LOOT, type LootPiece } from '../../data/loot'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
-import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
+import { QUEST_ORDER, QUESTS, type QuestGoal, type QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
 import { createRandom } from '../../game/core/math'
 import { listSlots, noticesFor, rewardFor } from '../../game/core/snapshots'
@@ -25,6 +26,11 @@ beforeEach(() => {
   events = []
   adventure = new Adventure((event) => events.push(event), createRandom(5), () => ({ x: 0, y: 0, z: 0 }))
 })
+
+const written = { ...QUESTS }
+/** 今の依頼では使っていない条件を、条件だけを替えた仮の依頼で確かめる */
+const rewrite = (id: QuestId, goal: QuestGoal) => { QUESTS[id] = { ...QUESTS[id], goal } }
+afterEach(() => { Object.assign(QUESTS, written) })
 
 const record = (): SaveData => ({
   version: SAVE_VERSION, name: '灰の人', hour: 21.5, county: GRAUEN.id, position: { x: 1, y: 2, z: 3 }, yaw: 0.4, health: 80, stamina: 60, mana: 40,
@@ -88,9 +94,11 @@ describe('所持品と装備', () => {
     expect([adventure.discard('ironSword'), inventory.count('ironSword')]).toEqual([true, 0])
     // 依頼で届ける物は、どれも捨てられない
     for (const { goal } of Object.values(QUESTS)) {
-      if (goal.type !== 'bring') continue
-      inventory.add(goal.item)
-      expect(adventure.discard(goal.item), goal.item).toBe(false)
+      const carried = goal.type === 'bring' ? [goal.item] : goal.type === 'deliver' ? [goal.item, ...(goal.back ? [goal.back.item] : [])] : []
+      for (const id of carried) {
+        inventory.add(id)
+        expect([ITEMS[id].kind, adventure.discard(id), adventure.sell(id, 'merchant')], id).toEqual(['quest', false, false])
+      }
     }
   })
 
@@ -194,6 +202,80 @@ describe('依頼', () => {
     expect(adventure.inventory.count('woodenBird')).toBe(0)
   })
 
+  it('場所の決まった退治は、そこに居着いた敵だけを数える', () => {
+    const { hollow, fort } = SITES
+    rewrite('hounds', { type: 'slay', kind: 'wraith', count: 2, at: { ...hollow, radius: 24 } })
+    rewrite('ruins', { type: 'slay', kind: 'marauder', count: 2, at: { ...fort, radius: 24 } })
+    adventure.accept('hounds')
+    adventure.accept('ruins')
+    adventure.accept('marauders')
+    adventure.slay('wraith')
+    adventure.slay('wraith', { x: 0, z: -14.5 })
+    adventure.slay('marauder', { x: 44, z: 84 })
+    adventure.slay('marauder', hollow)
+    const counts = () => (['hounds', 'ruins', 'marauders'] as const).map((id) => adventure.quests.progressOf(id, adventure.facts)[0])
+    expect(counts()).toEqual([0, 0, 2])
+    adventure.slay('wraith', hollow)
+    adventure.slay('marauder', fort)
+    // 場所の決まっていない依頼にも、同じ1体を数える
+    expect(counts()).toEqual([1, 1, 3])
+    adventure.slay('wraith', hollow)
+    adventure.slay('marauder', fort)
+    expect([stage('hounds'), stage('ruins'), stage('marauders')]).toEqual(['ready', 'ready', 'ready'])
+  })
+
+  const pick = (talk: Conversation, label: string) => talk.choose(talk.view.options.findIndex((option) => option.includes(label)))
+  const offers = (person: PersonId, label: string) => new Conversation(person, adventure).view.options.some((option) => option.includes(label))
+
+  it('渡して終わる届け物は、受けたときに預かり、渡した相手から礼をもらう', () => {
+    const { inventory } = adventure
+    const { gold } = inventory
+    expect(offers('smith', '斧置きの炭')).toBe(false)
+    const asked = new Conversation('charcoalBurner', adventure)
+    pick(asked, QUESTS.charcoal.title)
+    pick(asked, '引き受ける')
+    expect([asked.view.text, inventory.count('charcoal'), stage('charcoal')]).toEqual([QUESTS.charcoal.waiting, 1, 'active'])
+    // 預かった物は、礼の知らせではなく、詳細で見せる
+    expect(events.filter(({ type }) => type === 'discover')).toMatchObject([{ id: 'charcoal', source: { person: 'charcoalBurner' } }])
+    expect(events.map(rewardFor).filter(Boolean)).toEqual([])
+
+    events.length = 0
+    const met = new Conversation('smith', adventure)
+    pick(met, '「斧置きの炭」を渡す')
+    expect([met.view.text, inventory.count('charcoal'), stage('charcoal')]).toEqual([QUESTS.charcoal.thanks, 0, 'done'])
+    expect(inventory.gold).toBe(gold + QUESTS.charcoal.reward.gold)
+    expect(events.flatMap((event) => event.type === 'quest' ? [event.stage] : [])).toEqual(['done'])
+    expect(events.map(rewardFor).filter(Boolean)).toMatchObject([{ gold: QUESTS.charcoal.reward.gold }])
+    expect([offers('smith', '斧置きの炭'), adventure.handOver('charcoal'), offers('charcoalBurner', QUESTS.charcoal.title)]).toEqual([false, false, false])
+  })
+
+  it('持ち帰る届け物は、相手の品を受け取り、依頼人へ渡すと終わる。途中の記録からも続けられる', () => {
+    const words = '……ええ、これです。持って帰ってください。'
+    rewrite('woodenBird', { type: 'deliver', item: 'charcoal', to: 'smith', back: { item: 'woodenBird', words } })
+    const { title, reward, thanks } = QUESTS.woodenBird
+    const { inventory } = adventure
+    const held = () => [inventory.count('charcoal'), inventory.count('woodenBird'), stage('woodenBird')]
+    const reload = () => {
+      const saved = parseSave(JSON.parse(JSON.stringify(record())))!
+      adventure.reset()
+      adventure.restore(saved)
+    }
+    adventure.accept('woodenBird')
+    expect([...held(), adventure.turnIn('woodenBird')]).toEqual([1, 0, 'active', false])
+    reload()
+    const met = new Conversation('smith', adventure)
+    pick(met, '「斧置きの炭」を渡す')
+    expect(met.view.text).toBe(words)
+    expect(held()).toEqual([0, 1, 'ready'])
+    reload()
+    expect([...held(), offers('smith', '斧置きの炭')]).toEqual([0, 1, 'ready', false])
+    const { gold } = inventory
+    const back = new Conversation('herbalist', adventure)
+    pick(back, `「${title}」を報告する`)
+    expect(back.view.text).toBe(thanks)
+    expect([...held(), inventory.gold]).toEqual([0, 0, 'done', gold + reward.gold])
+  })
+
   it('青銅喰いの依頼は、二つ果たすと頼まれる。先に倒していても受けられる', () => {
     expect(stage('bronzeEater')).toBe('locked')
     expect(adventure.accept('bronzeEater')).toBe(false)
@@ -213,11 +295,17 @@ describe('依頼', () => {
     for (const id of QUEST_ORDER) {
       const { goal } = QUESTS[id]
       if (goal.type === 'slay') {
-        const always = GRAUEN.enemies.filter(({ kind, balance }) => kind === goal.kind && !balance)
-        expect(always.length, id).toBeGreaterThanOrEqual(goal.count)
+        const { at } = goal
+        const always = GRAUEN.enemies.filter(({ kind, balance, x, z }) => kind === goal.kind && !balance && (!at || Math.hypot(x - at.x, z - at.z) < at.radius))
+        // 場所の決まった退治は、台詞の数と、そこにいる数を合わせる
+        if (at) expect(always.length, id).toBe(goal.count)
+        else expect(always.length, id).toBeGreaterThanOrEqual(goal.count)
       }
       if (goal.type === 'inspect') expect(goal.count).toBe(Object.keys(INSCRIPTIONS).length)
       if (goal.type === 'bring') expect(Object.values(CHESTS).some(({ items }) => items && goal.item in items)).toBe(true)
+      // 地図の印は、届け物なら相手の所、ほかは決まった場所に出す
+      expect(QUESTS[id].place === undefined, id).toBe(goal.type === 'deliver')
+      if (goal.type === 'deliver') expect([goal.to in PEOPLE, goal.to === QUESTS[id].giver], id).toEqual([true, false])
     }
   })
 

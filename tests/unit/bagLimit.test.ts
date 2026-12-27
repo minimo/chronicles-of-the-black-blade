@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DIALOGUE } from '../../data/dialogue'
 import { BAG_SLOTS, ITEMS, type ItemId } from '../../data/items'
 import { CHESTS } from '../../data/places'
+import { QUESTS } from '../../data/quests'
 import { SIMULATION } from '../../data/simulation'
 import { Simulation } from '../../game/core/Simulation'
 import { noticesFor } from '../../game/core/snapshots'
@@ -86,6 +87,20 @@ describe('荷物の上限', () => {
     expect(inventory.count('potion')).toBe(5)
   })
 
+  it('届ける物が入らなければ預かれず、空ければ引き受けられる。渡すときは、その枠が空く', () => {
+    const { inventory, quests } = adventure
+    fill(0, ['charcoal', 'bronzeShard'])
+    const ask = () => {
+      const talk = new Conversation('charcoalBurner', adventure)
+      for (const label of [QUESTS.charcoal.title, '引き受ける']) talk.choose(talk.view.options.findIndex((option) => option.includes(label)))
+      return talk.view.text
+    }
+    expect([ask(), quests.stageOf('charcoal'), inventory.count('charcoal')]).toEqual([DIALOGUE.noRoom, 'available', 0])
+    inventory.remove('kiteShield')
+    expect([ask(), quests.stageOf('charcoal'), inventory.used]).toEqual([QUESTS.charcoal.waiting, 'active', BAG_SLOTS])
+    expect([adventure.handOver('charcoal'), inventory.count('charcoal'), inventory.used]).toEqual([true, 0, BAG_SLOTS - 1])
+  })
+
   it('枠が埋まっていると、店でも新しい物は買えない', () => {
     fill(0, ['wardenShield'])
     adventure.inventory.gold = 500
@@ -115,7 +130,7 @@ describe('荷物の上限', () => {
       return [sim.adventure.openedChests.has('lair'), ...['bagFull', 'openChest'].map((type) => events.filter((event) => event.type === type).length)]
     }
     expect(touch()).toEqual([false, 1, 0])
-    adventure.discard('bronzeShard')
+    expect(adventure.discard('steelSword')).toBe(true)
     expect(touch()).toEqual([true, 1, 1])
   })
 })

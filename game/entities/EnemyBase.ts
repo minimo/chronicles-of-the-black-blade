@@ -293,7 +293,7 @@ export abstract class EnemyBase implements Enemy {
     if (this.health <= 0) {
       this.health = 0
       this.enter('dead')
-      this.emit({ type: 'foeDeath', kind: this.kind, position: this.body.position })
+      this.emit({ type: 'foeDeath', kind: this.kind, position: this.body.position, home: this.home })
       this.die()
     } else this.endure(hit)
     return 'hurt'

@@ -72,6 +72,8 @@ export interface Solid {
 export const WORLD = {
   /** この高さより下に落ちたら開始地点へ戻す */
   killHeight: -40,
+  /** 吊り橋の姿は、主人公がこの距離より離れている間に入れ替える (m) */
+  bridgeUnseen: 110,
   /** 地形の升目の大きさ (m) */
   cell: 2,
   /** 登れない外周の岩壁。郡の縁から start (m) の所で立ち上がり始め、end で height に届く */
@@ -82,7 +84,7 @@ export const WORLD = {
   /** 人は止まるが、カメラと視線は遮らない細い物 */
   thinModels: [
     'standard', 'signpost', 'fence', 'stakes', 'pen_gate', 'clothesline', 'dryrack', 'scarecrow', 'tools', 'washtub', 'trough', 'manger', 'sawbuck', 'chopblock',
-    'wheels', 'grindstone', 'barrow', 'skeps'
+    'wheels', 'grindstone', 'barrow', 'skeps', 'bridge_fallen'
   ] as readonly string[],
   /** 物ごとの当たり判定。構造物の分は structureSolids.json にある */
   solids: {

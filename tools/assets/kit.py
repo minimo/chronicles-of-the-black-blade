@@ -37,6 +37,8 @@ class Kit:
         self.beds, self.seats = [], []
         # 部屋の中にあるか。inside は、頂点ごとに部屋の内側の面かどうかを返す関数。shell は一緒に陰を計算する家の名前
         self.indoor, self.inside, self.shell = False, None, None
+        # 足元に地面がない物か。陰を計算するときに、地面を置かない
+        self.aloft = False
 
     def add(self, material, vertices, faces, uvs):
         self.parts.append((material, np.asarray(vertices, float), [tuple(f) for f in faces], np.asarray(uvs, float)))
@@ -275,8 +277,10 @@ def bake_shade(obj, kit=None, shell=None, samples=48, distance=1.6):
     if scene.world is None:
         scene.world = bpy.data.worlds.new('World')
     scene.world.light_settings.distance = distance
-    bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0.0))
-    ground = bpy.context.object
+    ground = None
+    if not (kit and kit.aloft):
+        bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0.0))
+        ground = bpy.context.object
     for other in scene.objects:
         other.hide_render = other not in (obj, ground, shell)
     mesh = obj.data
@@ -287,7 +291,8 @@ def bake_shade(obj, kit=None, shell=None, samples=48, distance=1.6):
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
-    bpy.data.objects.remove(ground)
+    if ground:
+        bpy.data.objects.remove(ground)
     for other in scene.objects:
         other.hide_render = False
     if kit and (kit.indoor or kit.inside):

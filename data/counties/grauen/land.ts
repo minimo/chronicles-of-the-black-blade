@@ -1,4 +1,4 @@
-import type { County, Land } from '../../county'
+import type { BridgeData, County, Land } from '../../county'
 import { SITES } from './sites'
 
 export const LAND: Land = {
@@ -39,7 +39,17 @@ export const LAND: Land = {
   basins: [{ ...SITES.lair, inner: 29, crest: 37, outer: 54, height: 13, opening: 0.2, openingBlend: 0.17 }],
   ridges: [{ scale: 0.13, height: 7 }, { scale: 0.052, height: 13 }],
   // 遺跡の中
-  roadFree: { x: 0, z: 0, radius: 26, blend: 8 }
+  roadFree: { x: 0, z: 0, radius: 26, blend: 8 },
+  // 東の谷を渡った先。隣の郡へ続く道が、岩壁の間を北へ折れる
+  cuttings: [{ line: [[206, 75.6], [224, 73], [237, 71.4], [242.5, 66], [244.5, 57], [244.5, 40]], width: 4, bank: 4.4, height: 5.6 }],
+  // 東の谷
+  gorges: [{ line: [[256, 10], [240, 25], [229, 44], [225, 60], [224, 74], [225, 90], [229, 106], [239, 121], [256, 131]], width: 9, bank: 3, floor: -13, fatal: -5 }]
+}
+
+/** 嵐で落ちた、東の谷の吊り橋。すべての依頼を終えるころには、橋板があと少しで向こう岸に届く */
+export const BRIDGE: BridgeData = {
+  x: 224, y: 5.6, z: 73, yaw: 0.14 - Math.PI / 2,
+  stages: [{ after: 0, model: 'bridge_fallen' }, { after: 2, model: 'bridge_roped' }, { after: 4, model: 'bridge_half' }, { after: 6, model: 'bridge_planked' }]
 }
 
 export const ROADS: County['roads'] = [

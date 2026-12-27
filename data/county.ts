@@ -33,6 +33,15 @@ interface Basin extends Point {
   openingBlend: number
 }
 
+/** 折れ線。点は [x, z] */
+export type Line = readonly (readonly [x: number, z: number])[]
+
+/** 岩を切り開いた道。line に沿って幅 width を height の高さまで削り、bank の幅で元の地面へ戻す。低い所は埋めない */
+interface Cutting { line: Line, width: number, bank: number, height: number }
+
+/** 川の削った谷。底の幅が width、縁までの斜面の幅が bank、底の高さが floor。fatal より下まで落ちると助からない */
+interface Gorge { line: Line, width: number, bank: number, floor: number, fatal: number }
+
 /** 地形。外周の岩壁は、郡の広さに合わせて自動で立ち上がる */
 export interface Land {
   /** 1辺の長さ (m)。data/world.ts の cell の倍数にする */
@@ -50,6 +59,9 @@ export interface Land {
   ridges: readonly { scale: number, height: number }[]
   /** 道のために地面をならさない所 */
   roadFree?: Circle & { blend: number }
+  /** 岩と谷は最後に刻む。木と岩の並びは、刻む前の地形で決まる */
+  cuttings?: readonly Cutting[]
+  gorges?: readonly Gorge[]
 }
 
 /** 石造りの遺跡。radius は、木と岩を避けて並べるために調べる範囲 (m) */
@@ -76,6 +88,14 @@ interface Outcrop extends Point {
   opening: number
 }
 
+/** 落ちて、直している途中の吊り橋。x, y, z は橋板の中央。yaw は手前の岸の向き */
+export interface BridgeData extends Point {
+  y: number
+  yaw: number
+  /** 依頼を after 本終えると、model の形まで直る。初めの1つは、落ちたままの姿 */
+  stages: readonly { after: number, model: string }[]
+}
+
 /** 郡。地方を分けた土地で、1枚の地図になる。景色も、当たり判定も、そこに居る者も、ここに書いた配置から作る */
 export interface County {
   /** 旅の記録に残す名前。変えると、前の記録を読めなくなる */
@@ -97,6 +117,8 @@ export interface County {
   cleared: readonly Circle[]
   /** 歩ける範囲の外に見える建物 */
   landmarks: readonly Placement[]
+  /** 隣の郡へ続く吊り橋 */
+  bridge?: BridgeData
 
   ruins?: Ruins
   /** まとめて描く、場所ごとの構造物。structures.glb にある物 */

@@ -4,7 +4,6 @@ import {
 import { AUDIO, type Ground } from '../../data/audio'
 import { GROWTH } from '../../data/balance'
 import { ABANDONED } from '../../data/dwellings'
-import type { ChestId } from '../../data/places'
 import { DETAIL, PALETTE, RENDERING } from '../../data/rendering'
 import { WORLD } from '../../data/world'
 import { createRandom, lerp, localToWorld } from '../core/math'
@@ -14,8 +13,10 @@ import type { Daylight } from '../rendering/daylight'
 import { disposeObject } from '../rendering/disposeObject'
 import { distantShape } from '../rendering/detail'
 import type { FireSound } from '../audio/Ambience'
+import type { Adventure } from '../systems/Adventure'
 import type { Vec3 } from '../types'
 import { Backdrop } from './Backdrop'
+import { BridgeView } from './BridgeView'
 import { createBuildingMaterials, setWindowLight, type BuildingMaterials } from './buildingMaterials'
 import { Fire, LightPool, type LightSource } from './fire'
 import { DwellingView } from './DwellingView'
@@ -50,6 +51,7 @@ export class WorldView {
   private readonly dwellings: DwellingView
   private readonly fields: FieldView
   private readonly relics: RelicsView
+  private readonly bridge: BridgeView
   private readonly growth: GrowthView
   /** 構造物の材質。住人の持つ道具とも共用する */
   readonly materials: BuildingMaterials
@@ -74,6 +76,7 @@ export class WorldView {
     this.fireSounds.push(...this.dwellings.fireSounds)
     this.fields = new FieldView(terrain, assets.structures, this.materials, this.time)
     this.relics = new RelicsView(layout, assets, this.materials.pale, this.time)
+    this.bridge = new BridgeView(layout, assets.structures, this.materials)
     this.growth = new GrowthView(terrain, cover, assets, this.materials)
     this.forest = new ForestView(seed, layout.trees, backdrop.trees, assets, this.time)
     this.plants = new PlantField(terrain, cover, assets, this.time)
@@ -82,14 +85,15 @@ export class WorldView {
     this.object.add(
       this.ground.object, backdrop.object, ...(ruins ? [new RuinsView(ruins, terrain, assets, this.time).object] : []), this.structures.object,
       this.dwellings.object, this.fields.object, createSmoke(layout.chimneys.filter(({ model }) => !ABANDONED.includes(model)), this.time),
-      this.relics.object, this.growth.object, this.forest.object, this.plants.object, this.lights.object
+      this.relics.object, this.bridge.object, this.growth.object, this.forest.object, this.plants.object, this.lights.object
     )
     for (const pool of this.rocks) this.object.add(pool.object)
   }
 
   /** 場所ごとの見た目に関わる、旅の進み具合 */
-  updateProgress (dt: number, eye: Vec3, opened: ReadonlySet<ChestId>, balance: number): void {
-    this.relics.update(dt, eye, opened)
+  updateProgress (dt: number, eye: Vec3, { openedChests, bridgeStage }: Adventure, balance: number): void {
+    this.relics.update(dt, eye, openedChests)
+    this.bridge.update(bridgeStage)
     this.growth.update(eye, balance)
     this.veinGlow.value = lerp(1, GROWTH.veinGlow, Math.max(0, balance / 100))
   }

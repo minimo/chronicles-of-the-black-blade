@@ -4,13 +4,14 @@ import { DAY_NOTICES } from '../../data/daylight'
 import { GEAR_KINDS, ITEMS, type ItemId } from '../../data/items'
 import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
 import { INTERACTION } from '../../data/places'
-import { PEOPLE } from '../../data/people'
+import { PEOPLE, type PersonId } from '../../data/people'
 import { QUEST_ORDER, QUESTS, type QuestId } from '../../data/quests'
 import type { Player } from '../entities/Player'
 import { describeHour, isWithin } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Leaning } from '../systems/CosmicBalance'
 import type { Inventory, ItemCounts } from '../systems/Inventory'
+import { needOf } from '../systems/QuestLog'
 import type { SaveData, SaveSlot } from '../systems/saveData'
 import type { JournalPage, JournalQuest, JournalView, MagicSnapshot, MapMark, Notice, PlaySnapshot, Reward, SaveList, SaveSummary } from '../types'
 import { mapExtent } from '../world/mapImage'
@@ -54,14 +55,26 @@ function describeQuests ({ adventure: { quests, facts } }: Simulation): JournalQ
   })
 }
 
-/** 依頼の目的地と、報告を待っている人のいる所 */
+/** 依頼の目的地と、報告や届け物を待っている人のいる所。同じ人への用は、1つの印にまとめる */
 function describeMarks (simulation: Simulation, quests: readonly JournalQuest[]): MapMark[] {
-  return quests.filter(({ stage }) => stage !== 'done').map(({ id, stage }) => {
-    const { title, giver, place } = QUESTS[id]
-    if (stage === 'active') return { ...place, label: title, ready: false }
-    const { x, z } = simulation.villagers.find((villager) => villager.id === giver)!.body.position
-    return { x, z, label: `${PEOPLE[giver].name}に報告`, ready: true }
-  })
+  const marks: MapMark[] = []
+  const errands = new Map<PersonId, Set<'報告' | '届け物'>>()
+  for (const { id, stage } of quests) {
+    if (stage === 'done') continue
+    const { title, giver, goal, place } = QUESTS[id]
+    if (stage === 'active' && place) {
+      marks.push({ x: place.x, z: place.z, label: title, ready: false })
+      continue
+    }
+    const delivery = stage === 'active' && goal.type === 'deliver'
+    const person = delivery ? goal.to : giver
+    errands.set(person, (errands.get(person) ?? new Set()).add(delivery ? '届け物' : '報告'))
+  }
+  for (const [person, kinds] of errands) {
+    const { x, z } = simulation.villagers.find(({ id }) => id === person)!.body.position
+    marks.push({ x, z, label: `${PEOPLE[person].name}に${[...kinds].join('と')}`, ready: kinds.has('報告') })
+  }
+  return marks
 }
 
 /** 荷物の枠を1つずつ並べる。武具は1つずつ分け、身に着けている物は同じ武具の先頭に置く */
@@ -113,7 +126,7 @@ export function questCounts ({ adventure: { quests, facts } }: Simulation): Map<
 
 export function progressNotice (id: QuestId, count: number): Notice {
   const { title, goal } = QUESTS[id]
-  return { tone: 'quest', text: `${title}  ${count} / ${goal.type === 'bring' ? 1 : goal.count}` }
+  return { tone: 'quest', text: `${title}  ${count} / ${needOf(goal)}` }
 }
 
 /** 時刻が from から to へ進む間に迎えた、日暮れや夜明けの知らせ */
@@ -129,9 +142,11 @@ export const LEANING_NOTICES: Record<Leaning, string> = {
 
 const listItems = (items: ItemCounts) => (Object.entries(items) as [ItemId, number][]).map(([id, count]) => ({ id, count }))
 
-/** 宝箱か依頼の礼で受け取った物。地面から拾った物と、薬を持ち切れずに何も増えなかったときは null */
+/** 宝箱か依頼の礼で受け取った物。地面から拾った物、住人から預かった物、薬を持ち切れずに何も増えなかったときは null */
 export function rewardFor (event: CombatEvent): Reward | null {
   if (event.type !== 'gain' || event.source === 'ground') return null
+  // 預かった物は、依頼の品なのでいつも初めてになり、詳細が出る
+  if (typeof event.source === 'object' && 'person' in event.source) return null
   const items = listItems(event.items)
   if (event.gold === 0 && items.length === 0) return null
   return { title: event.source === 'chest' ? '宝箱から手に入れた' : `「${QUESTS[event.source.quest].title}」の報酬を受け取った`, gold: event.gold, items }

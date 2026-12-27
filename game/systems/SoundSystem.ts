@@ -147,7 +147,8 @@ export class SoundSystem {
       case 'chant': return this.gather(CHANT_SOUNDS[event.spell], SPELLS[event.spell].castTime)
       case 'gain':
         if (event.gold > 0) this.layer(SOUNDS.gold)
-        if (Object.keys(event.items).length > 0) this.layer(event.source === 'ground' ? SOUNDS.loot : SOUNDS.treasure)
+        // 宝箱と礼は華やかに、拾った物と預かった物は手に取る音だけにする
+        if (Object.keys(event.items).length > 0) this.layer(event.source === 'chest' || (typeof event.source === 'object' && 'quest' in event.source) ? SOUNDS.treasure : SOUNDS.loot)
         return
       case 'quest': return this.layer({ active: SOUNDS.questActive, ready: SOUNDS.questReady, done: SOUNDS.questDone }[event.stage])
       // 文字の知らせか、手に入れた音で足りる

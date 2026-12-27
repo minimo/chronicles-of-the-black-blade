@@ -3,7 +3,7 @@ import { EPILOGUE } from '../../data/epilogue'
 import { ITEMS, SHOPS, type ItemId } from '../../data/items'
 import { PEOPLE, type PersonId } from '../../data/people'
 import { INSCRIPTIONS, type InscriptionId } from '../../data/places'
-import { QUESTS, type QuestId } from '../../data/quests'
+import { QUESTS, type Delivery, type QuestId } from '../../data/quests'
 import { REST, type RestChoice } from '../../data/rest'
 import type { Adventure } from './Adventure'
 import { describeHour, isWithin } from './Clock'
@@ -91,9 +91,10 @@ export class Conversation implements Dialogue {
   /** 最初の選択肢。用事のある依頼を上に並べる */
   private showTopics (): void {
     const { quests } = this.adventure
-    const { topics, shop } = PEOPLE[this.person]
+    const { topics, shop, bridge } = PEOPLE[this.person]
     this.trade = null
     this.options = [
+      ...quests.deliveriesTo(this.person).map(({ id, goal }): Option => ({ label: `「${ITEMS[goal.item].name}」を渡す`, choose: () => this.handOver(id, goal) })),
       ...quests.offeredBy(this.person).map(({ id, stage }): Option => {
         const { title } = QUESTS[id]
         if (stage === 'ready') return { label: `「${title}」を報告する`, choose: () => this.report(id) }
@@ -102,6 +103,7 @@ export class Conversation implements Dialogue {
       }),
       ...(shop ? [{ label: '品物を買う', choose: () => this.openShop('buy') }] : []),
       ...(shop && SHOPS[shop].buys ? [{ label: '品物を売る', choose: () => this.openShop('sell') }] : []),
+      ...(bridge ? [{ label: DIALOGUE.bridge, choose: () => this.say(bridge[this.adventure.bridgeStage]!) }] : []),
       ...topics.map(({ label, text }): Option => ({ label, choose: () => this.say(text) })),
       { label: '立ち去る', choose: () => false }
     ]
@@ -128,8 +130,11 @@ export class Conversation implements Dialogue {
   }
 
   private accept (id: QuestId): boolean {
-    this.adventure.accept(id)
-    return this.say(QUESTS[id].waiting)
+    return this.say(this.adventure.accept(id) ? QUESTS[id].waiting : DIALOGUE.noRoom)
+  }
+
+  private handOver (id: QuestId, { back }: Delivery): boolean {
+    return this.say(this.adventure.handOver(id) ? back?.words ?? QUESTS[id].thanks : DIALOGUE.bagFull)
   }
 
   private report (id: QuestId): boolean {

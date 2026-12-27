@@ -98,7 +98,7 @@ export class Simulation {
     const { seed, spawn: { x, z, yaw } } = county
     const report = (event: CombatEvent) => {
       this.emit(event)
-      if (event.type === 'foeDeath') this.reward(event.kind, event.position)
+      if (event.type === 'foeDeath') this.reward(event.kind, event.position, event.home)
     }
     this.adventure = new Adventure(report, createRandom(seed + 6), () => this.player.body.position)
     this.player = new Player(physics, this.onGround(x, z), yaw, report, this.adventure.inventory)
@@ -222,10 +222,10 @@ export class Simulation {
   }
 
   /** 倒した敵が、主人公のいる側へ物を落とす。黒の剣で斬り伏せたなら、その魂を啜って体力に変え、相手に応じて均衡を傾ける */
-  private reward (kind: Enemy['kind'], position: Vec3): void {
+  private reward (kind: Enemy['kind'], position: Vec3, home: Vec3): void {
     this.kills++
     const { position: { x, z } } = this.player.body
-    this.drops.scatter(this.adventure.slay(kind), position, Math.atan2(x - position.x, z - position.z), LOOT[kind].scatter)
+    this.drops.scatter(this.adventure.slay(kind, home), position, Math.atan2(x - position.x, z - position.z), LOOT[kind].scatter)
     if (!this.bladeStruck || this.adventure.inventory.equipment.sword !== 'blackSword') return
     this.player.heal(BALANCE.soulDrain.heal)
     this.adventure.balance.shift(BALANCE.soulDrain.shift[kind])
@@ -300,8 +300,18 @@ export class Simulation {
     if (talking) this.physics.step()
     else this.fight(dt, target)
 
+    this.mendBridge(false)
+    const { position } = this.player.body
+    if (this.terrain.isFatal(position.x, position.y, position.z)) this.player.perish()
     const { x, z, yaw } = this.county.spawn
-    if (this.player.body.position.y < WORLD.killHeight) this.player.placeAt(this.onGround(x, z), yaw)
+    if (position.y < WORLD.killHeight) this.player.placeAt(this.onGround(x, z), yaw)
+  }
+
+  /** 終えた依頼の数だけ、吊り橋の修理を進める。目の前で姿が変わらないよう、離れている間か、画面が暗い間 (unseen) に入れ替える */
+  private mendBridge (unseen: boolean): void {
+    const { adventure, county: { bridge }, player: { body: { position } } } = this
+    if (!bridge || (!unseen && Math.hypot(position.x - bridge.x, position.z - bridge.z) < WORLD.bridgeUnseen)) return
+    adventure.bridgeStage = bridge.stages.filter(({ after }) => adventure.quests.finished >= after).length - 1
   }
 
   /** 主人公のほかを、その場で止める。補間の起点は合わせ、描画の揺れを防ぐ */
@@ -529,6 +539,7 @@ export class Simulation {
     // 生きている敵は傷を癒やして元の場所へ戻り、倒した敵は、過ぎた時間の分だけ戻る時が近づく
     this.enemies.forEach((enemy) => enemy.alive ? enemy.respawn() : enemy.rest(seconds))
     this.rearrange()
+    this.mendBridge(true)
     this.emit({ type: 'rest', position: player.body.position })
   }
 
@@ -568,6 +579,7 @@ export class Simulation {
     // 落ちている物は記録に残さない
     this.drops.clear()
     this.rearrange()
+    this.mendBridge(true)
   }
 
   /** 途中だった戦いを片付け、住人と家畜を、今の時刻の居場所へ移す */

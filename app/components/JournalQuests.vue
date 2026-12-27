@@ -83,6 +83,6 @@ const selected = computed(() => {
         <blockquote class="border-l-2 border-[#6b2412]/60 pl-3 text-sm leading-relaxed">{{ text }}</blockquote>
       </figure>
     </section>
-    <p v-else class="leading-loose">灯守の村の人々に話しかけると、頼み事を聞ける。</p>
+    <p v-else class="leading-loose">村や集落の人々に話しかけると、頼み事を聞ける。</p>
   </div>
 </template>

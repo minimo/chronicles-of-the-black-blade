@@ -389,6 +389,37 @@ def wooden_bird():
     return Matrix.Rotation(math.radians(18), 4, 'X') @ Matrix.Rotation(math.radians(18), 4, 'Z')
 
 
+def charcoal():
+    """縄で束ねた堅い炭。皮の筋が残り、折れた口に年輪と割れ目が見える"""
+    skin = material('charcoal', 0x3a3a40, 0.5, 0.15, texture='bark_color.webp', scale=1.6, grain=1.0)
+    face = material('break', 0x4c4c52, 0.6, 0.1, grain=0.5, scale=9)
+    crack = material('crack', 0x0b0b0d, 0.9)
+    rng = np.random.default_rng(4)
+    spots = [(0, -0.27), (0.29, -0.2), (-0.29, -0.2), (0.16, 0.06), (-0.15, 0.07), (0.42, 0.08), (-0.42, 0.07), (0.02, 0.33), (0.29, 0.33), (-0.27, 0.34)]
+    for i, (across, up) in enumerate(spots):
+        size, shift, reach = rng.uniform(0.135, 0.165), rng.uniform(-0.12, 0.12), rng.uniform(0.82, 1.0)
+        turns = np.linspace(0, math.tau, 14, endpoint=False)
+        knots = rng.uniform(0.88, 1.1, 14)
+        rings = np.linspace(-reach, reach, 9)
+        bend = rng.uniform(-0.03, 0.03, (9, 2))
+        verts = [(shift + x + rng.uniform(-0.03, 0.03) * (k in (0, 8)), across + bend[k][0] + math.cos(a) * size * n, up + bend[k][1] + math.sin(a) * size * n)
+                 for k, x in enumerate(rings) for a, n in zip(turns, knots)]
+        sides = [(k * 14 + j, k * 14 + (j + 1) % 14, (k + 1) * 14 + (j + 1) % 14, (k + 1) * 14 + j) for k in range(8) for j in range(14)]
+        add(f'stick{i}', verts, sides, skin)
+        for end, ring in ((-1, 0), (1, 8)):
+            add(f'end{i}', verts[ring * 14:ring * 14 + 14], [tuple(range(14))], face, smooth=False)
+            x = shift + end * (reach + 0.012)
+            for a in rng.uniform(0, math.tau, 4):
+                tube('crack', [(x, across, up), (x, across + math.cos(a) * size * 0.8, up + math.sin(a) * size * 0.8)], [0.012, 0.004], crack, 5)
+    rope = material('rope', 0xa88a5c, 0.95, texture='cloth_color.webp', scale=5, grain=0.6)
+    turns = np.linspace(0, math.tau, 48)
+    for x in (-0.42, -0.34, 0.4, 0.48):
+        tube('rope', [(x + 0.02 * math.sin(a * 3), math.cos(a) * 0.62, 0.05 + math.sin(a) * 0.52) for a in turns], 0.042, rope)
+    tube('knot', [(-0.36, -0.5, 0.42), (-0.28, -0.6, 0.32), (-0.2, -0.66, 0.12), (-0.22, -0.68, -0.06)], [0.05, 0.045, 0.04, 0.03], rope)
+    tube('knot', [(-0.4, -0.5, 0.42), (-0.52, -0.6, 0.3), (-0.56, -0.66, 0.16)], [0.05, 0.045, 0.03], rope)
+    return Matrix.Rotation(math.radians(-24), 4, 'Y') @ Matrix.Rotation(math.radians(24), 4, 'X') @ Matrix.Rotation(math.radians(38), 4, 'Z')
+
+
 def bronze_shard():
     bronze = material('bronze', 0x674828, 0.48, 0.92, patina=0x27463d, scale=1.5, grain=0.8)
     hot = material('hot', 0xff9a3c, 0.6, 0.2, glow=(0xff6a12, 2.4))
@@ -727,7 +758,7 @@ ICONS = {
     'ironSword': iron_sword, 'soldierSword': soldier_sword, 'steelSword': steel_long_sword, 'blackSword': black_sword,
     'kiteShield': kite_shield, 'wardenShield': warden_shield,
     'leatherArmor': leather_armor, 'mailArmor': mail_armor, 'plateArmor': plate_armor,
-    'potion': potion, 'woodenBird': wooden_bird,
+    'potion': potion, 'woodenBird': wooden_bird, 'charcoal': charcoal,
     'bronzeShard': bronze_shard, 'plumbBob': plumb_bob, 'starPlate': star_plate, 'bronzeFinger': bronze_finger,
     'houndPelt': hound_pelt, 'houndTail': hound_tail, 'silverClasp': silver_clasp, 'wraithAsh': wraith_ash, 'shimmerDrop': shimmer_drop,
     'beastFang': beast_fang, 'beastHorn': beast_horn,

@@ -17,7 +17,7 @@ const DT = SIMULATION.fixedStep
 const IDLE: StepIntent = { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }
 
 /** 移動だけを省き、戦い、会話、買い物、調べ物は実際の配置と操作で行う */
-it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、結びまでたどり着ける', async () => {
+it('すべての依頼を実際の配置で果たし、報酬で装備を整えて、結びまでたどり着ける', async () => {
   let dialogue: Dialogue | null = null
   const sim = await Simulation.create(() => {})
   sim.host = { converse: (opened) => { dialogue = opened }, save: () => {} }
@@ -111,25 +111,28 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
     expect([target.kind, target.alive, player.alive]).toEqual([target.kind, false, true])
     run(0.5, true)
   }
-  /** 地面に落ちている物を、そばに立ってすべて拾う */
+  /** 地面に落ちている物を、そばに立ってすべて拾う。上限まで持っている薬は、残す */
   const gather = () => {
     expect(sim.drops.active.length).toBeGreaterThan(0)
     // 剣を振り終えるのを待つ
     run(1.5, true)
-    while (sim.drops.active.length > 0) {
-      const left = sim.drops.active.length
-      const { x, z } = sim.drops.active[0]!.position
-      stand(x, z, 0)
-      run(0.1, true)
-      sim.press('interact')
-      run(0.1, true)
-      expect(sim.drops.active.length).toBe(left - 1)
+    for (const drop of [...sim.drops.active]) {
+      if (!adventure.hasRoomFor(drop.piece)) continue
+      stand(drop.position.x, drop.position.z, 0)
+      // 近くに重なって落ちた物は、先に拾っていることがある
+      for (let i = 0; i < 3 && sim.drops.active.includes(drop); i++) {
+        run(0.1, true)
+        sim.press('interact')
+        run(0.1, true)
+      }
+      expect(sim.drops.active, drop.piece.id).not.toContain(drop)
     }
   }
   const hunt = (id: QuestId, kind: EnemyKind) => {
     for (const enemy of sim.enemies) if (enemy.kind === kind && enemy.present && enemy.alive && stage(id) !== 'ready') defeat(enemy)
     gather()
   }
+  const marks = () => describeJournal(sim, '灰の人', 'map').marks.map(({ label }) => label)
 
   accept('hounds')
   hunt('hounds', 'hound')
@@ -137,6 +140,11 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
   accept('woodenBird')
   touch(CHESTS.hunter)
   report('woodenBird')
+  // 届け物は、相手のいる所が地図に出る
+  accept('charcoal')
+  expect(marks()).toEqual(['ドゥランに届け物'])
+  talk('smith', '斧置きの炭')
+  expect(stage('charcoal')).toBe('done')
   accept('marauders')
   hunt('marauders', 'marauder')
   report('marauders')
@@ -160,7 +168,7 @@ it('5つの依頼を実際の配置で果たし、報酬で装備を整えて、
   expect(new Epilogue('灰の人', adventure.balance.leaning).view.text.length).toBeGreaterThan(20)
   expect(player.health).toBeLessThanOrEqual(PLAYER_COMBAT.maxHealth)
   sim.dispose()
-}, 90_000)
+}, 120_000)
 
 it('神殿跡の宝箱からは王国の長剣が手に入り、均衡は黒の剣を持つまで画面に出ない', async () => {
   const sim = await Simulation.create(() => {}, [])

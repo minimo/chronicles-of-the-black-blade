@@ -1,4 +1,5 @@
 import type { County } from '../../data/county'
+import { distanceToPath } from '../../data/homesteads'
 import { WORLD } from '../../data/world'
 import { clamp, lerp, smoothstep, valueNoise, wrapAngle } from '../core/math'
 import { Roads } from './Roads'
@@ -12,6 +13,8 @@ export class Terrain {
   readonly rim: { start: number, end: number }
   /** x を外側、z を内側とする (segments + 1)^2 個の高さ */
   readonly heights: Float32Array
+  /** 谷と切り通しを刻む前の高さ */
+  private readonly uncut: Float32Array
   readonly roads: Roads
 
   constructor (readonly county: County) {
@@ -27,42 +30,80 @@ export class Terrain {
         this.heights[ix * count + iz] = this.generate(this.coordinate(ix), this.coordinate(iz))
       }
     }
+    this.uncut = this.heights
+    if (county.land.cuttings || county.land.gorges) this.heights = this.uncut.map((height, i) => this.carve(this.coordinate(Math.floor(i / count)), this.coordinate(i % count), height))
   }
 
   coordinate (index: number): number {
     return index * this.cell - this.size / 2
   }
 
-  heightAtIndex (ix: number, iz: number): number {
+  heightAtIndex (ix: number, iz: number, heights = this.heights): number {
     const max = this.segments
-    return this.heights[clamp(ix, 0, max) * (max + 1) + clamp(iz, 0, max)] ?? 0
+    return heights[clamp(ix, 0, max) * (max + 1) + clamp(iz, 0, max)] ?? 0
   }
 
   /** 描画と物理の三角形に一致する補間で地表の高さを返す */
-  heightAt (x: number, z: number): number {
+  heightAt (x: number, z: number, heights = this.heights): number {
     const gx = clamp((x + this.size / 2) / this.cell, 0, this.segments - 1e-6)
     const gz = clamp((z + this.size / 2) / this.cell, 0, this.segments - 1e-6)
     const ix = Math.floor(gx)
     const iz = Math.floor(gz)
     const u = gx - ix
     const v = gz - iz
-    const h10 = this.heightAtIndex(ix + 1, iz)
-    const h01 = this.heightAtIndex(ix, iz + 1)
+    const h10 = this.heightAtIndex(ix + 1, iz, heights)
+    const h01 = this.heightAtIndex(ix, iz + 1, heights)
     // Rapier の heightfield と同じく、各セルを (1,0) と (0,1) を結ぶ対角線で分割する
     if (u + v <= 1) {
-      const h00 = this.heightAtIndex(ix, iz)
+      const h00 = this.heightAtIndex(ix, iz, heights)
       return h00 + (h10 - h00) * u + (h01 - h00) * v
     }
-    const h11 = this.heightAtIndex(ix + 1, iz + 1)
+    const h11 = this.heightAtIndex(ix + 1, iz + 1, heights)
     return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v)
   }
 
   /** 水平面からの傾斜角 (rad) */
-  slopeAt (x: number, z: number): number {
+  slopeAt (x: number, z: number, heights = this.heights): number {
     const e = this.cell / 2
-    const dx = (this.heightAt(x + e, z) - this.heightAt(x - e, z)) / (2 * e)
-    const dz = (this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e)
+    const dx = (this.heightAt(x + e, z, heights) - this.heightAt(x - e, z, heights)) / (2 * e)
+    const dz = (this.heightAt(x, z + e, heights) - this.heightAt(x, z - e, heights)) / (2 * e)
     return Math.atan(Math.hypot(dx, dz))
+  }
+
+  /** 谷と切り通しを刻む前の傾斜角 (rad)。木の並びを、刻んだ後も変えないために使う */
+  uncutSlopeAt (x: number, z: number): number {
+    return this.slopeAt(x, z, this.uncut)
+  }
+
+  /** 谷の縁までの距離 (m)。内側は負。谷がなければ Infinity */
+  distanceToGorge (x: number, z: number): number {
+    return (this.county.land.gorges ?? []).reduce((nearest, { line, width, bank }) => Math.min(nearest, distanceToPath(line, x, z) - width / 2 - bank), Infinity)
+  }
+
+  /** 谷へ落ちて、助からない深さに達したか */
+  isFatal (x: number, y: number, z: number): boolean {
+    return (this.county.land.gorges ?? []).some(({ line, width, bank, fatal }) => y < fatal && distanceToPath(line, x, z) < width / 2 + bank)
+  }
+
+  /** 切り通しの縁までの距離 (m)。内側は負。なければ Infinity */
+  distanceToCutting (x: number, z: number): number {
+    return (this.county.land.cuttings ?? []).reduce((nearest, { line, width, bank }) => Math.min(nearest, distanceToPath(line, x, z) - width / 2 - bank), Infinity)
+  }
+
+  /** 切り通しを開き、谷を刻む */
+  private carve (x: number, z: number, height: number): number {
+    const { cuttings = [], gorges = [] } = this.county.land
+    let carved = height
+    for (const { line, width, bank, height: level } of cuttings) {
+      const away = distanceToPath(line, x, z) - width / 2
+      if (away < bank) carved = Math.min(carved, lerp(level, carved, smoothstep(0, bank, away)))
+    }
+    for (const { line, width, bank, floor } of gorges) {
+      // 縁の凹凸は谷の内側へだけ付け、吊り橋の柱の足元を崩さない
+      const away = distanceToPath(line, x, z) - width / 2 + valueNoise(x * 0.17 + 3, z * 0.17 + 3) * 2
+      if (away < bank) carved = Math.min(carved, lerp(floor + valueNoise(x * 0.2, z * 0.2) * 1.6, carved, smoothstep(0, bank, away)))
+    }
+    return carved
   }
 
   private generate (x: number, z: number): number {

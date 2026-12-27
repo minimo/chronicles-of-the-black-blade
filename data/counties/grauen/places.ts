@@ -58,6 +58,8 @@ export const PLACE_NAMES: County['placeNames'] = [
   { name: '風哭き丘', ...SITES.windHill },
   { name: '斧置きの集落', ...SITES.axeRest },
   { name: '轍の集落', ...SITES.wheelRuts },
+  // 谷は郡の端に近い。文字が地図からはみ出さず、街道にも掛からない所に置く
+  { name: '東の吊り橋', x: 192, z: 54 },
   { name: '灰街道', x: -48, z: 85 }
 ]
 

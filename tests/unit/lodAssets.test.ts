@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { Mesh, MeshStandardMaterial, Vector3, type BufferGeometry } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { expect, it } from 'vitest'
+import { COUNTIES } from '../../data/counties'
 import { PEOPLE } from '../../data/people'
 import { DETAIL } from '../../data/rendering'
 import { isFlesh } from '../../game/entities/VillagerSkin'
@@ -10,6 +11,8 @@ import { toFloatAttributes } from '../../game/world/instancing'
 
 const root = new URL('../../public/assets/models/', import.meta.url)
 const residents = new Set(Object.values(PEOPLE).map(person => `${person.model}.glb`))
+// 吊り橋は1つしかなく、遠くでも元の形のまま描く (BridgeView)
+const bridges = new Set([...COUNTIES.values()].flatMap(county => county.bridge?.stages.map(stage => stage.model) ?? []))
 // Node には画像を開く DOM がない。頂点、面、材質名は配信用 GLB のまま読む
 const loader = new GLTFLoader().register(parser => ({
   name: 'geometry-only',
@@ -93,6 +96,7 @@ it('配信用の全モデルで頂点と面が有効で、遠景でも元の模�
       const name = [file, node.parent?.name, node.name, node.material.name].join('/')
       checkGeometry(name, node.geometry)
       checked++
+      if (bridges.has(node.parent?.name ?? '') || bridges.has(node.name)) return
       const structure = file === 'structures.glb'
       const natural = file === 'plants.glb' || file === 'rocks.glb'
       const person = (file.startsWith('heads/') || file.startsWith('outfits/') || residents.has(file)) && isFlesh(node)

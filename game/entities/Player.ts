@@ -959,6 +959,15 @@ export class Player {
     return broken ? 'broken' : 'hurt'
   }
 
+  /** 高い所から落ちた。盾も鎧も役に立たない */
+  perish (): void {
+    if (!this.alive) return
+    this.health = 0
+    this.buffer = null
+    this.begin('dead')
+    this.emit({ type: 'death', position: this.body.position })
+  }
+
   /** 攻撃を弾き返され、よろける */
   reel (direction: Vec3): void {
     const { knockback } = COMBAT.reel

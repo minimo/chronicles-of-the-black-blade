@@ -1,19 +1,22 @@
 import type { ItemId } from '../../data/items'
 import type { SpellId } from '../../data/magic'
+import type { PersonId } from '../../data/people'
 import type { QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
 import type { Vec3 } from '../types'
 import type { Drop } from './Drops'
 import type { ItemCounts } from './Inventory'
 
-/** 品物や金貨の出どころ。敵が地面に落とした物、宝箱、依頼の礼 */
-export type GainSource = 'ground' | 'chest' | { quest: QuestId }
+/** 品物や金貨の出どころ。敵が地面に落とした物、宝箱、依頼の礼、依頼のために住人から預かった物 */
+export type GainSource = 'ground' | 'chest' | { quest: QuestId } | { person: PersonId }
 
 /** 演出と音のきっかけになる出来事。ロジックは発生を知らせるだけで、結果を待たない */
 export type CombatEvent =
   | { type: 'draw' | 'sheathe' | 'dodge' | 'heal' | 'death', position: Vec3 }
   /** 敵の唸り、飛びかかり、最期 */
-  | { type: 'growl' | 'lunge' | 'foeDeath', kind: EnemyKind, position: Vec3 }
+  | { type: 'growl' | 'lunge', kind: EnemyKind, position: Vec3 }
+  /** home は、倒れた敵が居着いていた所 */
+  | { type: 'foeDeath', kind: EnemyKind, position: Vec3, home: Vec3 }
   | { type: 'swing', position: Vec3, heavy: boolean }
   /** 敵を斬った。kind は斬られた敵 */
   | { type: 'hit', kind: EnemyKind, position: Vec3, direction: Vec3, heavy: boolean }

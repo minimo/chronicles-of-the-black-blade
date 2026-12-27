@@ -753,7 +753,7 @@ export class GameEngine {
       time: this.worldTime
     })
     const { camera } = this.renderer
-    this.world.updateProgress(dt, camera.position, adventure.openedChests, this.shownBalance)
+    this.world.updateProgress(dt, camera.position, adventure, this.shownBalance)
     const hearth = this.world.updateDwellings(this.alpha, camera.position, room, this.indoors)
     this.world.update(this.worldTime, camera, pose.position, shadow, [...hearth, ...this.effects.lights(flying), ...this.villagerViews.lights()])
   }

@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 import { GRAUEN } from '../../data/counties/grauen'
 import { SHRINES } from '../../data/counties/grauen/places'
 import { ROUTINES } from '../../data/counties/grauen/routines'
+import { DIALOGUE } from '../../data/dialogue'
 import { ROOM } from '../../data/dwellings'
-import { BAG_SLOTS } from '../../data/items'
+import { BAG_SLOTS, STARTING_GEAR } from '../../data/items'
 import { PEOPLE } from '../../data/people'
 import { CHESTS } from '../../data/places'
 import { restingFires } from '../../data/rest'
@@ -33,6 +34,12 @@ const resume = async (page: Page, slot = 1) => {
   await expect(page.getByTestId('title-screen')).toBeHidden()
 }
 const gauge = async (page: Page, name: string) => Number(await page.getByRole('meter', { name }).getAttribute('aria-valuenow'))
+/** 初めての品物の詳細を閉じる。連打で閉じないよう、出た直後の操作は受けないので、閉じるまで押す */
+const closeFound = (page: Page) => expect(async () => {
+  // 計算機が混んでいると、前の回で押した分が後から効く。もう閉じていれば押さない
+  if (await page.getByTestId('found-item').isVisible()) await page.getByTestId('found-close').click({ timeout: 1000 })
+  await expect(page.getByTestId('found-item')).toBeHidden({ timeout: 300 })
+}).toPass()
 const saved = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), SAVE_KEY)
 
 test('名前を付けて旅を始め、記録があれば続きからも始められる', async ({ page }) => {
@@ -148,6 +155,8 @@ test('街道沿いの集落で住人と話せ、地図に名前が載る', async
   await expect(page.getByTestId('hint')).toContainText('ラーデ')
   await page.keyboard.press('KeyE')
   await expect(page.getByTestId('dialogue')).toContainText(PEOPLE.wheelwright.greeting.even)
+  await page.getByText(DIALOGUE.bridge).click()
+  await expect(page.getByTestId('dialogue')).toContainText(PEOPLE.wheelwright.bridge![0]!)
   await page.getByText('集落の名前について').click()
   await expect(page.getByTestId('dialogue')).toContainText('轍')
   await page.keyboard.press('Escape')
@@ -155,6 +164,11 @@ test('街道沿いの集落で住人と話せ、地図に名前が載る', async
   await page.keyboard.press('KeyM')
   await expect(page.getByTestId('map')).toContainText('轍の集落')
   await expect(page.getByTestId('map')).toContainText('斧置きの集落')
+  // 郡の端に近い地名も、地図からはみ出さない
+  const chart = (await page.getByTestId('map').boundingBox())!
+  const name = (await page.getByTestId('map').getByText('東の吊り橋').boundingBox())!
+  expect(name.x + name.width).toBeLessThanOrEqual(chart.x + chart.width)
+  await page.screenshot({ path: 'test-results/map-bridge.png' })
 })
 
 test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後に出る', async ({ page }) => {
@@ -604,11 +618,7 @@ test('宝箱を開けると、初めての品物の詳細が出て、閉じる�
   await expect.poll(() => page.evaluate(() => document.pointerLockElement)).toBeNull()
   const close = (await page.getByTestId('found-close').boundingBox())!
   expect(Math.abs(close.x + close.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2)
-  // 連打で閉じないよう、出た直後の操作は受けない
-  await expect(async () => {
-    await page.getByTestId('found-close').click({ timeout: 1000 })
-    await expect(found).toBeHidden({ timeout: 300 })
-  }).toPass()
+  await closeFound(page)
   await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')
   await expect(reward).toContainText('宝箱から手に入れた')
   await expect(reward).toContainText('木彫りの小鳥')
@@ -641,7 +651,7 @@ test('手帳の依頼は左の一覧で選び、終えた依頼も右に詳し�
     ...facing(SHRINES[0]!, 1.7), beastSlain: true,
     quests: {
       hounds: { stage: 'done', count: 5 }, marauders: { stage: 'active', count: 2 }, ruins: { stage: 'done', count: 0 },
-      woodenBird: { stage: 'active', count: 0 }, bronzeEater: { stage: 'done', count: 0 }
+      woodenBird: { stage: 'active', count: 0 }, charcoal: { stage: 'active', count: 0 }, bronzeEater: { stage: 'done', count: 0 }
     }
   })
   await page.goto('/')
@@ -662,7 +672,9 @@ test('手帳の依頼は左の一覧で選び、終えた依頼も右に詳し�
   const list = (await page.getByTestId('quest-marauders').boundingBox())!
   expect((await detail.boundingBox())!.x).toBeGreaterThan(list.x + list.width)
   // 終えた依頼へも、そのまま下へ移れる。詳細は送らずに読める高さに収まる
-  for (const [id, title] of [['woodenBird', '木彫りの小鳥'], ['hounds', '門の外の野犬'], ['ruins', '神殿跡の刻文'], ['bronzeEater', '青銅喰い']] as const) {
+  for (const [id, title] of [
+    ['woodenBird', '木彫りの小鳥'], ['charcoal', '鍛冶屋の炭'], ['hounds', '門の外の野犬'], ['ruins', '神殿跡の刻文'], ['bronzeEater', '青銅喰い']
+  ] as const) {
     await page.keyboard.press('ArrowDown')
     await expect(page.getByTestId(`quest-${id}`)).toBeFocused()
     await expect(detail.getByRole('heading')).toHaveText(title)
@@ -678,6 +690,35 @@ test('手帳の依頼は左の一覧で選び、終えた依頼も右に詳し�
   await expect(page.getByTestId('quest-reward')).toContainText('×2')
   await expect(detail).toContainText('昨夜は静かだった')
   await page.screenshot({ path: 'test-results/quests.png' })
+})
+
+test('届け物を渡すと、その場で礼をもらって依頼が終わり、地図の印から消える', async ({ page }) => {
+  await placeSave(page, {
+    ...facing(ROUTINES.smith.stops[0]!, 2.2), items: { ...STARTING_GEAR.items, charcoal: 1, woodenBird: 1 }, obtainedItems: ['charcoal', 'woodenBird'],
+    quests: { marauders: { stage: 'ready', count: 4 }, charcoal: { stage: 'active', count: 0 }, woodenBird: { stage: 'ready', count: 0 } }
+  })
+  await page.goto('/')
+  await resume(page)
+  const marks = page.getByTestId('map-mark')
+  await page.keyboard.press('KeyM')
+  // 同じ人への用は、1つの印にまとまる
+  await expect(marks).toHaveText(['ドゥランに報告と届け物', 'リウに報告'])
+  // 同じ村に印が並んでも、文字は重ならない
+  const [first, second] = await Promise.all([0, 1].map(async (i) => (await marks.nth(i).locator('span').boundingBox())!))
+  expect(Math.abs(first!.y - second!.y)).toBeGreaterThanOrEqual(Math.min(first!.height, second!.height))
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('hint')).toContainText('ドゥラン')
+  await page.keyboard.press('KeyE')
+  await page.getByText('「斧置きの炭」を渡す').click()
+  await expect(page.getByTestId('dialogue')).toContainText('よく眠らせてある')
+  await expect(page.getByTestId('reward')).toContainText('金貨35')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('hud-gold')).toHaveText('60')
+  await page.keyboard.press('KeyM')
+  await expect(marks).toHaveText(['ドゥランに報告', 'リウに報告'])
+  await page.getByTestId('tab-quests').click()
+  await page.getByTestId('quest-charcoal').click()
+  await expect(page.getByTestId('quest-status')).toHaveText('終えた依頼')
 })
 
 test('受けた依頼がなければ、手帳に依頼はないと出て、終えた依頼はその下で選べる', async ({ page }) => {

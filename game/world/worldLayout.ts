@@ -121,6 +121,8 @@ export interface WorldLayout {
   chimneys: { model: string, position: Vec3 }[]
   wells: Well[]
   ladders: Ladder[]
+  /** 吊り橋の、修理の段階ごとの姿。当たり判定はどれも同じで、初めの1つだけを使う */
+  bridge: PlacedObject[]
   footprints: Footprint[]
 }
 
@@ -166,6 +168,7 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
   const chests = Object.entries(county.chests).map(([id, { x, y, z, yaw }]) => ({ id: id as ChestId, ...placeObject(terrain, { model: 'chest', x, y, z, yaw }) }))
   const tablets = Object.entries(county.inscriptions).map(([id, { x, z, yaw }]) =>
     ({ id: id as InscriptionId, ...placeObject(terrain, { model: 'tablet', x, z, yaw, sink: 0.04 }) }))
+  const bridge = (county.bridge?.stages ?? []).map(({ model }) => placeObject(terrain, { ...county.bridge!, model }))
   const blocks = ruins ? [...ruins.walls, ruins.platform, ...ruins.stairs] : []
   const objects = [...Object.values(sites).flat(), ...furnishings, ...masonry, ...chests, ...tablets]
   const isCleared = ({ x, z }: { x: number, z: number }) => county.cleared.some((area) => Math.hypot(x - area.x, z - area.z) < area.radius)
@@ -174,7 +177,7 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
   )
   // 暮らしの設備は、木と岩の並びが決まった後で置く。初めから避けて並べると、離れた森や岩の並びまで変わってしまう
   const late = Object.values(yards).flat()
-  const isOpen = (spot: { x: number, z: number }) => !isCleared(spot) &&
+  const isOpen = (spot: { x: number, z: number }) => !isCleared(spot) && terrain.distanceToCutting(spot.x, spot.z) > YARD_MARGIN &&
     !late.some(({ position, reach }) => Math.hypot(position.x - spot.x, position.z - spot.z) < reach + YARD_MARGIN) &&
     [...plots, ...pens].every((area) => depthInside(area, spot.x, spot.z) < -YARD_MARGIN) &&
     paths.every((path) => distanceToPath(path, spot.x, spot.z) > YARD_MARGIN)
@@ -183,7 +186,7 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
   const placed = [...buildings.map(({ placed }) => placed), ...late]
   const random = createRandom(county.rocks.seed)
   return {
-    blocks, furnishings, idols, masonry, chests, tablets, rooms,
+    blocks, furnishings, idols, masonry, chests, tablets, rooms, bridge,
     sites: { ...sites, ...yards },
     doorways: placed.flatMap(createDoorway),
     ladders: placed.flatMap((object) => createLadder(terrain, object)),
@@ -195,14 +198,14 @@ export function createWorldLayout (terrain: Terrain): WorldLayout {
       const chimney = PARTS[model]?.chimney
       return chimney ? [{ model, position: localToWorld(scaled(chimney, scale), position, yaw) }] : []
     }),
-    trees: placeTrees(terrain, isFree).filter(isOpen),
+    trees: placeTrees(terrain, isFree).filter((tree) => isOpen(tree) && terrain.distanceToGorge(tree.x, tree.z) > YARD_MARGIN),
     rocks: [...placeRocks(terrain, random, isFree), ...placeCrags(terrain, random), ...placeOutcrops(terrain, random)]
       .filter(({ position }) => isOpen(position)),
     footprints: [
       ...blocks.map(({ x, z, width, depth, yaw = 0 }) => ({ x, z, width, depth, yaw })),
       ...(ruins?.pillars ?? []).map(({ x, z, radius }) => ({ x, z, width: radius * 2, depth: radius * 2, yaw: 0 })),
       ...(ruins ? [{ x: ruins.ramp.x, z: ruins.ramp.z, width: ruins.ramp.width, depth: ruins.ramp.length, yaw: 0 }] : []),
-      ...[...objects, ...late].flatMap(footprintsOf)
+      ...[...objects, ...late, ...bridge.slice(0, 1)].flatMap(footprintsOf)
     ]
   }
 }
@@ -327,7 +330,7 @@ function placeTrees (terrain: Terrain, isFree: SpaceCheck): TreePlacement[] {
       const z = gz + Math.cos(angle) * away
       if (Math.max(Math.abs(x), Math.abs(z)) > limit) continue
       if (open.some((area) => Math.hypot(x - area.x, z - area.z) < area.radius)) continue
-      if (terrain.slopeAt(x, z) > maxSlope) continue
+      if (terrain.uncutSlopeAt(x, z) > maxSlope) continue
       if (trees.some((tree) => Math.abs(tree.x - x) < spacing && Math.hypot(tree.x - x, tree.z - z) < spacing)) continue
       if (!isFree(x, z, clearance.road, clearance.structure)) continue
       trees.push({
@@ -452,8 +455,8 @@ export function buildWorldColliders (physics: PhysicsWorld, terrain: Terrain, la
     const y = terrain.heightAt(point.x, point.z) + torch.height / 2
     physics.addCylinder({ x: point.x, y, z: point.z }, torch.poleRadius * 2, torch.height, true)
   }
-  const { sites, furnishings, masonry, chests, tablets } = layout
-  for (const object of [...Object.values(sites).flat(), ...furnishings, ...masonry, ...chests, ...tablets]) addSolid(physics, object)
+  const { sites, furnishings, masonry, chests, tablets, bridge } = layout
+  for (const object of [...Object.values(sites).flat(), ...furnishings, ...masonry, ...chests, ...tablets, ...bridge.slice(0, 1)]) addSolid(physics, object)
   for (const { furniture } of layout.rooms) if (furniture) addSolid(physics, furniture, true)
   for (const tree of layout.trees) {
     const height = forests.colliderHeight * tree.scale

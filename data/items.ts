@@ -6,7 +6,7 @@ export type ItemId =
   | 'ironSword' | 'soldierSword' | 'steelSword' | 'blackSword'
   | 'kiteShield' | 'wardenShield'
   | 'leatherArmor' | 'mailArmor' | 'plateArmor'
-  | 'potion' | 'woodenBird'
+  | 'potion' | 'woodenBird' | 'charcoal'
   | 'bronzeShard' | 'plumbBob' | 'starPlate' | 'bronzeFinger'
   | 'houndPelt' | 'houndTail' | 'silverClasp' | 'wraithAsh' | 'shimmerDrop' | 'beastFang' | 'beastHorn'
 
@@ -38,6 +38,7 @@ export const ITEMS: Record<ItemId, ItemData> = {
   plateArmor: { name: '磨き鋼の鎧', kind: 'armor', power: 18, price: 600, value: 200, description: '継ぎ目を真鍮で留めた全身の鋼。大きな獣の爪でも、すぐには通さない。' },
   potion: { name: '赤い薬', kind: 'potion', price: 25, description: '苦い根と蜜を煮詰めた薬。傷の痛みを忘れさせ、体力を取り戻す。' },
   woodenBird: { name: '木彫りの小鳥', kind: 'quest', description: '掌に収まる木彫りの小鳥。腹に「兄さんへ」と彫られ、片方の翼が欠けている。' },
+  charcoal: { name: '斧置きの炭', kind: 'quest', description: '窯で五日眠らせた、堅い炭の束。打ち合わせると、鉄のように澄んだ音がする。' },
   bronzeShard: { name: '神代の青銅片', kind: 'relic', value: 45, description: '神々の武具から欠けたという、爪ほどの青銅。どれだけ寒い夜でも、ほのかに温かい。' },
   plumbBob: { name: '石工の下げ振り', kind: 'relic', value: 60, description: '石の傾きを確かめる、糸と錘の道具。王国の刻印がある。錘は、真下を指そうとしない。' },
   starPlate: { name: '星刻の銅板', kind: 'relic', value: 85, description: '今の空には見当たらない星の並びを刻んだ板。王国の星見が残した物らしい。' },
