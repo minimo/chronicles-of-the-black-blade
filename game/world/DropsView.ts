@@ -4,15 +4,31 @@ import {
 } from 'three'
 import type { ItemId } from '../../data/items'
 import { DROPS, LOOT, type LootPiece } from '../../data/loot'
-import { smoothstep, TAU } from '../core/math'
+import { clamp, lerp, smoothstep, TAU } from '../core/math'
 import { createLyingGear } from '../entities/heroRig'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import { disposeObject } from '../rendering/disposeObject'
+import type { CombatEvent } from '../systems/combatEvents'
 import type { Drop } from '../systems/Drops'
 import type { Vec3 } from '../types'
 import type { Clearing } from './PlantField'
 
 type PieceId = LootPiece['id']
+
+interface Lying {
+  model: Object3D
+  /** 地面に置いたときの向き */
+  rest: Quaternion
+}
+
+/** 拾われて、主人公へ吸い込まれていく物 */
+interface Pull extends Lying {
+  id: PieceId
+  from: Vec3
+  /** 右へ膨らむなら 1、左なら -1 */
+  side: number
+  since: number
+}
 
 const UP = new Vector3(0, 1, 0)
 /** 地面の傾きを測る幅 (m) */
@@ -81,14 +97,16 @@ function createModel (id: PieceId, assets: GameAssets): Object3D {
   return model
 }
 
-/** 地面に落ちている物と、遠くから見つけるためのきらめき */
+/** 地面に落ちている物と、遠くから見つけるためのきらめき、拾われて主人公へ吸い込まれていく物 */
 export class DropsView {
   readonly object = new Group()
   /** 品物ごとの元の形。描画の準備で材質が用意されるよう、隠したまま場面に置く */
   private readonly originals = new Map<PieceId, Object3D>()
   /** 品物ごとの、草を寝かせる幅の半分 (m) */
   private readonly widths = new Map<PieceId, number>()
-  private readonly models = new Map<Drop, { model: Object3D, rest: Quaternion }>()
+  private readonly models = new Map<Drop, Lying>()
+  private pulls: Pull[] = []
+  private time = 0
   private readonly glints: Points<BufferGeometry, ShaderMaterial>
   private readonly turn = new Quaternion()
 
@@ -106,8 +124,24 @@ export class DropsView {
     this.object.add(this.glints)
   }
 
+  handle (event: CombatEvent): void {
+    if (event.type !== 'pickUp') return
+    const { drop } = event
+    const lying = this.models.get(drop) ?? this.addModel(drop)
+    this.models.delete(drop)
+    this.pulls.push({ ...lying, id: drop.piece.id, from: drop.position, side: Math.sin(drop.yaw) < 0 ? -1 : 1, since: this.time })
+  }
+
+  /** 吸い込まれる途中の物を片付ける */
+  settle (): void {
+    this.pulls.forEach(({ model }) => model.removeFromParent())
+    this.pulls = []
+  }
+
   /** focus は主人公の位置 */
   update (time: number, alpha: number, drops: readonly Drop[], focus: Vec3): void {
+    this.time = time
+    this.updatePulls(focus)
     for (const [drop, { model }] of this.models) {
       if (drops.includes(drop)) continue
       model.removeFromParent()
@@ -136,15 +170,40 @@ export class DropsView {
     position!.needsUpdate = strength!.needsUpdate = true
   }
 
-  /** 地面に着いた物のまわりの、草を寝かせる所。focus に近い順 */
+  /** 主人公が動いても追いつくよう、道のりは毎回、今の位置まで取り直す */
+  private updatePulls (focus: Vec3): void {
+    const { duration, chest, lift, swing, spin, shrink } = DROPS.pull
+    this.pulls = this.pulls.filter(({ model, rest, from, side, since }) => {
+      const t = (this.time - since) / duration
+      if (t >= 1) {
+        model.removeFromParent()
+        return false
+      }
+      const dx = focus.x - from.x
+      const dz = focus.z - from.z
+      const away = Math.hypot(dx, dz) || 1
+      // 初めはゆっくり浮き、近づくほど速く引き寄せられる
+      const along = t * t
+      const bow = Math.sin(t * Math.PI)
+      const aside = bow * swing * side / away
+      model.position.set(
+        lerp(from.x, focus.x, along) - dz * aside, lerp(from.y, focus.y + chest, along) + bow * lift, lerp(from.z, focus.z, along) + dx * aside
+      )
+      model.quaternion.copy(rest).multiply(this.turn.setFromAxisAngle(UP, along * spin * side))
+      model.scale.setScalar(1 - clamp((t - shrink[0]) / (shrink[1] - shrink[0]), 0, 1))
+      return true
+    })
+  }
+
+  /** 地面に着いた物と、そこから吸い込まれていく物のまわりの、草を寝かせる所。focus に近い順 */
   clearings (drops: readonly Drop[], focus: Vec3): Clearing[] {
     const away = ({ x, z }: Clearing) => Math.hypot(x - focus.x, z - focus.z)
-    return drops.filter(({ landed }) => landed)
-      .map(({ piece, position: { x, z } }) => ({ x, z, radius: this.widths.get(piece.id)! }))
+    const lying = drops.filter(({ landed }) => landed).map(({ piece: { id }, position }) => ({ id, from: position }))
+    return [...lying, ...this.pulls].map(({ id, from: { x, z } }) => ({ x, z, radius: this.widths.get(id)! }))
       .sort((a, b) => away(a) - away(b))
   }
 
-  private addModel (drop: Drop): { model: Object3D, rest: Quaternion } {
+  private addModel (drop: Drop): Lying {
     const model = this.originals.get(drop.piece.id)!.clone()
     this.object.add(model)
     const rest = new Quaternion().setFromUnitVectors(UP, this.slopeAt(drop.position)).multiply(this.turn.setFromAxisAngle(UP, drop.yaw))

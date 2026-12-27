@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import type { ItemId } from '~~/data/items'
 import { loadSettings, saveSettings } from '~~/game/core/SettingsStore'
 import type { DialogueView } from '~~/game/systems/conversation'
 import type { GameSettings, GameSnapshot, GameState, InputDevice, JournalView, Notice, Reward, SaveList } from '~~/game/types'
@@ -23,6 +24,8 @@ export const useGameStore = defineStore('game', () => {
   const snapshot = shallowRef<GameSnapshot | null>(null)
   const dialogue = shallowRef<DialogueView & { gold: number } | null>(null)
   const journal = shallowRef<JournalView | null>(null)
+  /** 詳細を見せている、初めて手に入れた物 */
+  const found = ref<ItemId | null>(null)
   const saves = shallowRef<SaveList>({ current: 1, records: { 1: null, 2: null, 3: null } })
   /** 遊んでいる旅の、最後の記録 */
   const save = computed(() => saves.value.records[saves.value.current])
@@ -50,5 +53,5 @@ export const useGameStore = defineStore('game', () => {
   const settings = reactive<GameSettings>(loadSettings())
   watch(settings, saveSettings)
 
-  return { state, device, ready, progress, error, debug, snapshot, dialogue, journal, saves, save, notices, notify, reward, showReward, settings }
+  return { state, device, ready, progress, error, debug, snapshot, dialogue, journal, found, saves, save, notices, notify, reward, showReward, settings }
 })

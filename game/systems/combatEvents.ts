@@ -1,7 +1,9 @@
+import type { ItemId } from '../../data/items'
 import type { SpellId } from '../../data/magic'
 import type { QuestId } from '../../data/quests'
 import type { EnemyKind } from '../../data/world'
 import type { Vec3 } from '../types'
+import type { Drop } from './Drops'
 import type { ItemCounts } from './Inventory'
 
 /** 品物や金貨の出どころ。敵が地面に落とした物、宝箱、依頼の礼 */
@@ -37,5 +39,9 @@ export type CombatEvent =
   | { type: 'bagFull' | 'swordless', position: Vec3 }
   /** 家の戸が開く、閉じる */
   | { type: 'openDoor' | 'closeDoor', position: Vec3 }
+  /** 地面に落ちた物を拾った。position は落ちていた所 */
+  | { type: 'pickUp', position: Vec3, drop: Drop }
+  /** この旅で初めての品物を、拾うか受け取った。続く gain より先に、1種類ずつ知らせる。金貨と、店で買った物では起こらない */
+  | { type: 'discover', position: Vec3, source: GainSource, id: ItemId }
   | { type: 'gain', position: Vec3, source: GainSource, gold: number, items: ItemCounts }
   | { type: 'quest', position: Vec3, id: QuestId, stage: 'active' | 'ready' | 'done' }

@@ -31,6 +31,7 @@ const engine = useGameEngine(canvas, navigate)
     <!-- 会話で受け取り、話し終えて操作に戻っても、同じ物を出し続ける -->
     <RewardMessage v-if="store.state === 'playing' || store.state === 'talking'" class="absolute inset-x-0 top-[28%] -translate-y-1/2 sm:top-1/2" />
     <DefeatScreen v-if="store.state === 'defeated'" @retry="engine.continueSaved" @title="engine.returnToTitle" />
+    <FoundItem v-if="store.state === 'examining' && store.found" :id="store.found" :key="store.found" @close="engine.play" />
     <PauseMenu v-if="store.state === 'paused'" @resume="engine.play" @title="engine.returnToTitle" />
     <!-- 焚き火のそばで過ごす間の暗転。操作に戻るのと同時に明るくなり始める -->
     <Transition enter-from-class="opacity-0" leave-to-class="opacity-0">

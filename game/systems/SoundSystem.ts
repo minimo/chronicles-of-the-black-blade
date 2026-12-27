@@ -150,9 +150,11 @@ export class SoundSystem {
         if (Object.keys(event.items).length > 0) this.layer(event.source === 'ground' ? SOUNDS.loot : SOUNDS.treasure)
         return
       case 'quest': return this.layer({ active: SOUNDS.questActive, ready: SOUNDS.questReady, done: SOUNDS.questDone }[event.stage])
-      // 文字の知らせだけで足りる
+      // 文字の知らせか、手に入れた音で足りる
       case 'bagFull':
       case 'swordless':
+      case 'pickUp':
+      case 'discover':
         return
       default: return this.layer(SOUNDS[event.type])
     }

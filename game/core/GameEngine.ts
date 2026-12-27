@@ -6,6 +6,8 @@ import { ROOM } from '../../data/dwellings'
 import { CLOCK } from '../../data/daylight'
 import { EFFECTS } from '../../data/effects'
 import { ITEMS, USABLE_KINDS, type ItemId } from '../../data/items'
+import { DROPS } from '../../data/loot'
+import { INTERACTION } from '../../data/places'
 import type { QuestId } from '../../data/quests'
 import { RENDERING } from '../../data/rendering'
 import { REST, type RestChoice } from '../../data/rest'
@@ -32,7 +34,7 @@ import type { Inventory } from '../systems/Inventory'
 import { rumbleFor } from '../systems/rumble'
 import { DEFAULT_NAME, toHeroName, withEquipment, type SaveSlot } from '../systems/saveData'
 import { SoundSystem, type Footfall } from '../systems/SoundSystem'
-import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, JournalPage, MenuCommand, Vec3 } from '../types'
+import type { GameAction, GameEvents, GameSettings, GameState, InputDevice, JournalPage, MenuCommand, Reward, Vec3 } from '../types'
 import { DropsView } from '../world/DropsView'
 import { paintMap } from '../world/mapImage'
 import { roomAt } from '../world/worldLayout'
@@ -50,6 +52,10 @@ const DOWNLOAD_SHARE = 0.5
 const JOURNAL_PAGES: readonly JournalPage[] = ['items', 'status', 'quests', 'map']
 /** 敵が主人公に気付かず、時刻も進まない画面 */
 const HIDDEN_STATES: readonly GameState[] = ['title', 'prologue', 'talking', 'resting']
+/** 進行をすべて止める画面 */
+const STOPPED_STATES: readonly GameState[] = ['paused', 'journal', 'examining']
+/** 操作中はポーズに使うキーで、閉じる画面。手帳は、手帳の中のキーの扱いに任せる */
+const ESCAPABLE_STATES: readonly GameState[] = ['talking', 'prologue', 'examining']
 
 export interface EngineOptions {
   /** 素材を置いた公開フォルダの URL */
@@ -90,6 +96,12 @@ export class GameEngine {
   /** 焚き火のそばで過ごす先の時刻と、画面を暗くし始めてからの時間 (秒)。passed は、時刻を進め終えたか */
   private rest: { choice: RestChoice, time: number, passed: boolean } | null = null
   private journalPage: JournalPage = 'items'
+  /** 初めて手に入れ、まだ詳細を見せていない物。at は見せる時刻で、主人公に吸い込まれ終わるか、宝箱の蓋が開くときにする */
+  private finds: { id: ItemId, at: number }[] = []
+  /** 詳細を閉じてから、画面の中央に出す報酬。先に出すと、詳細に隠れる */
+  private heldReward: Reward | null = null
+  /** 詳細を出した時刻 (ミリ秒) */
+  private examinedAt = 0
   private mapImage: HTMLCanvasElement | null = null
   /** 景色に映している均衡。実際の値を少し遅れて追う */
   private shownBalance = 0
@@ -207,8 +219,9 @@ export class GameEngine {
     this.enter()
   }
 
-  /** 序文、ポーズ、会話、手帳から操作に戻る。ユーザー操作の中で呼ぶ */
+  /** 序文、ポーズ、会話、手帳、初めて手に入れた物の詳細から操作に戻る。ユーザー操作の中で呼ぶ */
   play (): void {
+    if (this.state === 'examining' && !this.finishExamining()) return
     if (this.state !== 'title' && this.state !== 'defeated' && this.state !== 'resting') this.enter()
   }
 
@@ -378,6 +391,39 @@ export class GameEngine {
     this.openJournal(JOURNAL_PAGES[(JOURNAL_PAGES.indexOf(this.journalPage) + step + length) % length]!)
   }
 
+  // ---- 初めて手に入れた物 ----
+
+  private noteFind ({ id, source }: Extract<CombatEvent, { type: 'discover' }>): void {
+    const delay = source === 'ground' ? DROPS.pull.duration : source === 'chest' ? INTERACTION.examine.lidDelay : 0
+    this.finds.push({ id, at: this.worldTime + delay })
+  }
+
+  /** 見せる時刻になったら、詳細を見せて進行を止める。会話の間は待つ */
+  private checkFinds (): void {
+    const [next] = this.finds
+    if (next && this.worldTime >= next.at && this.state === 'playing' && this.simulation.player.alive) this.examine()
+  }
+
+  private examine (): void {
+    this.events.emit('itemFound', this.finds.shift()!.id)
+    this.examinedAt = performance.now()
+    if (this.state === 'examining') return
+    this.setState('examining')
+    this.keyboard.releaseLock()
+  }
+
+  /** 詳細を閉じてよければ true を返す。ほかにも初めての物が残っていれば、操作に戻らずに次を見せる */
+  private finishExamining (): boolean {
+    if (performance.now() - this.examinedAt < INTERACTION.examine.hold * 1000) return false
+    if (this.finds.length > 0) {
+      this.examine()
+      return false
+    }
+    if (this.heldReward) this.events.emit('rewarded', this.heldReward)
+    this.heldReward = null
+    return true
+  }
+
   // ---- 記録 ----
 
   private save (announce = true): void {
@@ -429,6 +475,9 @@ export class GameEngine {
     this.noticedHour = clock.hour
     this.indoors = roomAt(this.simulation.layout.rooms, player.body.position) ? 1 : 0
     this.questCounts = questCounts(this.simulation)
+    this.dropsView.settle()
+    this.finds = []
+    this.heldReward = null
     this.loop.reset()
     this.camera.snapTo(player.body.position, yaw)
   }
@@ -462,7 +511,7 @@ export class GameEngine {
     else this.events.emit('menuCommand', command)
   }
 
-  /** 序文、ポーズ、会話、手帳のうち、開いている画面を閉じる */
+  /** 序文、ポーズ、会話、手帳、初めて手に入れた物の詳細のうち、開いている画面を閉じる */
   closeOverlay (): void {
     if (this.dialogue) this.leaveDialogue()
     else this.play()
@@ -471,7 +520,7 @@ export class GameEngine {
   private handleAction (action: GameAction): void {
     if (action === 'toggleDebug') this.events.emit('debugToggled', undefined)
     else if (this.state === 'journal') this.handleJournalKey(action)
-    else if (action === 'pause') this.state === 'talking' || this.state === 'prologue' ? this.closeOverlay() : this.pause()
+    else if (action === 'pause') ESCAPABLE_STATES.includes(this.state) ? this.closeOverlay() : this.pause()
     else if (this.state !== 'playing') return
     else if (action === 'inventory') this.openJournal('items')
     else if (action === 'map') this.openJournal('map')
@@ -495,11 +544,14 @@ export class GameEngine {
 
   private readonly handleCombatEvent = (event: CombatEvent): void => {
     this.effects.handle(event)
+    this.dropsView.handle(event)
     this.sound.handle(event)
     this.rumble(event)
     noticesFor(event).forEach((notice) => this.events.emit('noticed', notice))
+    if (event.type === 'discover') this.noteFind(event)
     const reward = rewardFor(event)
-    if (reward) this.events.emit('rewarded', reward)
+    if (reward && this.finds.length > 0) this.heldReward = reward
+    else if (reward) this.events.emit('rewarded', reward)
     const { hit, heavyHit, guard, deflect, hurt, roar, stomp, range } = EFFECTS.shake
     if (event.type === 'hit') this.shake = Math.max(this.shake, event.heavy ? heavyHit : hit)
     if (event.type === 'guard') this.shake = Math.max(this.shake, guard)
@@ -552,7 +604,7 @@ export class GameEngine {
       scene: this.state === 'title' ? 'title' : player.alive ? 'journey' : null,
       foes: hunters.length,
       boss: hunters.some(({ kind }) => kind === 'beast'),
-      paused: this.state === 'paused' || this.state === 'journal',
+      paused: STOPPED_STATES.includes(this.state),
       height: position.y,
       woods: this.world.woodsAt(position.x, position.z),
       indoors: this.indoors,
@@ -613,7 +665,7 @@ export class GameEngine {
     // メニューの操作にも使うため、停止中も読み取る
     this.gamepad.poll(dt)
 
-    if (this.state !== 'paused' && this.state !== 'journal') {
+    if (!STOPPED_STATES.includes(this.state)) {
       const look = this.input.consumeLook()
       // 敵を選択か注視している間は水平の旋回を自動に任せ、上下の操作だけを受け付ける
       this.camera.look(this.target || this.simulation.focus ? 0 : look.x, look.y, this.settings)
@@ -622,6 +674,7 @@ export class GameEngine {
       this.alpha = this.loop.advance(elapsed, this.step)
       this.present(dt)
       this.checkDefeat(dt)
+      this.checkFinds()
     }
     this.updateSound(dt)
     this.noticeSilence(dt)

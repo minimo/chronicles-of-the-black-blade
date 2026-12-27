@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { BoxGeometry, MeshStandardMaterial, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { STACK_LIMITS } from '../../data/items'
 import { DROPS, LOOT, type LootPiece } from '../../data/loot'
@@ -6,9 +7,11 @@ import { CHESTS, INTERACTION } from '../../data/places'
 import { SIMULATION } from '../../data/simulation'
 import type { EnemySpawn } from '../../data/world'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
-import { describePlay, noticesFor } from '../../game/core/snapshots'
+import { describePlay } from '../../game/core/snapshots'
 import type { Enemy } from '../../game/entities/Enemy'
+import type { GameAssets } from '../../game/rendering/AssetLibrary'
 import type { CombatEvent } from '../../game/systems/combatEvents'
+import { DropsView } from '../../game/world/DropsView'
 import type { Vec3 } from '../../game/types'
 import { walkFrom } from './walkable'
 
@@ -56,7 +59,8 @@ describe('敵が落とした物', () => {
     run(0.2)
     expect(sim.reachable).toBeNull()
     run(1)
-    const { position } = sim.drops.active[0]!
+    const [drop] = sim.drops.active
+    const { position } = drop!
     expect(Math.abs(position.y - sim.terrain.heightAt(position.x, position.z))).toBeLessThan(0.05)
     const away = Math.hypot(position.x - foe.body.position.x, position.z - foe.body.position.z)
     expect(away).toBeGreaterThan(LOOT.hound.scatter.from - 0.05)
@@ -73,7 +77,7 @@ describe('敵が落とした物', () => {
     run(0.1)
     expect(sim.adventure.inventory.count('houndPelt')).toBe(1)
     expect(lying()).not.toContain('houndPelt')
-    expect(events.flatMap(noticesFor).map(({ text }) => text)).toEqual(['野犬の毛皮 +1'])
+    expect(events.filter(({ type }) => type === 'pickUp')).toEqual([{ type: 'pickUp', position, drop }])
   })
 
   it('いくつもあれば、体の向きによらず、近い物から1回に1つずつ拾う', () => {
@@ -182,6 +186,87 @@ describe('敵が落とした物', () => {
     expect(lying()).not.toContain('potion')
     sim.reset()
     expect(lying()).toEqual([])
+  })
+})
+
+describe('拾った物の見た目', () => {
+  const { duration, chest } = DROPS.pull
+  /** 形だけを箱に替えて、落とし物を描く */
+  function show (): { view: DropsView, draw: (seconds: number) => void, visible: () => Vector3[], scales: () => number[] } {
+    const parts = [{ name: 'box', geometry: new BoxGeometry(0.1, 0.1, 0.1), material: new MeshStandardMaterial() }]
+    const ids = ['gold', ...Object.values(LOOT).flatMap(({ items }) => items.map(({ id }) => id))]
+    const view = new DropsView({ drops: Object.fromEntries(ids.map((id) => [id, parts])) } as unknown as GameAssets, (x, z) => sim.terrain.heightAt(x, z))
+    const models = () => view.object.children.filter((child) => child.visible && child.type === 'Group')
+    let time = 0
+    return {
+      view,
+      draw: (seconds) => view.update(time += seconds, 1, sim.drops.active, sim.player.body.position),
+      visible: () => models().map(({ position }) => position.clone()),
+      scales: () => models().map(({ scale }) => scale.x)
+    }
+  }
+  const pick = (view: DropsView) => {
+    events.length = 0
+    sim.press('interact')
+    run(DT)
+    events.forEach((event) => view.handle(event))
+  }
+
+  it('地面から浮き、走る主人公を追って胸元まで縮みながら吸い込まれ、着くと消える', () => {
+    place(FIELD.x, FIELD.z)
+    lay([['potion', 1.2]])
+    const { view, draw, visible, scales } = show()
+    draw(0.1)
+    const [start] = visible()
+    pick(view)
+    expect(lying()).toEqual([])
+    const target = () => {
+      const { x, y, z } = sim.player.body.position
+      return new Vector3(x, y + chest, z)
+    }
+    const steps = 20
+    const track: { away: number, scale: number, height: number }[] = []
+    for (let i = 1; i < steps; i++) {
+      run(duration / steps, { y: 1, sprint: true })
+      draw(duration / steps)
+      expect(visible()).toHaveLength(1)
+      // 浮き上がる途中で草に隠れないよう、寝かせておく
+      expect(view.clearings(sim.drops.active, target())).toHaveLength(1)
+      track.push({ away: visible()[0]!.distanceTo(target()), scale: scales()[0]!, height: visible()[0]!.y - start!.y })
+    }
+    // 拾った所から続けて動き出し、縮むのは浮いた後
+    expect(track[0]!.height).toBeLessThan(0.15)
+    expect(track[4]!.height).toBeGreaterThan(0.2)
+    expect(track[4]!.scale).toBe(1)
+    expect(track.at(-1)!.away).toBeLessThan(0.35)
+    expect(track.at(-1)!.scale).toBeLessThan(0.15)
+    for (let i = 1; i < track.length; i++) expect(track[i]!.scale).toBeLessThanOrEqual(track[i - 1]!.scale)
+    draw(duration / steps)
+    draw(0.01)
+    expect(visible()).toEqual([])
+    expect(view.clearings(sim.drops.active, target())).toEqual([])
+    view.dispose()
+  })
+
+  it('持ち切れない物は吸い込まれず、旅を読み直すと途中の物は残らない', () => {
+    place(FIELD.x, FIELD.z)
+    sim.adventure.inventory.add('potion', STACK_LIMITS.potion)
+    lay([['potion', 0.5]])
+    const { view, draw, visible } = show()
+    draw(0.1)
+    const before = visible()
+    pick(view)
+    draw(duration / 2)
+    expect(visible()).toEqual(before)
+
+    sim.adventure.inventory.remove('potion')
+    pick(view)
+    draw(duration / 2)
+    expect(visible()).toHaveLength(1)
+    view.settle()
+    draw(0.01)
+    expect(visible()).toEqual([])
+    view.dispose()
   })
 })
 

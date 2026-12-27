@@ -137,15 +137,9 @@ export function rewardFor (event: CombatEvent): Reward | null {
   return { title: event.source === 'chest' ? '宝箱から手に入れた' : `「${QUESTS[event.source.quest].title}」の報酬を受け取った`, gold: event.gold, items }
 }
 
-/** 出来事のうち、画面の端に文字でも知らせるもの */
+/** 出来事のうち、画面の端に文字でも知らせるもの。宝箱と依頼の礼は画面の中央に出し、拾った物は、吸い込まれる様子で足りるので文字にしない */
 export function noticesFor (event: CombatEvent): Notice[] {
   switch (event.type) {
-    // 宝箱と依頼の礼は、画面の中央に出す
-    case 'gain': {
-      if (event.source !== 'ground') return []
-      const gained = [...(event.gold > 0 ? [`金貨 +${event.gold}`] : []), ...listItems(event.items).map(({ id, count }) => `${ITEMS[id].name} +${count}`)]
-      return gained.length > 0 ? [{ tone: 'gain', text: gained.join('、') }] : []
-    }
     case 'quest': {
       const detail = { active: '依頼を引き受けた', ready: '依頼の目的を果たした', done: '依頼を終えた' }[event.stage]
       return [{ tone: 'quest', text: QUESTS[event.id].title, detail }]

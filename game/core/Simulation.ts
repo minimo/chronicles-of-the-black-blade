@@ -209,7 +209,9 @@ export class Simulation {
       kind: 'item', name: piece.id === 'gold' ? INTERACTION.gold : ITEMS[piece.id].name, gesture: null, reach: reachOf('item'),
       position: () => position, available: () => drop.landed, handy: true, refused: !this.adventure.hasRoomFor(piece),
       act: () => {
-        if (this.adventure.pickUp(piece)) this.drops.remove(drop)
+        if (!this.adventure.pickUp(piece)) return
+        this.drops.remove(drop)
+        this.emit({ type: 'pickUp', position, drop })
       }
     }
   }

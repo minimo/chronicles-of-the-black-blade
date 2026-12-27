@@ -13,7 +13,7 @@ import { wrapHour } from './Clock'
 import type { Equipment, ItemCounts } from './Inventory'
 import type { QuestRecord } from './QuestLog'
 
-export const SAVE_VERSION = 7
+export const SAVE_VERSION = 8
 
 /** 旅の記録の番号。この数だけ別々に残せる */
 export const SAVE_SLOTS = [1, 2, 3] as const
@@ -51,6 +51,8 @@ export interface SaveData {
   inscriptions: InscriptionId[]
   balance: number
   openedChests: ChestId[]
+  /** 手に入れたことのある品物 */
+  obtainedItems: ItemId[]
   beastSlain: boolean
 }
 
@@ -84,14 +86,19 @@ function listOf<K extends string> (value: unknown, known: Record<K, unknown>): K
 const renamed = (value: unknown): unknown =>
   isObject(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [RENAMED[key] ?? key, item])) : value
 
-/** 前の版の記録は、変わった名前を直し、版4まで無かった時刻と、版6まで無かった郡を補って読む。版5までは、武具を外せなかった */
+/**
+ * 前の版の記録は、変わった名前を直し、版4まで無かった時刻と、版6まで無かった郡を補って読む。版5までは、武具を外せなかった。
+ * 版7まで無かった、手に入れたことのある品物は空で読み、続けるときに、持っている物を加える
+ */
 function upgrade (value: unknown): unknown {
-  if (!isObject(value) || ![1, 2, 3, 4, 5, 6].includes(value.version as number)) return value
+  if (!isObject(value) || ![1, 2, 3, 4, 5, 6, 7].includes(value.version as number)) return value
   const { equipment } = value
-  const hour = (value.version as number) >= 5 ? value.hour : CLOCK.start
+  const version = value.version as number
+  const hour = version >= 5 ? value.hour : CLOCK.start
+  const county = version >= 7 ? value.county : ONLY_COUNTY
   const worn = isObject(equipment)
     ? Object.fromEntries(Object.entries(equipment).map(([slot, id]) => [slot, typeof id === 'string' ? RENAMED[id] ?? id : id])) : equipment
-  return { ...value, version: SAVE_VERSION, hour, county: ONLY_COUNTY, items: renamed(value.items), quests: renamed(value.quests), equipment: worn }
+  return { ...value, version: SAVE_VERSION, hour, county, items: renamed(value.items), quests: renamed(value.quests), equipment: worn }
 }
 
 /**
@@ -153,6 +160,7 @@ export function parseSave (stored: unknown, counties: ReadonlyMap<string, County
     inscriptions: listOf(value.inscriptions, INSCRIPTIONS),
     balance: clamp(balance, -BALANCE.limit, BALANCE.limit),
     openedChests: listOf(value.openedChests, CHESTS),
+    obtainedItems: listOf(value.obtainedItems, ITEMS),
     beastSlain: value.beastSlain === true
   }
 }

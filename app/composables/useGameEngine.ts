@@ -38,6 +38,7 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
       engine.events.on('menuCommand', onMenuCommand)
       engine.events.on('dialogueChanged', (dialogue) => { store.dialogue = dialogue })
       engine.events.on('journalChanged', (journal) => { store.journal = journal })
+      engine.events.on('itemFound', (id) => { store.found = id })
       engine.events.on('savesChanged', (saves) => { store.saves = saves })
       engine.events.on('noticed', store.notify)
       engine.events.on('rewarded', store.showReward)
@@ -62,6 +63,7 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
     store.device = 'keyboardMouse'
     store.dialogue = null
     store.journal = null
+    store.found = null
     store.notices = []
     store.reward = null
   })

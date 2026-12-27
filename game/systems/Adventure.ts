@@ -19,12 +19,16 @@ export class Adventure {
   readonly balance = new CosmicBalance()
   readonly quests = new QuestLog()
   readonly openedChests = new Set<ChestId>()
+  /** この旅で手に入れたことのある品物。初めから持つ物と、店で買った物も含める */
+  readonly obtainedItems = new Set<ItemId>()
   beastSlain = false
 
   /** where は、出来事の起きた位置として知らせる主人公の位置 */
   constructor (
     private readonly emit: (event: CombatEvent) => void, private readonly random: () => number, private readonly where: () => Vec3
-  ) {}
+  ) {
+    this.noteHeld()
+  }
 
   /** 黒の剣を手に入れたか。均衡は人には分からないものなので、それを傾ける剣を手に入れるまで画面に出さない */
   get hasBlackSword (): boolean {
@@ -113,6 +117,7 @@ export class Adventure {
     if (!this.canBuy(id, shop)) return false
     this.inventory.add(id)
     this.inventory.gold -= ITEMS[id].price!
+    this.obtainedItems.add(id)
     this.emit({ type: 'trade', position: this.where() })
     return true
   }
@@ -135,13 +140,17 @@ export class Adventure {
     return true
   }
 
-  /** 金貨と品物を受け取り、実際に増えた分を知らせる */
+  /** 金貨と品物を受け取り、実際に増えた分を知らせる。初めての品物は、その前に1種類ずつ知らせる */
   private gain (source: GainSource, gold: number, items: ItemCounts = {}): void {
     this.inventory.gold += gold
     const received: ItemCounts = {}
     for (const [id, count] of Object.entries(items) as [ItemId, number][]) {
       const added = this.inventory.add(id, count)
-      if (added > 0) received[id] = added
+      if (added === 0) continue
+      received[id] = added
+      if (this.obtainedItems.has(id)) continue
+      this.obtainedItems.add(id)
+      this.emit({ type: 'discover', source, id, position: this.where() })
     }
     this.emit({ type: 'gain', source, gold, items: received, position: this.where() })
   }
@@ -150,11 +159,18 @@ export class Adventure {
     for (const id of this.quests.settle(this.facts)) this.emit({ type: 'quest', id, stage: 'ready', position: this.where() })
   }
 
+  /** 今持っている物は、手に入れたことがある */
+  private noteHeld (): void {
+    for (const id of Object.keys(this.inventory.counts) as ItemId[]) this.obtainedItems.add(id)
+  }
+
   reset (): void {
     this.inventory.reset()
     this.balance.value = 0
     this.quests.reset()
     this.openedChests.clear()
+    this.obtainedItems.clear()
+    this.noteHeld()
     this.beastSlain = false
   }
 
@@ -168,16 +184,19 @@ export class Adventure {
     }
     data.inscriptions.forEach((id) => this.quests.inscriptions.add(id))
     data.openedChests.forEach((id) => this.openedChests.add(id))
+    data.obtainedItems.forEach((id) => this.obtainedItems.add(id))
+    // 手に入れた物を残していなかった頃の記録でも、持っている物は初めてにしない
+    this.noteHeld()
     this.beastSlain = data.beastSlain
   }
 
   /** 保存する内容のうち、旅の進み具合にあたる部分 */
-  record (): Pick<SaveData, 'gold' | 'items' | 'equipment' | 'quests' | 'inscriptions' | 'balance' | 'openedChests' | 'beastSlain'> {
-    const { inventory, balance, quests, openedChests, beastSlain } = this
+  record (): Pick<SaveData, 'gold' | 'items' | 'equipment' | 'quests' | 'inscriptions' | 'balance' | 'openedChests' | 'obtainedItems' | 'beastSlain'> {
+    const { inventory, balance, quests, openedChests, obtainedItems, beastSlain } = this
     return {
       gold: inventory.gold, items: inventory.counts, equipment: { ...inventory.equipment },
       quests: Object.fromEntries([...quests.records].map(([id, record]) => [id, { ...record }])),
-      inscriptions: [...quests.inscriptions], balance: balance.value, openedChests: [...openedChests], beastSlain
+      inscriptions: [...quests.inscriptions], balance: balance.value, openedChests: [...openedChests], obtainedItems: [...obtainedItems], beastSlain
     }
   }
 }

@@ -9,7 +9,7 @@ const KEY = 'chronicles-of-the-black-blade/save'
 const journey = (name: string): SaveData => ({
   version: SAVE_VERSION, name, hour: CLOCK.start, county: 'grauen', position: { x: 1, y: 2, z: 3 }, yaw: 0, health: 80, stamina: 60, mana: 40,
   gold: STARTING_GEAR.gold, items: { ...STARTING_GEAR.items }, equipment: { ...STARTING_GEAR.equipment },
-  quests: {}, inscriptions: [], balance: 0, openedChests: [], beastSlain: false
+  quests: {}, inscriptions: [], balance: 0, openedChests: [], obtainedItems: [], beastSlain: false
 })
 
 describe('旅の記録の保存先', () => {

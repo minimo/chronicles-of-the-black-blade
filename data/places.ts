@@ -54,6 +54,11 @@ export const INTERACTION = {
   gold: '金貨',
   /** 襲ってくる敵がこれより近ければ、回避と同じボタンでは落とし物を拾わず、回避にする (m) */
   wary: 8,
+  /**
+   * 初めて手に入れた物の詳細。lidDelay は、宝箱に触れてから、蓋が開くのを見せて出すまでの時間 (秒)。
+   * 出してから hold の間は閉じない。戦いながら連打していた操作で、読む前に閉じるのを防ぐ (秒)
+   */
+  examine: { lidDelay: 0.8, hold: 0.4 },
   halfAngle: 1.35,
   /** 演技の長さと、手が触れる時刻 (秒)、触れる物へ向き直る速さ (rad/s) */
   gestures: { open: { duration: 1.3, touchAt: 0.55 }, touch: { duration: 1.25, touchAt: 0.42 } },

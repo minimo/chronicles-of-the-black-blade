@@ -282,7 +282,7 @@ describe('宝箱と報酬', () => {
       expect(countOf(drops, id), id).toBeGreaterThan(0)
       events.length = 0
       expect([adventure.pickUp({ id, count: 1 }), inventory.count(id)]).toEqual([true, 2])
-      expect(events.flatMap(noticesFor).map(({ text }) => text)).toEqual([`${ITEMS[id].name} +1`])
+      expect(events.filter(({ type }) => type === 'gain')).toMatchObject([{ type: 'gain', source: 'ground', gold: 0, items: { [id]: 1 } }])
     }
     expect(inventory.used).toBe(used + 2)
   })
@@ -298,10 +298,10 @@ describe('宝箱と報酬', () => {
     events.length = 0
     expect(pieces.map((piece) => [adventure.hasRoomFor(piece), adventure.pickUp(piece)])).toEqual([[true, true], [true, true], [false, false]])
     expect([inventory.count('beastFang'), inventory.count('beastHorn')]).toEqual([STACK_LIMITS.spoil, 1])
-    expect(events.flatMap(noticesFor).map(({ text }) => text)).toEqual(['青銅喰いの角 +1', '青銅喰いの牙 +1', '荷物がいっぱいで、持ち切れない'])
+    expect(events.flatMap(noticesFor).map(({ text }) => text)).toEqual(['荷物がいっぱいで、持ち切れない'])
   })
 
-  it('宝箱と依頼の礼は中央に、拾った物は端に知らせ、同じ物を両方には出さない', () => {
+  it('宝箱と依頼の礼は中央だけに出し、拾った物は文字では知らせない', () => {
     const shown = () => {
       const gains = events.splice(0).filter(({ type }) => type === 'gain')
       return { rewards: gains.map(rewardFor), notices: gains.flatMap(noticesFor) }
@@ -312,11 +312,67 @@ describe('宝箱と報酬', () => {
     adventure.turnIn('hounds')
     expect(shown()).toEqual({ rewards: [{ title: '「門の外の野犬」の報酬を受け取った', gold: 60, items: [{ id: 'potion', count: 2 }] }], notices: [] })
     adventure.pickUp({ id: 'houndPelt', count: 1 })
-    const found = shown()
-    expect(found.rewards).toEqual([null])
-    expect(found.notices.map(({ text }) => text)).toEqual(['野犬の毛皮 +1'])
     adventure.pickUp({ id: 'gold', count: 17 })
-    expect(shown().notices.map(({ text }) => text)).toEqual(['金貨 +17'])
+    expect(shown()).toEqual({ rewards: [null, null], notices: [] })
+  })
+
+  describe('初めて手に入れた物の詳細', () => {
+    const found = () => events.splice(0).flatMap((event) => event.type === 'discover' ? [event.id] : [])
+
+    it('宝箱でも地面でも、その旅で初めて手に入れたときだけ見せる。金貨と、初めから持つ物では見せない', () => {
+      adventure.open('field')
+      // 中央に出す報酬より先に知らせる
+      expect(events.map(({ type }) => type)).toEqual(['discover', 'gain'])
+      expect(found()).toEqual(['bronzeShard'])
+      adventure.pickUp({ id: 'bronzeShard', count: 1 })
+      expect(found()).toEqual([])
+      adventure.pickUp({ id: 'silverClasp', count: 1 })
+      expect(found()).toEqual(['silverClasp'])
+      adventure.open('tower')
+      adventure.pickUp({ id: 'silverClasp', count: 1 })
+      adventure.pickUp({ id: 'gold', count: 17 })
+      for (const id of Object.keys(STARTING_GEAR.items) as ItemId[]) adventure.pickUp({ id, count: 1 })
+      expect(found()).toEqual([])
+    })
+
+    it('店で買ったときは見せず、買った後は、手放してから拾っても見せない', () => {
+      adventure.inventory.gold = 500
+      expect(adventure.buy('steelSword', 'smith')).toBe(true)
+      expect(adventure.sell('steelSword', 'merchant')).toBe(true)
+      adventure.pickUp({ id: 'steelSword', count: 1 })
+      expect(found()).toEqual([])
+    })
+
+    it('依頼の礼は、初めから持つ薬と金貨だけなので見せない', () => {
+      for (const id of QUEST_ORDER) {
+        adventure.quests.records.set(id, { stage: 'ready', count: 1 })
+        expect(adventure.turnIn(id), id).toBe(true)
+      }
+      expect(found()).toEqual([])
+    })
+
+    it('持ち切れずに残した物は、まだ手に入れていない', () => {
+      adventure.inventory.add('ironSword', BAG_SLOTS - adventure.inventory.used)
+      expect(adventure.pickUp({ id: 'houndPelt', count: 1 })).toBe(false)
+      expect(found()).toEqual([])
+      adventure.discard('ironSword')
+      expect(adventure.pickUp({ id: 'houndPelt', count: 1 })).toBe(true)
+      expect(found()).toEqual(['houndPelt'])
+    })
+
+    it('記録から続けても、売った物まで覚えていて、新しい旅では忘れる', () => {
+      adventure.pickUp({ id: 'houndPelt', count: 1 })
+      adventure.sell('houndPelt', 'merchant')
+      const saved = parseSave(JSON.parse(JSON.stringify(record())))!
+      adventure.reset()
+      adventure.restore(saved)
+      events.length = 0
+      adventure.pickUp({ id: 'houndPelt', count: 1 })
+      expect(found()).toEqual([])
+      adventure.reset()
+      adventure.pickUp({ id: 'houndPelt', count: 1 })
+      expect(found()).toEqual(['houndPelt'])
+    })
   })
 
   it('持ち切れなかった薬は、受け取った物として出さない', () => {
@@ -592,6 +648,17 @@ describe('保存', () => {
     expect(withEquipment(record(), saved.equipment).equipment).toEqual(saved.equipment)
   })
 
+  it('手に入れた物を残していない版7の記録は、郡をそのまま引き継ぎ、持っている物だけを、手に入れたことがあるとみなす', () => {
+    adventure.pickUp({ id: 'houndPelt', count: 1 })
+    const { obtainedItems, ...old } = record()
+    expect(obtainedItems).toContain('houndPelt')
+    const loaded = parseSave({ ...old, version: 7 })!
+    expect(loaded).toEqual({ ...old, version: SAVE_VERSION, obtainedItems: [] })
+    adventure.restore(loaded)
+    expect([...adventure.obtainedItems].sort()).toEqual([...obtainedItems].sort())
+    expect(parseSave({ ...old, version: 7, county: 'nowhere' })).toBeNull()
+  })
+
   it('時刻の無い版4の記録は、旅の始まりの時刻から続ける', () => {
     const { hour, ...rest } = record()
     expect(parseSave({ ...rest, county: undefined, version: 4 })).toEqual({ ...rest, version: SAVE_VERSION, hour: CLOCK.start })
@@ -603,13 +670,15 @@ describe('保存', () => {
     const saved = record()
     const loaded = parseSave({
       ...saved, health: 900, mana: -5, balance: 400, gold: 12.7, items: { ...saved.items, potion: 99, steelSword: 3, excalibur: 1 },
-      quests: { hounds: { stage: 'active', count: 2 }, unknown: { stage: 'done', count: 0 }, ruins: { stage: 'odd', count: 1 } }, openedChests: ['hall', 'hall', 'nowhere']
+      quests: { hounds: { stage: 'active', count: 2 }, unknown: { stage: 'done', count: 0 }, ruins: { stage: 'odd', count: 1 } }, openedChests: ['hall', 'hall', 'nowhere'],
+      obtainedItems: ['houndPelt', 'gold', 'houndPelt', 'excalibur']
     })!
     expect([loaded.health, loaded.mana, loaded.balance, loaded.gold]).toEqual([100, 0, BALANCE.limit, 12])
     expect([loaded.items.potion, loaded.items.steelSword]).toEqual([MAX_POTIONS, 3])
     expect(Object.keys(loaded.items) as ItemId[]).not.toContain('excalibur')
     expect(loaded.quests).toEqual({ hounds: { stage: 'active', count: 2 } })
     expect(loaded.openedChests).toEqual(['hall'] satisfies ChestId[])
+    expect(loaded.obtainedItems).toEqual(['houndPelt'] satisfies ItemId[])
   })
 
   it('名前は前後の空白を除き、長すぎる分を切り、空なら既定の名にする', () => {

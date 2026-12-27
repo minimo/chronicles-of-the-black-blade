@@ -590,13 +590,26 @@ test('手帳と会話を Esc で閉じると、ポーズにならず、マウス
   await expect(page.getByTestId('pause-menu')).toBeVisible()
 })
 
-test('宝箱を開けると依頼の品が手に入り、届け先が示される', async ({ page }) => {
+test('宝箱を開けると、初めての品物の詳細が出て、閉じると中身が示される', async ({ page }) => {
   await placeSave(page, { ...facing(CHESTS.hunter, 1.3), quests: { woodenBird: { stage: 'active', count: 0 } } })
   await page.goto('/')
   await resume(page)
   await expect(page.getByTestId('hint')).toContainText('開ける')
   await page.keyboard.press('KeyE')
+  const found = page.getByTestId('found-item')
   const reward = page.getByTestId('reward')
+  await expect(found).toContainText('木彫りの小鳥')
+  await expect(found).toContainText('片方の翼が欠けている')
+  await expect(reward).toBeHidden()
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement)).toBeNull()
+  const close = (await page.getByTestId('found-close').boundingBox())!
+  expect(Math.abs(close.x + close.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2)
+  // 連打で閉じないよう、出た直後の操作は受けない
+  await expect(async () => {
+    await page.getByTestId('found-close').click({ timeout: 1000 })
+    await expect(found).toBeHidden({ timeout: 300 })
+  }).toPass()
+  await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')
   await expect(reward).toContainText('宝箱から手に入れた')
   await expect(reward).toContainText('木彫りの小鳥')
   await expect(reward).toContainText('金貨15')

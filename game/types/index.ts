@@ -57,8 +57,8 @@ export type GamepadKind = 'xbox' | 'playstation'
 /** コントローラーによるメニューの操作 */
 export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'close' | 'start' | 'previousTab' | 'nextTab'
 
-/** prologue は新しい旅の序文、talking は会話や刻文、resting は焚き火で過ごす間の暗転、journal は手帳を開いている間 */
-export type GameState = 'title' | 'prologue' | 'playing' | 'talking' | 'resting' | 'journal' | 'paused' | 'defeated'
+/** prologue は新しい旅の序文、talking は会話や刻文、resting は焚き火で過ごす間の暗転、journal は手帳を開いている間、examining は初めて手に入れた物の詳細を見ている間 */
+export type GameState = 'title' | 'prologue' | 'playing' | 'talking' | 'resting' | 'journal' | 'examining' | 'paused' | 'defeated'
 
 /** 手帳の頁 */
 export type JournalPage = 'items' | 'status' | 'quests' | 'map'
@@ -176,7 +176,7 @@ export interface JournalView {
 
 /** 画面の端に短く出す知らせ */
 export interface Notice {
-  tone: 'gain' | 'quest' | 'balance' | 'record' | 'time' | 'warning'
+  tone: 'quest' | 'balance' | 'record' | 'time' | 'warning'
   text: string
   detail?: string
 }
@@ -211,6 +211,8 @@ export type GameEvents = {
   menuCommand: MenuCommand
   dialogueChanged: DialogueView & { gold: number } | null
   journalChanged: JournalView
+  /** 初めて手に入れた物の詳細を見せる */
+  itemFound: ItemId
   noticed: Notice
   rewarded: Reward
   savesChanged: SaveList

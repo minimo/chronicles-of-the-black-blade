@@ -46,5 +46,10 @@ export const DROPS = {
    * size は大きさ (m) で、遠くでも画面の高さに対する割合 minimum より小さくしない。
    * 主人公から near の間で消え、far の間で見えなくなる (m)
    */
-  glint: { count: 4, spread: 0.45, size: 0.3, minimum: 0.02, maximum: 0.05, near: [2.5, 6], far: [80, 110], color: 0xffdfa6, brightness: 2.6 }
+  glint: { count: 4, spread: 0.45, size: 0.3, minimum: 0.02, maximum: 0.05, near: [2.5, 6], far: [80, 110], color: 0xffdfa6, brightness: 2.6 },
+  /**
+   * 拾った物が、浮いてから主人公へ吸い込まれる動き。duration は時間 (秒)、chest は着く所の足元からの高さ、
+   * lift と swing は途中で浮く高さと、脇へ膨らむ幅 (m)、spin は回る量 (rad)。時間に対する割合 shrink の間に縮み切る
+   */
+  pull: { duration: 0.22, chest: 1.15, lift: 0.3, swing: 0.35, spin: 7, shrink: [0.55, 1] }
 } as const

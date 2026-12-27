@@ -19,7 +19,7 @@ const lines = computed((): { id: IconId, name: string, amount: string }[] => {
   <!-- 操作も会話も止めないので、クリックは下の画面へ通す -->
   <div role="status" class="pointer-events-none flex justify-center">
     <Transition
-      mode="out-in" enter-from-class="translate-y-2 opacity-0" enter-active-class="transition duration-500 ease-out"
+      appear mode="out-in" enter-from-class="translate-y-2 opacity-0" enter-active-class="transition duration-500 ease-out"
       leave-to-class="opacity-0" leave-active-class="transition duration-500"
     >
       <section
