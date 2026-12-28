@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ITEMS, type EquipSlot } from '~~/data/items'
+import type { EquipSlot } from '~~/data/items'
+import { idOf, nameOf } from '~~/game/systems/gear'
 import type { JournalView } from '~~/game/types'
 
 const props = defineProps<{ journal: JournalView }>()
@@ -35,9 +36,9 @@ const balanceText = computed(() => {
       <div class="ornate-rule" />
       <ul class="grid gap-2">
         <li v-for="{ slot, label } in SLOTS" :key="slot" :data-testid="`worn-${slot}`" class="grid grid-cols-[auto_2rem_1fr] items-center gap-x-4">
-          <span class="slot-well grid size-14 place-items-center"><ItemIcon v-if="journal.equipment[slot]" :id="journal.equipment[slot]" class="size-11" /></span>
+          <span class="slot-well grid size-14 place-items-center"><ItemIcon v-if="journal.equipment[slot]" :id="idOf(journal.equipment[slot])" class="size-11" /></span>
           <span class="text-sm text-[#6b2412]">{{ label }}</span>
-          <span :class="{ 'opacity-60': !journal.equipment[slot] }">{{ journal.equipment[slot] ? ITEMS[journal.equipment[slot]].name : 'なし' }}</span>
+          <span :class="{ 'opacity-60': !journal.equipment[slot] }">{{ journal.equipment[slot] ? nameOf(journal.equipment[slot]) : 'なし' }}</span>
         </li>
       </ul>
       <dl class="grid grid-cols-[1fr_auto] gap-y-2 border-t border-[#7d6138]/50 pt-3">

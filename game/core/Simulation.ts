@@ -226,7 +226,7 @@ export class Simulation {
     this.kills++
     const { position: { x, z } } = this.player.body
     this.drops.scatter(this.adventure.slay(kind, home), position, Math.atan2(x - position.x, z - position.z), LOOT[kind].scatter)
-    if (!this.bladeStruck || this.adventure.inventory.equipment.sword !== 'blackSword') return
+    if (!this.bladeStruck || this.adventure.inventory.outfit.sword !== 'blackSword') return
     this.player.heal(BALANCE.soulDrain.heal)
     this.adventure.balance.shift(BALANCE.soulDrain.shift[kind])
     this.emit({ type: 'soul', position })

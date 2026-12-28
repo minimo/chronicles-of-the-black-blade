@@ -625,6 +625,35 @@ def silver_clasp():
     return Matrix.Rotation(math.radians(8), 4, 'Y') @ Matrix.Rotation(math.radians(-22), 4, 'Z')
 
 
+def iron_scrap():
+    iron = material('iron', 0x6f7174, 0.46, 0.92, patina=0x3f2014, scale=2.0, grain=0.5)
+    rusty = material('rusty', 0x5b4a40, 0.7, 0.7, patina=0x4c2614, scale=2.6, grain=0.8)
+    dark = material('dark', 0x4a4a4c, 0.55, 0.9, patina=0x3a2116, scale=1.6, grain=0.7)
+
+    def put(obj, at, tilt, lean=0):
+        obj.data.transform(Matrix.Translation(at) @ Matrix.Rotation(math.radians(tilt), 4, 'Y') @ Matrix.Rotation(math.radians(lean), 4, 'X'))
+        return obj
+
+    # 折れた剣の切っ先。稜線を挟んだ2枚を、浅く折り合わせる
+    for side in (-1, 1):
+        half = [(0, -0.62), (side * 0.09, -0.5), (side * 0.15, -0.6), (side * 0.2, -0.46), (side * 0.17, 0.5), (0, 0.98)]
+        blade = slab('blade', half if side > 0 else half[::-1], 0.05, iron, 0.012)
+        blade.data.transform(Matrix.Rotation(math.radians(side * 16), 4, 'Z'))
+        put(blade, (0.12, -0.16, 0.08), 38)
+    # 釘穴のある、曲がった帯金
+    strip = slab('strip', [(-0.8, -0.1), (-0.3, -0.12), (0.3, -0.1), (0.62, -0.13), (0.7, 0.03), (0.58, 0.12), (0.0, 0.11), (-0.76, 0.12)], 0.05, rusty, 0.012)
+    modify(strip, 'SUBSURF', subdivision_type='SIMPLE', levels=3)
+    at = c.coordinates(strip.data)
+    at[:, 1] += 0.28 * at[:, 0] ** 2
+    c.set_coordinates(strip.data, at)
+    put(strip, (0.02, 0.04, -0.34), -24)
+    for x in (-0.5, 0.3):
+        put(ball('hole', (x, 0.28 * x * x - 0.02, 0), (0.042, 0.02, 0.042), material('hole', 0x120e0c, 0.9), detail=3), (0.02, 0.04, -0.34), -24)
+    # 兜か胴から千切れた板
+    put(slab('shard', [(-0.36, -0.24), (-0.05, -0.33), (0.12, -0.18), (0.38, -0.13), (0.27, 0.18), (0.05, 0.12), (-0.12, 0.33), (-0.33, 0.13)], 0.05, dark, 0.014), (-0.42, -0.08, 0.3), 12, 10)
+    return Matrix.Rotation(math.radians(-14), 4, 'Z') @ Matrix.Rotation(math.radians(10), 4, 'X')
+
+
 def wraith_ash():
     rng = np.random.default_rng(12)
     ash = material('ash', 0x3d4044, 0.95, grain=1.0, scale=7, patina=0x24262a)
@@ -760,7 +789,7 @@ ICONS = {
     'leatherArmor': leather_armor, 'mailArmor': mail_armor, 'plateArmor': plate_armor,
     'potion': potion, 'woodenBird': wooden_bird, 'charcoal': charcoal,
     'bronzeShard': bronze_shard, 'plumbBob': plumb_bob, 'starPlate': star_plate, 'bronzeFinger': bronze_finger,
-    'houndPelt': hound_pelt, 'houndTail': hound_tail, 'silverClasp': silver_clasp, 'wraithAsh': wraith_ash, 'shimmerDrop': shimmer_drop,
+    'houndPelt': hound_pelt, 'houndTail': hound_tail, 'silverClasp': silver_clasp, 'ironScrap': iron_scrap, 'wraithAsh': wraith_ash, 'shimmerDrop': shimmer_drop,
     'beastFang': beast_fang, 'beastHorn': beast_horn,
     'gold': gold
 }

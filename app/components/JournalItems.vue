@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { BAG_SLOTS, DISCARDABLE_KINDS, ITEMS, STACK_LIMITS, USABLE_KINDS, type EquipSlot, type ItemId } from '~~/data/items'
+import { nameOf, powerOf, slotOf, type Piece } from '~~/game/systems/gear'
 import type { JournalView } from '~~/game/types'
 import { useGameStore } from '~/stores/game'
 import { gamepadLabel } from '~/utils/gamepadLabel'
 import { KINDS, TINTS } from '~/utils/itemKinds'
 
 const props = defineProps<{ journal: JournalView }>()
-const emit = defineEmits<{ equip: [id: ItemId], unequip: [id: ItemId], use: [id: ItemId], discard: [id: ItemId], menu: [open: boolean] }>()
+const emit = defineEmits<{ equip: [piece: Piece], unequip: [piece: Piece], use: [id: ItemId], discard: [piece: Piece], menu: [open: boolean] }>()
 const store = useGameStore()
 const root = ref<HTMLElement | null>(null)
 
@@ -25,13 +26,14 @@ const confirmKey = computed(() => store.device === 'keyboardMouse' ? 'Space' : g
 const selected = computed(() => {
   const entry = props.journal.items.find(({ key }) => key === selectedKey.value)
   if (!entry) return null
-  const { kind, power, ...item } = ITEMS[entry.id]
-  const slot: EquipSlot | null = kind === 'sword' || kind === 'shield' || kind === 'armor' ? kind : null
+  const { kind, description } = ITEMS[entry.id]
+  const power = powerOf(entry.piece)
+  const slot = slotOf(entry.piece)
   return {
-    ...entry, ...item, kind, slot, limit: STACK_LIMITS[kind],
-    wearable: slot !== null && (entry.equipped || props.journal.equipment[slot] !== entry.id),
+    ...entry, name: nameOf(entry.piece), description, kind, slot, limit: STACK_LIMITS[kind],
+    wearable: slot !== null && (entry.equipped || props.journal.equipment[slot] !== entry.piece),
     usable: USABLE_KINDS.includes(kind), discardable: DISCARDABLE_KINDS.includes(kind) && !entry.equipped,
-    gear: slot && power !== undefined ? { label: slot === 'sword' ? '攻撃力' : '防御力', power, change: changeOf(slot, entry.equipped ? 0 : power) } : null
+    gear: slot ? { label: slot === 'sword' ? '攻撃力' : '防御力', power, change: changeOf(slot, entry.equipped ? 0 : power) } : null
   }
 })
 const healthy = computed(() => props.journal.health >= props.journal.maxHealth)
@@ -50,7 +52,7 @@ function changeOf (slot: EquipSlot, next: number): { from: number, to: number } 
   const { equipment, attack, defense } = props.journal
   const worn = equipment[slot]
   const from = slot === 'sword' ? attack : defense
-  return { from, to: from - (worn ? ITEMS[worn].power ?? 0 : 0) + next }
+  return { from, to: from - (worn ? powerOf(worn) : 0) + next }
 }
 
 function select (key: string): void {
@@ -73,15 +75,15 @@ function closeMenu (): void {
 }
 
 /** 操作を決めたら、一覧を閉じてから伝える */
-function act (action: 'equip' | 'unequip' | 'use' | 'discard', id: ItemId): void {
+function act (action: 'equip' | 'unequip' | 'use' | 'discard', { id, piece }: { id: ItemId, piece: Piece }): void {
   closeMenu()
   // 身に着けた物は、同じ武具の先頭の枠に出るので、選択もそこへ移す
   if (action === 'equip') {
-    selectedKey.value = props.journal.items.find((item) => item.id === id)?.key
-    emit('equip', id)
-  } else if (action === 'unequip') emit('unequip', id)
+    selectedKey.value = props.journal.items.find((item) => item.piece === piece)?.key
+    emit('equip', piece)
+  } else if (action === 'unequip') emit('unequip', piece)
   else if (action === 'use') emit('use', id)
-  else emit('discard', id)
+  else emit('discard', piece)
 }
 
 watch(opened, (slot) => emit('menu', slot !== null))
@@ -104,10 +106,10 @@ watch(() => props.journal.items, (items, before) => {
         <span data-testid="bag" class="ml-auto tabular-nums" :class="{ 'font-bold': empty === 0 }">{{ journal.items.length }} / {{ BAG_SLOTS }}</span>
       </h2>
       <ul class="bag-tray grid grid-cols-6 gap-1.5 p-2.5">
-        <li v-for="{ key, id, count, equipped } in journal.items" :key="key">
+        <li v-for="{ key, id, piece, count, equipped } in journal.items" :key="key">
           <button
             type="button" :data-testid="`item-${key}`" :data-default="key === selectedKey || undefined" :aria-current="key === selectedKey || undefined" :aria-expanded="key === selectedKey && opened !== null"
-            :data-equipped="equipped" :aria-label="`${ITEMS[id].name}${count > 1 ? ` ${count}個` : ''}${equipped ? ' 装備中' : ''}`"
+            :data-equipped="equipped" :aria-label="`${nameOf(piece)}${count > 1 ? ` ${count}個` : ''}${equipped ? ' 装備中' : ''}`"
             class="slot-well grid aspect-square w-full cursor-pointer place-items-center outline-offset-1! focus-visible:outline-2 focus-visible:outline-ember"
             :class="{ 'slot-chosen': key === selectedKey }" :style="{ '--tint': TINTS[ITEMS[id].kind] }"
             @focus="select(key)" @click="choose($event, key)"
@@ -163,7 +165,7 @@ watch(() => props.journal.items, (items, before) => {
 
     <JournalItemMenu
       v-if="selected && opened" :key="selected.id" :item="selected" :healthy="healthy" :anchor="opened"
-      @equip="act('equip', selected.id)" @unequip="act('unequip', selected.id)" @use="act('use', selected.id)" @discard="act('discard', selected.id)"
+      @equip="act('equip', selected)" @unequip="act('unequip', selected)" @use="act('use', selected)" @discard="act('discard', selected)"
       @close="closeMenu"
     />
   </div>

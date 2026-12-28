@@ -9,7 +9,7 @@ import { SkinnedModel } from '../animation/SkinnedModel'
 import { clamp, damp, moveToward, smoothstep } from '../core/math'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import { disposeObject } from '../rendering/disposeObject'
-import type { Equipment } from '../systems/Inventory'
+import type { Outfit } from '../systems/Inventory'
 import type { CharacterView } from './CharacterView'
 import { ClothCape, type CapeCollider, type CapeFrame, type CapePlate } from './ClothCape'
 import { Footsteps, type Footing } from './Footing'
@@ -51,8 +51,8 @@ export class AdventurerView implements CharacterView {
   private readonly motion: HeroMotion
   private readonly model: SkinnedModel | null = null
   private readonly cape: ClothCape | null = null
-  private readonly dress: ((equipment: Equipment) => void) | null = null
-  private worn: Equipment | null = null
+  private readonly dress: ((outfit: Outfit) => void) | null = null
+  private worn: Outfit | null = null
   private readonly capeColliders: CapeCollider[] = CAPE_BODY.map((radius) => ({ from: new Vector3(), to: new Vector3(), radius }))
   private readonly capeFrame: CapeFrame = { back: new Vector3(), up: new Vector3(), waist: new Vector3() }
   private readonly bones: Record<'hips' | 'spine' | 'chest' | 'leftForeArm' | 'leftHand' | 'rightHand', number>
@@ -121,11 +121,11 @@ export class AdventurerView implements CharacterView {
     this.object.add(this.cape.object)
   }
 
-  wear (equipment: Equipment): void {
+  wear (outfit: Outfit): void {
     // 装備を替えるたびに、新しい組が渡される
-    if (equipment === this.worn) return
-    this.worn = equipment
-    this.dress?.(equipment)
+    if (outfit === this.worn) return
+    this.worn = outfit
+    this.dress?.(outfit)
   }
 
   update (dt: number, state: PlayerPose): void {

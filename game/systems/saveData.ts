@@ -3,17 +3,18 @@ import { PLAYER_COMBAT } from '../../data/combat'
 import { COUNTIES } from '../../data/counties'
 import type { County } from '../../data/county'
 import { CLOCK } from '../../data/daylight'
-import { BAG_SLOTS, GEAR_KINDS, ITEMS, STACK_LIMITS, type EquipSlot, type ItemId } from '../../data/items'
+import { BAG_SLOTS, ITEMS, STACK_LIMITS, type EquipSlot, type ItemId } from '../../data/items'
 import { MAGIC } from '../../data/magic'
 import { CHESTS, INSCRIPTIONS, type ChestId, type InscriptionId } from '../../data/places'
 import { QUESTS, type QuestId } from '../../data/quests'
 import { clamp } from '../core/math'
 import type { Vec3 } from '../types'
 import { wrapHour } from './Clock'
+import { idOf, isGear, parsePiece, slotOf } from './gear'
 import type { Equipment, ItemCounts } from './Inventory'
 import type { QuestRecord } from './QuestLog'
 
-export const SAVE_VERSION = 8
+export const SAVE_VERSION = 9
 
 /** 旅の記録の番号。この数だけ別々に残せる */
 export const SAVE_SLOTS = [1, 2, 3] as const
@@ -45,6 +46,7 @@ export interface SaveData {
   stamina: number
   mana: number
   gold: number
+  /** 鍛えた武具は、名前の後ろに段階を付けて残す */
   items: ItemCounts
   equipment: Equipment
   quests: Partial<Record<QuestId, QuestRecord>>
@@ -67,8 +69,8 @@ export function toHeroName (value: string): string {
 export function withEquipment (data: SaveData, worn: Equipment): SaveData {
   const equipment = { ...data.equipment }
   for (const slot of Object.keys(equipment) as EquipSlot[]) {
-    const id = worn[slot]
-    if (id === null || data.items[id]) equipment[slot] = id
+    const piece = worn[slot]
+    if (piece === null || data.items[piece]) equipment[slot] = piece
   }
   return { ...data, equipment }
 }
@@ -88,10 +90,11 @@ const renamed = (value: unknown): unknown =>
 
 /**
  * 前の版の記録は、変わった名前を直し、版4まで無かった時刻と、版6まで無かった郡を補って読む。版5までは、武具を外せなかった。
- * 版7まで無かった、手に入れたことのある品物は空で読み、続けるときに、持っている物を加える
+ * 版7まで無かった、手に入れたことのある品物は空で読み、続けるときに、持っている物を加える。
+ * 版8までの武具は、どれも鍛えていない物として読む
  */
 function upgrade (value: unknown): unknown {
-  if (!isObject(value) || ![1, 2, 3, 4, 5, 6, 7].includes(value.version as number)) return value
+  if (!isObject(value) || ![1, 2, 3, 4, 5, 6, 7, 8].includes(value.version as number)) return value
   const { equipment } = value
   const version = value.version as number
   const hour = version >= 5 ? value.hour : CLOCK.start
@@ -119,22 +122,22 @@ export function parseSave (stored: unknown, counties: ReadonlyMap<string, County
   if (!numbers.every(isNumber)) return null
   const [health, stamina, mana, gold, balance, yaw, hour] = numbers as [number, number, number, number, number, number, number]
 
-  const known = keysOf(ITEMS)
   const counts: ItemCounts = {}
-  for (const [id, count] of Object.entries(items)) {
-    if (!known.has(id) || !isNumber(count) || count < 1) continue
-    const { kind } = ITEMS[id as ItemId]
-    counts[id as ItemId] = Math.min(Math.floor(count), GEAR_KINDS.includes(kind) ? BAG_SLOTS : STACK_LIMITS[kind])
+  for (const [name, count] of Object.entries(items)) {
+    const piece = parsePiece(name)
+    if (!piece || !isNumber(count) || count < 1) continue
+    counts[piece] = Math.min((counts[piece] ?? 0) + Math.floor(count), isGear(piece) ? BAG_SLOTS : STACK_LIMITS[ITEMS[idOf(piece)].kind])
   }
   const worn = {} as Equipment
   for (const slot of ['sword', 'shield', 'armor'] satisfies EquipSlot[]) {
-    const id = equipment[slot]
-    if (id === null) {
+    const name = equipment[slot]
+    if (name === null) {
       worn[slot] = null
       continue
     }
-    if (typeof id !== 'string' || !known.has(id) || ITEMS[id as ItemId].kind !== slot || !counts[id as ItemId]) return null
-    worn[slot] = id as ItemId
+    const piece = typeof name === 'string' ? parsePiece(name) : null
+    if (!piece || slotOf(piece) !== slot || !counts[piece]) return null
+    worn[slot] = piece
   }
   const records: SaveData['quests'] = {}
   for (const id of Object.keys(QUESTS) as QuestId[]) {

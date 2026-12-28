@@ -16,6 +16,7 @@ import { Adventure } from '../../game/systems/Adventure'
 import type { CombatEvent } from '../../game/systems/combatEvents'
 import { Campfire, Conversation, Epilogue, Reading } from '../../game/systems/conversation'
 import { DEFAULT_NAME, NAME_LENGTH, parseSave, SAVE_VERSION, toHeroName, withEquipment, type SaveData } from '../../game/systems/saveData'
+import { sellAll } from './trade'
 
 const MAX_POTIONS = STACK_LIMITS.potion
 
@@ -554,7 +555,7 @@ describe('会話', () => {
     // 売り買いの間は台詞が変わらず、画面で書き出し直さない
     expect(talk.view.line).toBe(line)
     adventure.inventory.add('bronzeShard')
-    expect(talk.sell('bronzeShard')).toBe(false)
+    expect(talk.offerSale('bronzeShard')).toBe(false)
     expect(talk.view.options).toEqual(['戻る'])
     pick(talk, '戻る')
     expect(talk.view.shop).toBeNull()
@@ -567,18 +568,18 @@ describe('会話', () => {
     adventure.inventory.add('bronzeShard')
     pick(talk, '品物を売る')
     const { price } = talk.view.shop!.entries[0]!
-    expect(talk.view.shop).toEqual({ side: 'sell', used: adventure.inventory.used, entries: [{ id: 'bronzeShard', price: ITEMS.bronzeShard.value, owned: 1, worn: false, available: true }] })
+    expect(talk.view.shop).toEqual({ side: 'sell', used: adventure.inventory.used, entries: [{ id: 'bronzeShard', piece: 'bronzeShard', price: ITEMS.bronzeShard.value, owned: 1, worn: false, available: true }] })
     const { gold } = adventure.inventory
     expect(talk.buy('potion')).toBe(false)
-    expect(talk.sell('potion')).toBe(false)
-    expect(talk.sell('bronzeShard')).toBe(true)
+    expect(talk.offerSale('potion')).toBe(false)
+    sellAll(talk, 'bronzeShard')
     expect(adventure.inventory.gold).toBe(gold + price)
     expect(talk.view.shop).toEqual({ side: 'sell', used: adventure.inventory.used, entries: [] })
     // 身に着けている武具は、余りがあるときだけ並ぶ
     adventure.inventory.add('steelSword', 2)
     adventure.inventory.equip('steelSword')
-    expect(talk.view.shop!.entries).toEqual([{ id: 'steelSword', price: ITEMS.steelSword.value, owned: 2, worn: true, available: true }])
-    expect(talk.sell('steelSword')).toBe(true)
+    expect(talk.view.shop!.entries).toEqual([{ id: 'steelSword', piece: 'steelSword', price: ITEMS.steelSword.value, owned: 2, worn: true, available: true }])
+    sellAll(talk, 'steelSword')
     expect(talk.view.shop!.entries).toEqual([])
     // 続けて買う画面へ移れる
     pick(talk, '戻る')

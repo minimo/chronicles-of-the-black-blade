@@ -1,7 +1,7 @@
 import { PLAYER_COMBAT } from '../../data/combat'
 import { COUNTIES } from '../../data/counties'
 import { DAY_NOTICES } from '../../data/daylight'
-import { GEAR_KINDS, ITEMS, type ItemId } from '../../data/items'
+import type { ItemId } from '../../data/items'
 import { MAGIC, SPELL_ORDER, SPELLS } from '../../data/magic'
 import { INTERACTION } from '../../data/places'
 import { PEOPLE, type PersonId } from '../../data/people'
@@ -10,6 +10,7 @@ import type { Player } from '../entities/Player'
 import { describeHour, isWithin } from '../systems/Clock'
 import type { CombatEvent } from '../systems/combatEvents'
 import type { Leaning } from '../systems/CosmicBalance'
+import { idOf, isGear, type Piece } from '../systems/gear'
 import type { Inventory, ItemCounts } from '../systems/Inventory'
 import { needOf } from '../systems/QuestLog'
 import type { SaveData, SaveSlot } from '../systems/saveData'
@@ -79,9 +80,10 @@ function describeMarks (simulation: Simulation, quests: readonly JournalQuest[])
 
 /** 荷物の枠を1つずつ並べる。武具は1つずつ分け、身に着けている物は同じ武具の先頭に置く */
 export function listSlots (inventory: Inventory): JournalView['items'] {
-  return (Object.entries(inventory.counts) as [ItemId, number][]).flatMap(([id, count]) => {
-    if (!GEAR_KINDS.includes(ITEMS[id].kind)) return [{ key: id, id, count, equipped: false }]
-    return Array.from({ length: count }, (_, i) => ({ key: i === 0 ? id : `${id}-${i + 1}`, id, count: 1, equipped: i === 0 && inventory.isWorn(id) }))
+  return (Object.entries(inventory.counts) as [Piece, number][]).flatMap(([piece, count]) => {
+    const id = idOf(piece)
+    if (!isGear(piece)) return [{ key: piece, id, piece, count, equipped: false }]
+    return Array.from({ length: count }, (_, i) => ({ key: i === 0 ? piece : `${piece}-${i + 1}`, id, piece, count: 1, equipped: i === 0 && inventory.isWorn(piece) }))
   })
 }
 
@@ -140,7 +142,7 @@ export const LEANING_NOTICES: Record<Leaning, string> = {
   chaos: '土地が混沌へ傾いた。異形の草が根を張り、亡霊が増える。'
 }
 
-const listItems = (items: ItemCounts) => (Object.entries(items) as [ItemId, number][]).map(([id, count]) => ({ id, count }))
+const listItems = (items: ItemCounts) => (Object.entries(items) as [Piece, number][]).map(([piece, count]) => ({ id: idOf(piece), count }))
 
 /** 宝箱か依頼の礼で受け取った物。地面から拾った物、住人から預かった物、薬を持ち切れずに何も増えなかったときは null */
 export function rewardFor (event: CombatEvent): Reward | null {

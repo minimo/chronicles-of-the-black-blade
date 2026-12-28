@@ -11,7 +11,8 @@ export function useMenuNavigation (root: Ref<HTMLElement | null>) {
 
   /** 項目の間を移れる範囲。data-layer を付けた範囲があれば、最も手前に開いた物の中だけを移り、手帳の見出しなどへは出ない */
   const layer = () => [...(root.value?.querySelectorAll<HTMLElement>('[data-layer]') ?? [])].at(-1) ?? root.value
-  const items = () => [...(layer()?.querySelectorAll<HTMLElement>('button:enabled, input, select') ?? [])]
+  /** マウスだけで押すボタン (tabindex が -1) は飛ばす */
+  const items = () => [...(layer()?.querySelectorAll<HTMLElement>('button:enabled:not([tabindex="-1"]), input, select') ?? [])]
   const currentIndex = () => items().findIndex((item) => item === document.activeElement)
   /** 移れる物を何も選んでいない。項目がない頁で、頁の全体を選んでいるときは含めない */
   const isIdle = () => currentIndex() < 0 && !(items().length === 0 && document.activeElement === layer())

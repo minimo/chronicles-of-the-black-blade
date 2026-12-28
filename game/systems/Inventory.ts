@@ -1,102 +1,131 @@
-import { BAG_SLOTS, GEAR_KINDS, GEAR_SCALE, ITEMS, STACK_LIMITS, STARTING_GEAR, type EquipSlot, type ItemId } from '../../data/items'
+import { BAG_SLOTS, GEAR_SCALE, ITEMS, STACK_LIMITS, STARTING_GEAR, type EquipSlot, type ItemId } from '../../data/items'
+import { idOf, isGear, levelOf, nextForge, powerOf, slotOf, type Piece } from './gear'
 
-export type ItemCounts = Partial<Record<ItemId, number>>
+/** 品物ごとの数。鍛えた武具は、段階ごとに分けて数える */
+export type ItemCounts = Partial<Record<Piece, number>>
 /** 身に着けている武具。外している所は null */
-export type Equipment = Record<EquipSlot, ItemId | null>
+export type Equipment = Record<EquipSlot, Piece | null>
+/** 身に着けている武具の種類。鍛えても見た目は変わらないので、段階を含めない */
+export type Outfit = Record<EquipSlot, ItemId | null>
 
-const isGear = (id: ItemId) => GEAR_KINDS.includes(ITEMS[id].kind)
+const ORDER = Object.keys(ITEMS) as ItemId[]
 /** count 個を持つのに使う枠の数 */
-const slotsOf = (id: ItemId, count: number): number => isGear(id) ? count : count > 0 ? 1 : 0
+const slotsOf = (piece: Piece, count: number): number => isGear(piece) ? count : count > 0 ? 1 : 0
+const kindOf = (piece: Piece | null): ItemId | null => piece && idOf(piece)
 
 /** 所持品、装備、金貨 */
 export class Inventory {
   gold: number = STARTING_GEAR.gold
   equipment: Equipment = { ...STARTING_GEAR.equipment }
-  private items = new Map<ItemId, number>()
+  outfit: Outfit = { ...STARTING_GEAR.equipment }
+  private items = new Map<Piece, number>()
 
   constructor () {
     this.reset()
   }
 
-  count (id: ItemId): number {
-    return this.items.get(id) ?? 0
+  count (piece: Piece): number {
+    return this.items.get(piece) ?? 0
   }
 
-  isWorn (id: ItemId): boolean {
-    return Object.values(this.equipment).includes(id)
+  isWorn (piece: Piece): boolean {
+    return Object.values(this.equipment).includes(piece)
   }
 
   /** 身に着けている1つを除いた、手放せる数 */
-  spare (id: ItemId): number {
-    return this.count(id) - (this.isWorn(id) ? 1 : 0)
+  spare (piece: Piece): number {
+    return this.count(piece) - (this.isWorn(piece) ? 1 : 0)
+  }
+
+  /** worn なら身に着けている方を、そうでなければ予備を持っているか */
+  holds (piece: Piece, worn: boolean): boolean {
+    return worn ? this.isWorn(piece) : this.spare(piece) > 0
   }
 
   /** 使っている枠の数 */
   get used (): number {
-    return [...this.items].reduce((sum, [id, count]) => sum + slotsOf(id, count), 0)
+    return [...this.items].reduce((sum, [piece, count]) => sum + slotsOf(piece, count), 0)
   }
 
-  private roomFor (id: ItemId): number {
+  private roomFor (piece: Piece): number {
     const free = Math.max(0, BAG_SLOTS - this.used)
-    if (isGear(id)) return free
-    if (this.count(id) === 0 && free === 0) return 0
-    return Math.max(0, STACK_LIMITS[ITEMS[id].kind] - this.count(id))
+    if (isGear(piece)) return free
+    if (this.count(piece) === 0 && free === 0) return 0
+    return Math.max(0, STACK_LIMITS[ITEMS[idOf(piece)].kind] - this.count(piece))
   }
 
-  hasRoom (id: ItemId): boolean {
-    return this.roomFor(id) > 0
+  hasRoom (piece: Piece): boolean {
+    return this.roomFor(piece) > 0
   }
 
   /** 新しく使う枠の分だけ、空いているか。given は、受け取る前に1つ手放す物 */
-  hasSlotsFor (items: ItemCounts, given: ItemId | null = null): boolean {
-    const added = (id: ItemId, amount: number) => slotsOf(id, this.count(id) + amount) - slotsOf(id, this.count(id))
-    const fresh = (Object.entries(items) as [ItemId, number][]).reduce((sum, [id, amount]) => sum + added(id, amount), 0)
+  hasSlotsFor (items: ItemCounts, given: Piece | null = null): boolean {
+    const added = (piece: Piece, amount: number) => slotsOf(piece, this.count(piece) + amount) - slotsOf(piece, this.count(piece))
+    const fresh = (Object.entries(items) as [Piece, number][]).reduce((sum, [piece, amount]) => sum + added(piece, amount), 0)
     const freed = given ? -added(given, -1) : 0
     return fresh === 0 || this.used - freed + fresh <= BAG_SLOTS
   }
 
   /** 持ち切れない分は受け取らない。実際に増えた数を返す */
-  add (id: ItemId, amount = 1): number {
-    const added = Math.min(amount, this.roomFor(id))
-    if (added > 0) this.items.set(id, this.count(id) + added)
+  add (piece: Piece, amount = 1): number {
+    const added = Math.min(amount, this.roomFor(piece))
+    if (added > 0) this.items.set(piece, this.count(piece) + added)
     return added
   }
 
-  remove (id: ItemId, amount = 1): boolean {
-    const left = this.count(id) - amount
+  remove (piece: Piece, amount = 1): boolean {
+    const left = this.count(piece) - amount
     if (left < 0) return false
-    if (left === 0) this.items.delete(id)
-    else this.items.set(id, left)
+    if (left === 0) this.items.delete(piece)
+    else this.items.set(piece, left)
     return true
   }
 
+  /** 武具を1つだけ、1段鍛えた物に替える。worn なら身に着けている方を、そうでなければ予備を替える。替えられなければ null */
+  strengthen (piece: Piece, worn: boolean): Piece | null {
+    const next = nextForge(piece)?.piece
+    if (!next || !this.holds(piece, worn) || !this.remove(piece)) return null
+    this.items.set(next, this.count(next) + 1)
+    if (worn) this.wear(slotOf(piece)!, next)
+    return next
+  }
+
+  private wear (slot: EquipSlot, piece: Piece | null): void {
+    this.dress({ ...this.equipment, [slot]: piece })
+  }
+
+  private dress (equipment: Equipment): void {
+    this.equipment = equipment
+    this.outfit = { sword: kindOf(equipment.sword), shield: kindOf(equipment.shield), armor: kindOf(equipment.armor) }
+  }
+
   /** 持っている装備に替える。替えられない物なら false */
-  equip (id: ItemId): boolean {
-    const { kind } = ITEMS[id]
-    if ((kind !== 'sword' && kind !== 'shield' && kind !== 'armor') || this.count(id) === 0) return false
-    this.equipment = { ...this.equipment, [kind]: id }
+  equip (piece: Piece): boolean {
+    const slot = slotOf(piece)
+    if (!slot || this.count(piece) === 0) return false
+    this.wear(slot, piece)
     return true
   }
 
   /** 身に着けている武具を外す。身に着けていなければ false */
-  unequip (id: ItemId): boolean {
-    const slot = (Object.keys(this.equipment) as EquipSlot[]).find((each) => this.equipment[each] === id)
-    if (!slot) return false
-    this.equipment = { ...this.equipment, [slot]: null }
+  unequip (piece: Piece): boolean {
+    const slot = slotOf(piece)
+    if (!slot || !this.isWorn(piece)) return false
+    this.wear(slot, null)
     return true
   }
 
-  private powerOf (slot: EquipSlot): number {
-    const id = this.equipment[slot]
-    return id ? ITEMS[id].power ?? 0 : 0
+  private powerIn (slot: EquipSlot): number {
+    const piece = this.equipment[slot]
+    return piece ? powerOf(piece) : 0
   }
 
   get attack (): number {
-    return this.powerOf('sword')
+    return this.powerIn('sword')
   }
 
   get defense (): number {
-    return this.powerOf('shield') + this.powerOf('armor')
+    return this.powerIn('shield') + this.powerIn('armor')
   }
 
   /** 与えるダメージの倍率 */
@@ -110,9 +139,9 @@ export class Inventory {
     return (defense + softness) / (this.defense + softness)
   }
 
-  /** 品物の一覧。並びは data/items.ts の順 */
+  /** 品物の一覧。並びは data/items.ts の順で、同じ武具は段階の低い順 */
   get counts (): ItemCounts {
-    return Object.fromEntries((Object.keys(ITEMS) as ItemId[]).filter((id) => this.items.has(id)).map((id) => [id, this.count(id)]))
+    return Object.fromEntries([...this.items].sort(([a], [b]) => ORDER.indexOf(idOf(a)) - ORDER.indexOf(idOf(b)) || levelOf(a) - levelOf(b)))
   }
 
   reset (): void {
@@ -121,7 +150,7 @@ export class Inventory {
 
   restore (gold: number, items: ItemCounts, equipment: Equipment): void {
     this.gold = gold
-    this.items = new Map(Object.entries(items) as [ItemId, number][])
-    this.equipment = { ...equipment }
+    this.items = new Map(Object.entries(items) as [Piece, number][])
+    this.dress({ ...equipment })
   }
 }

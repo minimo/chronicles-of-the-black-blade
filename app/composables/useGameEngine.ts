@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
 import type { GameEngine } from '~~/game/core/GameEngine'
 import type { ItemId } from '~~/data/items'
+import type { Piece } from '~~/game/systems/gear'
 import type { SaveSlot } from '~~/game/systems/saveData'
 import type { JournalPage, MenuCommand } from '~~/game/types'
 import { useGameStore } from '~/stores/game'
@@ -76,12 +77,14 @@ export function useGameEngine (canvas: Ref<HTMLCanvasElement | null>, onMenuComm
     choose: (index: number) => engine?.choose(index),
     speaking: (active: boolean) => engine?.setSpeaking(active),
     buy: (id: ItemId) => engine?.buy(id),
-    sell: (id: ItemId) => engine?.sell(id),
+    offerSale: (piece: Piece) => engine?.offerSale(piece),
+    setSaleAmount: (amount: number) => engine?.setSaleAmount(amount),
+    offerForge: (row: number) => engine?.offerForge(row),
     openJournal: (page: JournalPage) => engine?.openJournal(page),
-    equip: (id: ItemId) => engine?.equip(id),
-    unequip: (id: ItemId) => engine?.unequip(id),
+    equip: (piece: Piece) => engine?.equip(piece),
+    unequip: (piece: Piece) => engine?.unequip(piece),
     use: (id: ItemId) => engine?.use(id),
-    discard: (id: ItemId) => engine?.discard(id),
+    discard: (piece: Piece) => engine?.discard(piece),
     drawMap: (canvas: HTMLCanvasElement) => engine?.drawMap(canvas)
   }
 }

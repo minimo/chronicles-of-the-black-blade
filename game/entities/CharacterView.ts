@@ -1,5 +1,5 @@
 import type { Object3D } from 'three'
-import type { Equipment } from '../systems/Inventory'
+import type { Outfit } from '../systems/Inventory'
 import type { Vec3 } from '../types'
 import type { PlayerPose } from './Player'
 
@@ -9,7 +9,7 @@ export interface CharacterView {
   /** 左手のひらの、ワールド座標での位置 */
   readonly palm: Vec3
   /** 身に着けている物の見た目に替える */
-  wear (equipment: Equipment): void
+  wear (outfit: Outfit): void
   update (dt: number, pose: PlayerPose): void
   dispose (): void
 }

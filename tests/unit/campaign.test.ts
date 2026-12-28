@@ -12,6 +12,7 @@ import { Simulation, type StepIntent } from '../../game/core/Simulation'
 import { describeJournal, describePlay } from '../../game/core/snapshots'
 import type { Enemy } from '../../game/entities/Enemy'
 import { Conversation, Epilogue, type Dialogue } from '../../game/systems/conversation'
+import { commission, sellAll } from './trade'
 
 const DT = SIMULATION.fixedStep
 const IDLE: StepIntent = { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }
@@ -82,7 +83,7 @@ it('すべての依頼を実際の配置で果たし、報酬で装備を整え�
   const sellSpoils = () => {
     const talked = talk('merchant', '品物を売る')
     const spoils = () => talked.view.shop!.entries.filter(({ id }) => ITEMS[id].kind === 'spoil')
-    for (const { id } of spoils()) while (talked.sell(id)) continue
+    for (const { piece } of spoils()) sellAll(talked, piece)
     expect(spoils()).toEqual([])
   }
 
@@ -145,6 +146,10 @@ it('すべての依頼を実際の配置で果たし、報酬で装備を整え�
   expect(marks()).toEqual(['ドゥランに届け物'])
   talk('smith', '斧置きの炭')
   expect(stage('charcoal')).toBe('done')
+  // 頼めるようになった鍛冶屋に、集めた毛皮で盾を鍛えてもらう
+  const bench = talk('smith', '武具を鍛える')
+  expect(commission(bench, bench.view.forge!.findIndex(({ piece }) => piece === 'kiteShield')), `毛皮${inventory.count('houndPelt')} 金貨${inventory.gold}`).toBe('kiteShield+1')
+  expect(inventory.equipment.shield).toBe('kiteShield+1')
   accept('marauders')
   hunt('marauders', 'marauder')
   report('marauders')

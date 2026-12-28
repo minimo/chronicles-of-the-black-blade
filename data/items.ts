@@ -8,7 +8,7 @@ export type ItemId =
   | 'leatherArmor' | 'mailArmor' | 'plateArmor'
   | 'potion' | 'woodenBird' | 'charcoal'
   | 'bronzeShard' | 'plumbBob' | 'starPlate' | 'bronzeFinger'
-  | 'houndPelt' | 'houndTail' | 'silverClasp' | 'wraithAsh' | 'shimmerDrop' | 'beastFang' | 'beastHorn'
+  | 'houndPelt' | 'houndTail' | 'silverClasp' | 'ironScrap' | 'wraithAsh' | 'shimmerDrop' | 'beastFang' | 'beastHorn'
 
 export interface ItemData {
   name: string
@@ -46,6 +46,7 @@ export const ITEMS: Record<ItemId, ItemData> = {
   houndPelt: { name: '野犬の毛皮', kind: 'spoil', value: 8, description: '灰色の硬い毛皮。煮て虱を落とせば、寝床の敷物になる。' },
   houndTail: { name: '野犬の尾', kind: 'spoil', value: 6, description: '房になった尾。羊飼いが、囲いに吊るして野犬を遠ざけるのに使う。' },
   silverClasp: { name: '銀の留め金', kind: 'spoil', value: 24, description: '外套の襟を留める銀の金具。街道で奪われた物らしく、持ち主の名は削られている。' },
+  ironScrap: { name: '鉄片', kind: 'spoil', value: 10, description: '折れた刃や馬具の欠片。赤錆の下に、まだ打てる鉄が残っている。' },
   wraithAsh: { name: '亡霊の灰', kind: 'spoil', value: 18, description: '形のほどけた亡霊が残す、冷たい灰。染料に混ぜると、布の色が褪せない。' },
   shimmerDrop: { name: '揺らぎの雫', kind: 'spoil', value: 45, description: '揺らぎが散らずに固まった粒。光にかざすと、中で煙が動き続けている。' },
   beastFang: { name: '青銅喰いの牙', kind: 'spoil', value: 45, description: '神々の武具を噛み砕いてきた牙。鉄のやすりを当てても、傷が付かない。' },

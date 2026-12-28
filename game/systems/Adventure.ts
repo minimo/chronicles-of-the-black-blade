@@ -3,11 +3,13 @@ import { DISCARDABLE_KINDS, ITEMS, SHOPS, type ItemId } from '../../data/items'
 import { LOOT, type LootPiece } from '../../data/loot'
 import { CHESTS, type ChestId, type InscriptionId } from '../../data/places'
 import { QUESTS, type QuestGoal, type QuestId } from '../../data/quests'
+import { SMITHING } from '../../data/smithing'
 import type { EnemyKind } from '../../data/world'
 import { lerp } from '../core/math'
 import type { Vec3 } from '../types'
 import type { CombatEvent, GainSource } from './combatEvents'
 import { CosmicBalance } from './CosmicBalance'
+import { idOf, nextForge, valueOf, type Piece } from './gear'
 import { Inventory, type ItemCounts } from './Inventory'
 import { QuestLog, type QuestFacts } from './QuestLog'
 import type { SaveData } from './saveData'
@@ -150,20 +152,43 @@ export class Adventure {
     return true
   }
 
-  /** 1つ売る。身に着けている武具は売れない */
-  sell (id: ItemId, shop: ShopId): boolean {
-    const { value } = ITEMS[id]
-    if (value === undefined || !SHOPS[shop].buys || this.inventory.spare(id) === 0) return false
-    this.inventory.remove(id)
-    this.inventory.gold += value
+  /** amount 個をまとめて売る。身に着けている武具は売れない */
+  sell (piece: Piece, shop: ShopId, amount = 1): boolean {
+    const value = valueOf(piece)
+    if (value === null || !SHOPS[shop].buys || amount < 1 || this.inventory.spare(piece) < amount) return false
+    this.inventory.remove(piece, amount)
+    this.inventory.gold += value * amount
     this.emit({ type: 'trade', position: this.where() })
     return true
   }
 
+  /** 鍛冶屋に武具を鍛えてもらえるようになったか */
+  get canCommission (): boolean {
+    return this.quests.stageOf(SMITHING.quest) === 'done'
+  }
+
+  /** 金貨と素材がそろい、もう1段鍛えられるか。worn は、身に着けている方か、予備か */
+  canForge (piece: Piece, worn = this.inventory.isWorn(piece)): boolean {
+    const next = nextForge(piece)
+    const { inventory } = this
+    return next !== null && this.canCommission && inventory.holds(piece, worn) && inventory.gold >= next.step.gold &&
+      next.step.materials.every(({ id, count }) => inventory.count(id) >= count)
+  }
+
+  /** 金貨と素材を渡し、武具を1段鍛える。鍛えた物を返し、鍛えられなければ null */
+  forge (piece: Piece, worn = this.inventory.isWorn(piece)): Piece | null {
+    if (!this.canForge(piece, worn)) return null
+    const { gold, materials } = nextForge(piece)!.step
+    this.inventory.gold -= gold
+    for (const { id, count } of materials) this.inventory.remove(id, count)
+    this.emit({ type: 'forge', position: this.where() })
+    return this.inventory.strengthen(piece, worn)
+  }
+
   /** 1つ捨てる。身に着けている武具と、依頼に関わる物は捨てられない */
-  discard (id: ItemId): boolean {
-    if (!DISCARDABLE_KINDS.includes(ITEMS[id].kind) || this.inventory.spare(id) === 0) return false
-    this.inventory.remove(id)
+  discard (piece: Piece): boolean {
+    if (!DISCARDABLE_KINDS.includes(ITEMS[idOf(piece)].kind) || this.inventory.spare(piece) === 0) return false
+    this.inventory.remove(piece)
     this.emit({ type: 'discard', position: this.where() })
     return true
   }
@@ -172,10 +197,11 @@ export class Adventure {
   private gain (source: GainSource, gold: number, items: ItemCounts = {}): void {
     this.inventory.gold += gold
     const received: ItemCounts = {}
-    for (const [id, count] of Object.entries(items) as [ItemId, number][]) {
-      const added = this.inventory.add(id, count)
+    for (const [piece, count] of Object.entries(items) as [Piece, number][]) {
+      const added = this.inventory.add(piece, count)
       if (added === 0) continue
-      received[id] = added
+      received[piece] = added
+      const id = idOf(piece)
       if (this.obtainedItems.has(id)) continue
       this.obtainedItems.add(id)
       this.emit({ type: 'discover', source, id, position: this.where() })
@@ -189,7 +215,7 @@ export class Adventure {
 
   /** 今持っている物は、手に入れたことがある */
   private noteHeld (): void {
-    for (const id of Object.keys(this.inventory.counts) as ItemId[]) this.obtainedItems.add(id)
+    for (const piece of Object.keys(this.inventory.counts) as Piece[]) this.obtainedItems.add(idOf(piece))
   }
 
   reset (): void {

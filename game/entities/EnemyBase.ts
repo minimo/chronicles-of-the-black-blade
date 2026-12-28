@@ -7,6 +7,9 @@ import type { Vec3, Vec3Tuple } from '../types'
 import { CharacterBody } from './CharacterBody'
 import type { Enemy, EnemyContext, EnemyHit, EnemyHitResult, EnemyPose, EnemyState, Hurtbox, Strike } from './Enemy'
 
+/** これより少ない体力は、計算の端数とみなす */
+const TRACE = 1e-6
+
 /** どの敵にも共通する調整値 */
 export interface EnemySettings {
   maxHealth: number
@@ -286,12 +289,13 @@ export abstract class EnemyBase implements Enemy {
     if (!this.alive) return 'hurt'
     const { direction, damage } = hit
     this.health -= damage
+    // 倍率を掛けた端数で、ちょうど倒せる攻撃の後に、目に見えない体力が残らないようにする
+    if (this.health < TRACE) this.health = 0
     this.sinceHit = 0
     const { yaw } = this.body
     // 左は +X。打撃が右向きなら、左から打たれている
     this.hitFromLeft = direction.x * Math.cos(yaw) - direction.z * Math.sin(yaw) < 0
-    if (this.health <= 0) {
-      this.health = 0
+    if (this.health === 0) {
       this.enter('dead')
       this.emit({ type: 'foeDeath', kind: this.kind, position: this.body.position, home: this.home })
       this.die()

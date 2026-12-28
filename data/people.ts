@@ -28,6 +28,8 @@ export interface PersonData {
   topics: readonly Topic[]
   /** 吊り橋についての話。修理の段階 (郡の bridge の stages) ごとに変わる */
   bridge?: readonly string[]
+  /** 武具を鍛える人の言葉。wanting は、まだ頼めないうちに尋ねられたとき、night は、火を落とした後に頼まれたとき */
+  forge?: { wanting: string, night: string }
   /** 依頼を断ったときの返事 */
   refused?: string
   farewell: string
@@ -70,6 +72,10 @@ export const PEOPLE: Record<PersonId, PersonData> = {
       { label: '黒の剣について', text: '神々が鍛えた魔剣だ。分身が数千はあるというが、人の手の届く所にはまず無い。親父は一度だけ見たそうだ。斬ったものの魂を啜って、持ち主を生かすとな。俺には打てんし、打てたとしても打たん。' },
       { label: '防具の選び方について', text: '盾で受けるなら、軽くていい。避け損ねる癖があるなら、鎧に金を掛けろ。見栄で選ぶ奴から死ぬ。' }
     ],
+    forge: {
+      wanting: '打ち直せば、刃も鎧もまだ良くなる。だが、炭が足りん。雑木の炭では、鋼の芯まで火が通らんのだ。斧置きのケーラに、次を寄越せと言ってあるんだがな。',
+      night: '火は落とした。鉄を打つのは、朝からだ。'
+    },
     refused: 'ふん。気が変わったら来い。',
     farewell: '刃こぼれする前に来い。'
   },

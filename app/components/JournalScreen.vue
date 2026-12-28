@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, watch, ref } from 'vue'
 import type { ItemId } from '~~/data/items'
+import type { Piece } from '~~/game/systems/gear'
 import type { JournalPage } from '~~/game/types'
 import { useGameStore } from '~/stores/game'
 import { gamepadLabel } from '~/utils/gamepadLabel'
 
 const props = defineProps<{ drawMap: (canvas: HTMLCanvasElement) => void }>()
 const emit = defineEmits<{
-  close: [], page: [page: JournalPage], equip: [id: ItemId], unequip: [id: ItemId], use: [id: ItemId], discard: [id: ItemId]
+  close: [], page: [page: JournalPage], equip: [piece: Piece], unequip: [piece: Piece], use: [id: ItemId], discard: [piece: Piece]
 }>()
 const store = useGameStore()
 const body = ref<HTMLElement | null>(null)

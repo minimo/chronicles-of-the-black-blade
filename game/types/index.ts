@@ -3,6 +3,7 @@ import type { SpellId } from '../../data/magic'
 import type { PlaceName } from '../../data/places'
 import type { QuestId } from '../../data/quests'
 import type { DialogueView } from '../systems/conversation'
+import type { Piece } from '../systems/gear'
 import type { Equipment } from '../systems/Inventory'
 import type { SaveSlot } from '../systems/saveData'
 
@@ -163,8 +164,8 @@ export interface JournalView {
   gold: number
   /** 黒の剣を手に入れるまでは null */
   balance: number | null
-  /** 荷物の枠を1つずつ。同じ武具も別の枠になるので、key で見分ける */
-  items: { key: string, id: ItemId, count: number, equipped: boolean }[]
+  /** 荷物の枠を1つずつ。同じ武具も別の枠になるので、key で見分ける。piece は、鍛えた段階まで含めた見分け */
+  items: { key: string, id: ItemId, piece: Piece, count: number, equipped: boolean }[]
   equipment: Equipment
   quests: JournalQuest[]
   /** 今いる郡の地図。extent は収める範囲の半分 (m) */

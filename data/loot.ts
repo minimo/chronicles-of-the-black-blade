@@ -21,7 +21,7 @@ export const LOOT: Record<EnemyKind, Loot> = {
   hound: { gold: null, items: [{ id: 'houndPelt', chance: 1 }, { id: 'houndTail', chance: 0.4 }], scatter: { from: 0.8, to: 1.2 } },
   marauder: {
     gold: { min: 12, max: 20 },
-    items: [{ id: 'potion', chance: 0.2 }, { id: 'silverClasp', chance: 0.35 }, { id: 'steelSword', chance: 0.04 }, { id: 'wardenShield', chance: 0.06 }],
+    items: [{ id: 'potion', chance: 0.2 }, { id: 'silverClasp', chance: 0.35 }, { id: 'steelSword', chance: 0.04 }, { id: 'wardenShield', chance: 0.06 }, { id: 'ironScrap', chance: 0.5 }],
     scatter: { from: 0.8, to: 1.3 }
   },
   wraith: { gold: null, items: [{ id: 'wraithAsh', chance: 1 }, { id: 'shimmerDrop', chance: 0.25 }], scatter: { from: 0.3, to: 0.8 } },

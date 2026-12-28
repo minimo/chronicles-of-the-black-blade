@@ -1,7 +1,6 @@
 import { BEAST, type BeastMove } from '../../data/beast'
 import { PLAYER_COMBAT } from '../../data/combat'
 import { HOUND } from '../../data/hound'
-import type { ItemId } from '../../data/items'
 import { MARAUDER, type MarauderAttack } from '../../data/marauder'
 import { SIMULATION } from '../../data/simulation'
 import { ORB, WRAITH } from '../../data/wraith'
@@ -9,6 +8,7 @@ import type { EnemyKind } from '../../data/world'
 import { createRandom, wrapAngle } from '../../game/core/math'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
 import type { Enemy, EnemyPose } from '../../game/entities/Enemy'
+import type { Piece } from '../../game/systems/gear'
 
 const DT = SIMULATION.fixedStep
 const IDLE: StepIntent = { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }
@@ -28,7 +28,7 @@ export interface Matchup {
   start: { x: number, z: number, yaw?: number }
   habits: Habits
   /** 初めの装備に加えて身に着ける武具 */
-  gear?: readonly ItemId[]
+  gear?: readonly Piece[]
 }
 
 export interface Outcome {

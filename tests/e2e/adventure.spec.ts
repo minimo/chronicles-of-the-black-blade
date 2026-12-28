@@ -330,6 +330,144 @@ test('集落の焚き火のそばで、夜まで、朝まで過ごすと、暗�
   await expect(page.getByTestId('clock')).toContainText('朝 7時')
 })
 
+/** 会話の選択肢。番号の後の文字が、すべて同じ物を選ぶ */
+const choice = (page: Page, label: string) => page.getByTestId('option').filter({ hasText: new RegExp(`^\\d+${label}$`) })
+
+test('売る前に金額を見て確かめ、2つ以上あれば、数量を選ぶか全て売るかを選べる', async ({ page }) => {
+  await placeSave(page, {
+    ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 0,
+    items: { ...STARTING_GEAR.items, 'steelSword+2': 1, houndPelt: 12, beastFang: 2 }, obtainedItems: ['steelSword', 'houndPelt', 'beastFang']
+  })
+  await page.goto('/')
+  await resume(page)
+  await expect(page.getByTestId('hint')).toContainText('話す')
+  await page.keyboard.press('KeyE')
+  await page.getByText('品物を売る').click()
+  const gold = page.getByTestId('shop-gold')
+  const question = page.getByTestId('sale-question')
+  const sale = page.getByTestId('sale')
+
+  // 数量を選ぶ。初めは1つで、選択は数量の欄にある
+  await page.getByTestId('sell-houndPelt').click()
+  await expect(page.getByTestId('option')).toHaveText(['1数量を選択して売る', '2全て売る', '3やめる'])
+  await page.screenshot({ path: 'test-results/sale-way.png' })
+  await page.keyboard.press('Digit1')
+  await expect(question).toHaveText('野犬の毛皮 1個を金貨8で売りますか？')
+  await expect(page.getByTestId('sale-amount')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(sale).toHaveAttribute('data-stage', 'amount')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await expect(question).toHaveText('野犬の毛皮 5個を金貨40で売りますか？')
+  await page.getByTestId('sale-less').click()
+  await page.getByTestId('sale-more').click()
+  await page.getByTestId('sale-more').click()
+  await expect(question).toHaveText('野犬の毛皮 6個を金貨48で売りますか？')
+  await expect(page.getByTestId('sale-amount')).toBeFocused()
+  await page.screenshot({ path: 'test-results/sale-amount.png' })
+  await choice(page, '売る').click()
+  await expect(gold).toHaveText('48')
+  await expect(page.getByTestId('sell-houndPelt')).toContainText('所持 6')
+
+  // 全て売る。続けて決定しても売れないよう、「やめる」が選ばれている。Esc は1つずつ戻る
+  await page.keyboard.press('Tab')
+  await page.getByTestId('sell-houndPelt').focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Digit2')
+  await expect(question).toHaveText('野犬の毛皮 6個を金貨48で売りますか？')
+  await expect(choice(page, 'やめる')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(sale).toHaveAttribute('data-stage', 'way')
+  await page.keyboard.press('Digit2')
+  await choice(page, '売る').click()
+  await expect(gold).toHaveText('96')
+  await expect(page.getByTestId('sell-houndPelt')).toBeHidden()
+
+  // 鍛えた武具は、鍛えた分だけ高い。1つだけなら、売るかどうかだけを尋ねる
+  await page.getByTestId('sell-steelSword+2').click()
+  await expect(question).toHaveText('鋼の長剣 +2を金貨96で売りますか？')
+  await expect(page.getByTestId('option')).toHaveText(['1売る', '2やめる'])
+  await page.screenshot({ path: 'test-results/sale-confirm.png' })
+  await page.keyboard.press('Escape')
+  await expect(gold).toHaveText('96')
+  await expect(page.getByTestId('sell-steelSword+2')).toBeVisible()
+  // 一覧からは初めの選択肢へ戻り、そこで初めて会話が閉じる
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('shop')).toBeHidden()
+  await expect(choice(page, '品物を売る')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('dialogue')).toBeHidden()
+})
+
+test('炭を届けた後は、鍛冶屋に金貨と素材を渡して武具を鍛えられ、記録に残る', async ({ page }) => {
+  await placeSave(page, {
+    ...facing(ROUTINES.smith.stops[0]!, 2.2), gold: 200, quests: { charcoal: { stage: 'done', count: 0 } },
+    items: { ...STARTING_GEAR.items, steelSword: 2, mailArmor: 1, ironScrap: 5, houndPelt: 7, wraithAsh: 1 },
+    obtainedItems: ['steelSword', 'mailArmor', 'ironScrap', 'houndPelt', 'wraithAsh']
+  })
+  await page.goto('/')
+  await resume(page)
+  await expect(page.getByTestId('hint')).toContainText('ドゥラン')
+  await page.keyboard.press('KeyE')
+  await page.getByText('武具を鍛える').click()
+  await expect(page.getByTestId('forge')).toContainText('攻撃力 10 → 11')
+  // 同じ武具もまとめず、1つずつ並ぶ
+  await expect(page.getByTestId('forge-steelSword')).toHaveCount(2)
+  await page.screenshot({ path: 'test-results/forge.png' })
+  // すぐには鍛えず、渡す物と上がる値を見せて尋ねる。初めは「やめる」が選ばれていて、Esc でも一覧へ戻る
+  await page.getByTestId('forge-ironSword').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('order-question')).toHaveText('金貨40で鉄の剣を +1 に鍛えますか？')
+  await expect(page.getByTestId('order')).toContainText('攻撃力 10 → 11')
+  await expect(page.getByTestId('order')).toContainText('鉄片 ×2 (所持 5)')
+  await expect(page.getByTestId('option')).toHaveText(['1鍛える', '2やめる'])
+  await expect(choice(page, 'やめる')).toBeFocused()
+  await page.screenshot({ path: 'test-results/forge-order.png' })
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('forge-gold')).toHaveText('200')
+  await expect(page.getByTestId('forge-ironSword')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Digit1')
+  await expect(page.getByTestId('forge-gold')).toHaveText('160')
+  const sword = page.getByTestId('forge-ironSword+1')
+  await expect(sword).toContainText('鉄の剣 +1')
+  // 鍛えた物が選ばれたままになる。灰が足りないので、次の段へは進めない
+  await expect(sword).toBeFocused()
+  await expect(sword).toHaveAttribute('aria-disabled', 'true')
+  await expect(sword).toContainText('亡霊の灰 ×2 (所持 1)')
+  // aria-disabled の行は、Playwright が使えるようになるまで待ってしまうので、待たずに押す
+  await sword.click({ force: true })
+  await expect(page.getByTestId('forge-gold')).toHaveText('160')
+  await page.getByTestId('forge-kiteShield').click()
+  await choice(page, '鍛える').click()
+  await expect(page.getByTestId('forge-gold')).toHaveText('130')
+  await page.screenshot({ path: 'test-results/forged.png' })
+  // 一覧を下まで送っても、見出しと金貨は残る
+  await page.getByTestId('forge').locator('button').last().focus()
+  await expect(page.getByTestId('forge').locator('button').last()).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('forge').locator('button').first()).not.toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('forge').getByRole('heading')).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: 'test-results/forge-scrolled.png' })
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('forge')).toBeHidden()
+  await expect(choice(page, '武具を鍛える')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('dialogue')).toBeHidden()
+
+  await page.reload()
+  await resume(page)
+  await page.keyboard.press('KeyI')
+  await page.getByTestId('item-ironSword+1').click()
+  await expect(page.getByTestId('item-detail')).toContainText('鉄の剣 +1')
+  await expect(page.getByTestId('gear-change')).toHaveText('全体の攻撃力 11 → 0')
+  await page.screenshot({ path: 'test-results/forged-item.png' })
+  await page.getByTestId('close-menu').click()
+  await page.getByTestId('tab-status').click()
+  await expect(page.getByTestId('worn-sword')).toContainText('鉄の剣 +1')
+  await expect(page.getByTestId('attack')).toHaveText('11')
+  await expect(page.getByTestId('defense')).toHaveText('11')
+  await expect(page.getByTestId('gold')).toHaveText('130')
+})
+
 test('商人と売り買いし、装備を替え、読み直しても続きから始められる', async ({ page }) => {
   await placeSave(page, {
     ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 380,
@@ -355,8 +493,11 @@ test('商人と売り買いし、装備を替え、読み直しても続きか�
   await page.getByText('品物を売る').click()
   await expect(page.getByTestId('buy-wardenShield')).toBeHidden()
   await page.getByTestId('sell-bronzeShard').click()
+  await expect(page.getByTestId('sale-question')).toHaveText('神代の青銅片を金貨45で売りますか？')
+  await choice(page, '売る').click()
   await expect(page.getByTestId('shop-gold')).toHaveText('65')
   await expect(page.getByTestId('sell-bronzeShard')).toBeHidden()
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('dialogue')).toBeHidden()
 

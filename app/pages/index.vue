@@ -22,7 +22,10 @@ const engine = useGameEngine(canvas, navigate)
     <TitleScreen v-if="store.state === 'title'" @start="engine.startNew" @continue="engine.continueSaved" />
     <PrologueScreen v-if="store.state === 'prologue'" @close="engine.play" />
     <PlayHud v-if="store.state === 'playing'" />
-    <DialoguePanel v-if="store.state === 'talking'" @choose="engine.choose" @buy="engine.buy" @sell="engine.sell" @speaking="engine.speaking" />
+    <DialoguePanel
+      v-if="store.state === 'talking'" @choose="engine.choose" @buy="engine.buy" @offer="engine.offerSale" @amount="engine.setSaleAmount" @forge="engine.offerForge"
+      @speaking="engine.speaking"
+    />
     <JournalScreen
       v-if="store.state === 'journal'" :draw-map="engine.drawMap" @close="engine.play" @page="engine.openJournal"
       @equip="engine.equip" @unequip="engine.unequip" @use="engine.use" @discard="engine.discard"

@@ -7,6 +7,7 @@ import type { PersonId } from '../../data/people'
 import { Simulation, type StepIntent } from '../../game/core/Simulation'
 import { Conversation, type Dialogue } from '../../game/systems/conversation'
 import { parseSave } from '../../game/systems/saveData'
+import { sellAll } from './trade'
 
 const DT = SIMULATION.fixedStep
 const IDLE: StepIntent = { x: 0, y: 0, sprint: false, guard: false, cameraYaw: 0 }
@@ -95,7 +96,7 @@ it('依頼、戦い、宝箱、報酬、買い物、装備を経て、強くな�
   expect(inventory.count('houndPelt')).toBe(5)
   expect(inventory.gold).toBeLessThan(ITEMS.wardenShield.price!)
   const shop = talk('merchant', '品物を売る')
-  for (const { id } of shop.view.shop!.entries) while (shop.sell(id)) continue
+  for (const { piece } of shop.view.shop!.entries) sellAll(shop, piece)
   expect(inventory.count('houndPelt')).toBe(0)
   leave()
 

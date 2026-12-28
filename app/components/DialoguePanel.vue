@@ -2,24 +2,49 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { DIALOGUE } from '~~/data/dialogue'
 import type { ItemId } from '~~/data/items'
+import type { Piece } from '~~/game/systems/gear'
 import { useTypewriter } from '~/composables/useTypewriter'
 import { useGameStore } from '~/stores/game'
 import { gamepadLabel } from '~/utils/gamepadLabel'
 
 const store = useGameStore()
-const emit = defineEmits<{ choose: [index: number], buy: [id: ItemId], sell: [id: ItemId], speaking: [active: boolean] }>()
+const emit = defineEmits<{
+  choose: [index: number], buy: [id: ItemId], offer: [piece: Piece], amount: [amount: number], forge: [row: number], speaking: [active: boolean]
+}>()
 const root = ref<HTMLElement | null>(null)
 const { letters, written, finished, write, revealAll } = useTypewriter(DIALOGUE.pace)
 const skipKey = computed(() => store.device === 'keyboardMouse' ? 'クリック / E' : gamepadLabel(store.device, 'confirm'))
 
+/** 店や鍛冶の板を出している間は、選択肢を縮めず、板の方を送れるようにする */
+const crowded = computed(() => store.dialogue !== null && (store.dialogue.shop !== null || store.dialogue.forge !== null))
+/** 売るか、鍛えるかの返事を待っている */
+const asking = computed(() => store.dialogue?.sale?.stage === 'confirm' || store.dialogue?.order != null)
+/** 初めに選んでおく項目。返事を待つ間は、押し続けて決めてしまわないよう「やめる」にする */
+const initial = computed(() => asking.value ? store.dialogue!.options.length - 1 : 0)
+/** 売る前か鍛える前の確認から戻ったときに、選び直す行 */
+const resume = ref<number | null>(null)
+
+function offer (piece: Piece, index: number): void {
+  resume.value = index
+  emit('offer', piece)
+}
+
+function forge (row: number): void {
+  resume.value = row
+  emit('forge', row)
+}
+
 /** マウスの位置。キーかコントローラーで操作したら忘れる */
 let pointer: { x: number, y: number } | null = null
+
+/** マウスで選べる項目。tabindex が -1 の、押すだけのボタンには選択を移さない */
+const SELECTABLE = 'button:enabled:not([tabindex="-1"])'
 
 /** 選んでいる項目は、常に1つにする。マウスで操作していればその下の項目を、そうでなければ最初の項目を選んでおく */
 async function keepSelection (): Promise<void> {
   await nextTick()
   if (!root.value || root.value.contains(document.activeElement)) return
-  const pointed = pointer && document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLElement>('button:enabled')
+  const pointed = pointer && document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLElement>(SELECTABLE)
   const item = pointed ?? root.value.querySelector<HTMLElement>('[data-default]')
   item?.focus({ preventScroll: pointed != null })
 }
@@ -27,7 +52,7 @@ async function keepSelection (): Promise<void> {
 /** マウスを動かしたら、その下の項目へ選択を移す。止まったマウスの下に項目が現れただけでは移さない */
 function point (event: MouseEvent): void {
   pointer = { x: event.clientX, y: event.clientY }
-  const item = (event.target as Element).closest<HTMLElement>('button:enabled')
+  const item = (event.target as Element).closest<HTMLElement>(SELECTABLE)
   if (item && item !== document.activeElement) item.focus({ preventScroll: true })
 }
 
@@ -55,6 +80,7 @@ function handleKey (event: KeyboardEvent): void {
 // 売り買いでは台詞が進まないので、書き出し直さない
 watch(() => store.dialogue && `${store.dialogue.speaker}/${store.dialogue.line}`, () => write([...store.dialogue?.text ?? '']), { immediate: true })
 watch([() => store.dialogue, finished], keepSelection)
+watch(() => store.dialogue?.shop?.side ?? (store.dialogue?.forge ? 'forge' : null), () => { resume.value = null })
 // 読点などで書き出しが止まる間や、早送りで選択肢が出たときは口を閉じる
 watch(() => !finished.value && written.value > 0 && !'、。…?!！？ '.includes(letters.value[written.value - 1]!),
   active => emit('speaking', active), { immediate: true })
@@ -76,18 +102,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
   >
     <!-- 項目のない所のクリックは、早送りとして受ける -->
     <div class="pointer-events-none flex w-full max-w-md flex-col justify-end gap-3 justify-self-end px-4 pt-4 *:pointer-events-auto sm:pr-8">
+      <SalePanel v-if="store.dialogue.sale" :sale="store.dialogue.sale" class="min-h-0 overflow-auto" @click.stop="keepSelection" @amount="emit('amount', $event)" />
       <ShopPanel
-        v-if="store.dialogue.shop" :shop="store.dialogue.shop" :gold="store.dialogue.gold" class="min-h-0 overflow-auto"
-        @click.stop="keepSelection" @buy="emit('buy', $event)" @sell="emit('sell', $event)"
+        v-else-if="store.dialogue.shop" :shop="store.dialogue.shop" :gold="store.dialogue.gold" :resume="resume"
+        @click.stop="keepSelection" @buy="emit('buy', $event)" @offer="offer"
+      />
+      <OrderPanel v-else-if="store.dialogue.order" :order="store.dialogue.order" :gold="store.dialogue.gold" class="min-h-0 overflow-auto" @click.stop="keepSelection" />
+      <ForgePanel
+        v-else-if="store.dialogue.forge" :entries="store.dialogue.forge" :gold="store.dialogue.gold" :resume="resume"
+        @click.stop="keepSelection" @forge="forge"
       />
       <ol
         v-if="finished" data-testid="options" class="grid gap-1 transition-opacity duration-300 sm:gap-1.5 starting:opacity-0"
-        :class="store.dialogue.shop ? 'shrink-0' : 'min-h-0 overflow-auto'" @click.stop="keepSelection"
+        :class="crowded ? 'shrink-0' : 'min-h-0 overflow-auto'" @click.stop="keepSelection"
       >
-        <li v-for="(label, index) in store.dialogue.options" :key="label">
+        <li v-for="(label, index) in store.dialogue.options" :key="`${store.dialogue.sale?.stage}/${label}`">
           <!-- 早送りのつもりの2度押しで、現れたばかりの項目を選ばない -->
           <button
-            type="button" :data-default="index === 0 || undefined" data-testid="option"
+            type="button" :data-default="index === initial || undefined" data-testid="option"
             class="group w-full cursor-pointer border-l-2 border-iron-500/60 bg-linear-to-r from-iron-950/85 to-iron-950/45 px-4 py-1 text-left transition-colors outline-none! sm:py-2 focus:border-ember focus:from-[#6b431d]/90 focus:text-white"
             @click="$event.detail < 2 && emit('choose', index)"
           >

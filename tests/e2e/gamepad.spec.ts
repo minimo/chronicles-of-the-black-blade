@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { ROUTINES } from '../../data/counties/grauen/routines'
 import { facing, placeSave } from './savedGame'
 
@@ -245,6 +245,49 @@ test('コントローラーからマウスへ持ち替えると、案内とマ�
   await expect.poll(() => page.evaluate(() => document.pointerLockElement?.tagName)).toBe('CANVAS')
 })
 
+test('コントローラーだけで、売る数を左右で選び、1つ戻りながら売れる', async ({ page }) => {
+  await placeSave(page, { ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 0, items: { ironSword: 1, kiteShield: 1, leatherArmor: 1, houndPelt: 4 }, obtainedItems: ['houndPelt'] })
+  await open(page, 'continue-1')
+  await connect(page, PS4, BUTTON.south)
+  await expect(page.getByTestId('continue-1')).toBeFocused()
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('hint')).toContainText('✕話す')
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('skip')).toBeFocused()
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('option').first()).toBeFocused()
+  const reach = async (target: Locator, button: number) => {
+    for (let i = 0; i < 8 && !await target.evaluate((element) => element === document.activeElement); i++) await tap(page, button)
+    await expect(target).toBeFocused()
+  }
+  await reach(page.getByTestId('option').filter({ hasText: '品物を売る' }), BUTTON.down)
+  await tap(page, BUTTON.south)
+  await reach(page.getByTestId('sell-houndPelt'), BUTTON.up)
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('option').first()).toBeFocused()
+  await tap(page, BUTTON.south)
+  const amount = page.getByTestId('sale-amount')
+  await expect(amount).toBeFocused()
+  await tap(page, BUTTON.right)
+  await tap(page, BUTTON.right)
+  await tap(page, BUTTON.left)
+  await expect(page.getByTestId('sale-question')).toHaveText('野犬の毛皮 2個を金貨16で売りますか？')
+  // 決定を続けて押しても、数量の欄では売れない
+  await tap(page, BUTTON.south)
+  await expect(amount).toBeFocused()
+  await tap(page, BUTTON.east)
+  await expect(page.getByTestId('sale')).toHaveAttribute('data-stage', 'way')
+  await expect(page.getByTestId('option').first()).toBeFocused()
+  await tap(page, BUTTON.south)
+  await tap(page, BUTTON.right)
+  await tap(page, BUTTON.down)
+  await expect(page.getByTestId('option').first()).toBeFocused()
+  await tap(page, BUTTON.south)
+  await expect(page.getByTestId('shop-gold')).toHaveText('16')
+  // 残りがあれば、同じ行が選ばれている
+  await expect(page.getByTestId('sell-houndPelt')).toBeFocused()
+})
+
 test('コントローラーだけで、会話、買い物、装備の変更ができる', async ({ page }) => {
   await placeSave(page, {
     ...facing(ROUTINES.merchant.stops[0]!, 2.2), gold: 200,
@@ -270,6 +313,10 @@ test('コントローラーだけで、会話、買い物、装備の変更が�
   for (let i = 0; i < 6 && !await shield.evaluate((element) => element === document.activeElement); i++) await tap(page, BUTTON.down)
   await tap(page, BUTTON.south)
   await expect(page.getByTestId('shop-gold')).toHaveText('20')
+  // ○では1つ前の選択肢へ戻り、もう1度押すと会話が閉じる
+  await tap(page, BUTTON.east)
+  await expect(page.getByTestId('shop')).toBeHidden()
+  await expect(shop).toBeVisible()
   await tap(page, BUTTON.east)
   await expect(page.getByTestId('dialogue')).toBeHidden()
 

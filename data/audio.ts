@@ -132,6 +132,8 @@ export const SOUNDS = {
   closeDoor: [{ cue: 'doorClose', gain: 0.4 }, { cue: 'latch', gain: 0.18, rate: 0.95, delay: 0.76 }],
   read: [{ cue: 'paper', gain: 0.3 }, { note: 147, gain: 0.25, delay: 0.12 }],
   trade: [{ cue: 'coin', gain: 0.4 }],
+  /** 鉄を三度打つ */
+  forge: [{ cue: 'anvil', gain: 0.5 }, { cue: 'anvil', gain: 0.42, rate: 1.05, delay: 0.32 }, { cue: 'anvil', gain: 0.55, rate: 0.97, delay: 0.64 }],
   equip: [{ cue: 'gear', gain: 0.45 }, { cue: 'leather', gain: 0.3, delay: 0.05 }],
   /** 袋から出し、地面へ落とす */
   discard: [{ cue: 'pelt', gain: 0.3 }, { cue: 'stepDirt', gain: 0.3, rate: 0.8, delay: 0.24 }],

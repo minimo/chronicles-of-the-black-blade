@@ -201,6 +201,34 @@ def silver_clasp():
     item.build()
 
 
+def iron_scrap():
+    """折れた剣の切っ先、曲がった帯金、千切れた板"""
+    item = Item('ironScrap', 14)
+    iron, rust = 0x5d5a58, 0x6b3a20
+
+    def plate(outline, thickness, place, at, color, bend=0.0):
+        """輪郭に厚みを付けた板。角が丸く見えないよう、面ごとに頂点を分ける"""
+        flat = [(x, y, bend * x * x) for x, y in outline]
+        low, high = [(x, y, z - thickness / 2) for x, y, z in flat], [(x, y, z + thickness / 2) for x, y, z in flat]
+        count = len(outline)
+        sides = [[low[k], low[(k + 1) % count], high[(k + 1) % count], high[k]] for k in range(count)]
+        vertices, faces = [], []
+        for polygon in (high, low[::-1], *sides):
+            faces.append(tuple(range(len(vertices), len(vertices) + len(polygon))))
+            vertices += polygon
+        item.add('metal', np.array(vertices) @ np.asarray(place).T + at, faces, color, uneven=0.55, spots=70)
+
+    # 切っ先は、中央の稜線を挟んだ2枚で厚みを見せる
+    for side in (-1, 1):
+        half = [(-0.085, 0.0), (-0.07, side * 0.012), (-0.082, side * 0.021), (0.05, side * 0.019), (0.105, 0.0)]
+        plate(half if side < 0 else half[::-1], 0.006, turn('Z', 18) @ turn('X', side * -9), (0.0, 0.018, 0.013), iron)
+    strip = [(-0.07, -0.011), (-0.03, -0.012), (0.03, -0.01), (0.062, -0.014), (0.07, 0.004), (0.058, 0.012), (0.0, 0.011), (-0.066, 0.012)]
+    plate(strip, 0.005, turn('Z', -38), (0.012, -0.03, 0.006), rust, bend=5.0)
+    shard = [(-0.036, -0.022), (-0.004, -0.031), (0.012, -0.018), (0.036, -0.012), (0.026, 0.016), (0.004, 0.012), (-0.012, 0.03), (-0.032, 0.012)]
+    plate(shard, 0.005, turn('Z', 70) @ turn('X', 12), (-0.062, -0.036, 0.011), 0x4b4643)
+    item.build()
+
+
 def potion():
     """横に倒れた小瓶"""
     item = Item('potion', 4)
@@ -306,7 +334,7 @@ def gold():
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-for make in (hound_pelt, hound_tail, silver_clasp, potion, wraith_ash, shimmer_drop, beast_fang, beast_horn, gold):
+for make in (hound_pelt, hound_tail, silver_clasp, potion, wraith_ash, shimmer_drop, beast_fang, beast_horn, gold, iron_scrap):
     make()
 bpy.ops.export_scene.gltf(filepath=output, export_format='GLB', export_animations=False, export_vertex_color='ACTIVE', export_yup=True, export_texcoords=False)
 print('built all', os.path.getsize(output) // 1024, 'KB')

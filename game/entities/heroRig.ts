@@ -7,7 +7,7 @@ import { PALETTE } from '../../data/rendering'
 import type { GameAssets } from '../rendering/AssetLibrary'
 import { createClothMaterial } from '../rendering/clothMaterial'
 import { patch } from '../rendering/shaderPatch'
-import type { Equipment } from '../systems/Inventory'
+import type { Outfit } from '../systems/Inventory'
 
 /** 装備を付ける場所。人物の骨に合わせて毎フレーム動かす */
 export interface HeroRig {
@@ -202,7 +202,7 @@ function createArmorDye (body: Object3D): (id: ItemId | null) => void {
 }
 
 /** 剣、鞘、盾、小瓶の見た目を付け、身に着けている物へ替える関数を返す。body は人物のモデル */
-export function attachEquipment (rig: HeroRig, assets: GameAssets, body: Object3D): (equipment: Equipment) => void {
+export function attachEquipment (rig: HeroRig, assets: GameAssets, body: Object3D): (outfit: Outfit) => void {
   const { cloth } = assets
   const leather = createClothMaterial(cloth, { color: PALETTE.leather, roughness: 0.62 })
   const brass = new MeshStandardMaterial({ color: PALETTE.brass, roughness: 0.42, metalness: 0.9 })

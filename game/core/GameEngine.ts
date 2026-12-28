@@ -30,6 +30,7 @@ import type { CombatEvent } from '../systems/combatEvents'
 import { Campfire, Conversation, Epilogue, type Dialogue } from '../systems/conversation'
 import type { Leaning } from '../systems/CosmicBalance'
 import { FollowCamera } from '../systems/FollowCamera'
+import type { Piece } from '../systems/gear'
 import type { Inventory } from '../systems/Inventory'
 import { rumbleFor } from '../systems/rumble'
 import { DEFAULT_NAME, toHeroName, withEquipment, type SaveSlot } from '../systems/saveData'
@@ -271,11 +272,26 @@ export class GameEngine {
   }
 
   buy (id: ItemId): void {
-    if (this.dialogue instanceof Conversation && this.dialogue.buy(id)) this.showDialogue()
+    this.deal((talk) => talk.buy(id))
   }
 
-  sell (id: ItemId): void {
-    if (this.dialogue instanceof Conversation && this.dialogue.sell(id)) this.showDialogue()
+  /** 売る物を選ぶ。売るかどうかは、会話の項目で決める */
+  offerSale (piece: Piece): void {
+    this.deal((talk) => talk.offerSale(piece))
+  }
+
+  setSaleAmount (amount: number): void {
+    this.deal((talk) => talk.setSaleAmount(amount))
+  }
+
+  /** 鍛える画面の、row 番目の武具を選ぶ。鍛えるかどうかは、会話の項目で決める */
+  offerForge (row: number): void {
+    this.deal((talk) => talk.offerForge(row))
+  }
+
+  /** 店や鍛冶の画面での操作。何かが変われば、画面へ伝える */
+  private deal (act: (talk: Conversation) => boolean): void {
+    if (this.dialogue instanceof Conversation && act(this.dialogue)) this.showDialogue()
   }
 
   setSpeaking (active: boolean): void {
@@ -341,12 +357,12 @@ export class GameEngine {
     this.keyboard.releaseLock()
   }
 
-  equip (id: ItemId): void {
-    this.changeGear((inventory) => inventory.equip(id))
+  equip (piece: Piece): void {
+    this.changeGear((inventory) => inventory.equip(piece))
   }
 
-  unequip (id: ItemId): void {
-    this.changeGear((inventory) => inventory.unequip(id))
+  unequip (piece: Piece): void {
+    this.changeGear((inventory) => inventory.unequip(piece))
   }
 
   /** 道具を使う。飲む間の隙を省けないよう、手帳を閉じ、ふだんと同じ動作で飲む。ユーザー操作の中で呼ぶ */
@@ -356,14 +372,14 @@ export class GameEngine {
     this.simulation.player.press('potion', PLAYER_COMBAT.potion.patience)
   }
 
-  discard (id: ItemId): void {
-    if (this.state === 'journal' && this.simulation.adventure.discard(id)) this.showJournal()
+  discard (piece: Piece): void {
+    if (this.state === 'journal' && this.simulation.adventure.discard(piece)) this.showJournal()
   }
 
   private changeGear (change: (inventory: Inventory) => boolean): void {
     const { inventory } = this.simulation.adventure
     if (this.state !== 'journal' || !change(inventory)) return
-    this.playerView.wear(inventory.equipment)
+    this.playerView.wear(inventory.outfit)
     this.handleCombatEvent({ type: 'equip', position: this.simulation.player.body.position })
     // 倒れて記録から再開しても、選んだ装備のままにする
     const data = this.store.load()
@@ -511,9 +527,10 @@ export class GameEngine {
     else this.events.emit('menuCommand', command)
   }
 
-  /** 序文、ポーズ、会話、手帳、初めて手に入れた物の詳細のうち、開いている画面を閉じる */
+  /** 序文、ポーズ、会話、手帳、初めて手に入れた物の詳細のうち、開いている画面を閉じる。会話で選択肢の先へ進んでいれば、1つ前へ戻るだけにする */
   closeOverlay (): void {
-    if (this.dialogue) this.leaveDialogue()
+    if (this.dialogue instanceof Conversation && this.dialogue.back()) this.showDialogue()
+    else if (this.dialogue) this.leaveDialogue()
     else this.play()
   }
 
@@ -574,7 +591,7 @@ export class GameEngine {
   /** 足が地面に着いたら、足元の地面に合わせて音と土煙を出す */
   private readonly handleFootfall = (footfall: Footfall): void => {
     const ground = this.world.groundAt(footfall.position)
-    const { armor } = this.simulation.adventure.inventory.equipment
+    const { armor } = this.simulation.adventure.inventory.outfit
     this.sound.step(footfall, ground, armor === null || armor === 'leatherArmor' ? 'leather' : 'mail')
     this.effects.step(footfall, ground)
     if (footfall.walker !== 'beast') return
@@ -718,7 +735,7 @@ export class GameEngine {
     // 刻文や結びを読んでいる間は寄らない
     this.camera.update(dt, pose.position, room !== null, this.dialogue instanceof Conversation)
 
-    this.playerView.wear(adventure.inventory.equipment)
+    this.playerView.wear(adventure.inventory.outfit)
     this.playerView.update(dt, pose)
     this.playerView.object.visible = this.camera.distanceTo(pose.position) > CAMERA.hideCharacterDistance
     const talking = this.state === 'talking'
