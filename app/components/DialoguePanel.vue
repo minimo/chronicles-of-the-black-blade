@@ -6,6 +6,7 @@ import type { Piece } from '~~/game/systems/gear'
 import { useTypewriter } from '~/composables/useTypewriter'
 import { useGameStore } from '~/stores/game'
 import { gamepadLabel } from '~/utils/gamepadLabel'
+import { toSentences } from '~/utils/sentences'
 
 const store = useGameStore()
 const emit = defineEmits<{
@@ -13,6 +14,7 @@ const emit = defineEmits<{
 }>()
 const root = ref<HTMLElement | null>(null)
 const { letters, written, finished, write, revealAll } = useTypewriter(DIALOGUE.pace)
+const sentences = computed(() => toSentences(letters.value.join('')))
 const skipKey = computed(() => store.device === 'keyboardMouse' ? 'クリック / E' : gamepadLabel(store.device, 'confirm'))
 
 /** 店や鍛冶の板を出している間は、選択肢を縮めず、板の方を送れるようにする */
@@ -138,13 +140,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
           <p class="text-xs text-parchment">{{ store.dialogue.role }}</p>
         </header>
         <!-- 書く前の文字も場所を取っておき、途中で行がずれないようにする。浮かび上がらせるのは現れるときだけで、台詞が替われば直ちに隠す -->
+        <!-- 折り返しは文の切れ目に入れ、1行に収まらない文だけを読点で折る。言葉の途中では折らない -->
         <p
           id="line" data-testid="dialogue-text" :data-finished="finished"
-          class="text-outlined min-h-[5.4em] text-lg leading-[1.8] text-balance whitespace-pre-line text-[#f3ead6] sm:text-[1.35rem]"
+          class="text-outlined min-h-[5.4em] text-lg leading-[1.8] whitespace-pre-line text-[#f3ead6] sm:text-[1.35rem]"
+        ><span v-for="(clauses, i) in sentences" :key="i" :class="{ 'inline-block': clauses[0]![0]!.char !== '\n' }"><span
+          v-for="(clause, k) in clauses" :key="k" :class="{ 'inline-block': clause[0]!.char !== '\n' }"
         ><span
-          v-for="(letter, index) in letters" :key="index"
-          :class="index < written ? 'transition-opacity duration-150' : 'opacity-0'"
-        >{{ letter }}</span></p>
+          v-for="{ char, order } in clause" :key="order" data-letter
+          :class="order < written ? 'transition-opacity duration-150' : 'opacity-0'"
+        >{{ char }}</span></span></span></p>
         <button
           v-if="!finished" type="button" data-default data-testid="skip"
           class="text-outlined absolute right-0 -bottom-5 cursor-pointer text-xs text-parchment outline-none!"

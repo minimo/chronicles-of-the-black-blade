@@ -211,7 +211,7 @@ test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後�
   const flash = text.evaluate((line) => new Promise<number>((resolve) => {
     const observer = new MutationObserver(() => {
       observer.disconnect()
-      requestAnimationFrame(() => resolve(Number(getComputedStyle(line.children[10]!).opacity)))
+      requestAnimationFrame(() => resolve(Number(getComputedStyle(line.querySelectorAll('[data-letter]')[10]!).opacity)))
     })
     observer.observe(line, { childList: true, characterData: true, subtree: true })
   }))
@@ -221,6 +221,17 @@ test('台詞は1文字ずつ現れて早送りでき、選択肢は台詞の後�
   await expect(text).toHaveText(topics[0]!.text)
   await page.mouse.click(300, 200)
   await expect(text).toHaveAttribute('data-finished', 'true')
+  // 2行にわたる台詞は、言葉の途中ではなく文の切れ目で折り返す
+  const lines = await text.evaluate((line) => {
+    const rows = new Map<number, string>()
+    for (const letter of line.querySelectorAll('[data-letter]')) {
+      const top = Math.round(letter.getBoundingClientRect().top)
+      rows.set(top, (rows.get(top) ?? '') + letter.textContent)
+    }
+    return [...rows.values()]
+  })
+  expect(lines.length).toBeGreaterThan(1)
+  for (const row of lines) expect(row).toMatch(/。$/)
   // マウスで早送りしても、選んでいる項目が光る。マウスを乗せると選択が移り、光るのは常に1つだけ
   const lit = () => options.evaluateAll((items) => {
     const colors = items.map((item) => getComputedStyle(item).borderLeftColor)
