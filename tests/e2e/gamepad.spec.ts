@@ -117,6 +117,10 @@ test('PS4 のコントローラーだけで、開始、移動、戦闘ができ�
   await expect(page.getByTestId('potion-key')).toHaveText('□')
   // 納刀中は L3 でも R1 でも走り出せる
   await expect(page.getByTestId('action-help')).toContainText('R1 / L3全力疾走')
+  // ボタンは絵で出し、R2、R1、L3 は形で見分けられる
+  await expect(page.getByTestId('action-help').locator('[data-shape="trigger"]')).toHaveText('R2')
+  await expect(page.getByTestId('action-help').locator('[data-shape="bumper"]')).toHaveText('R1')
+  await expect(page.getByTestId('action-help').locator('[data-shape="stick"]')).toHaveText('L3')
   for (const dash of [BUTTON.l3, BUTTON.r1]) {
     await tap(page, dash)
     await expect.poll(() => metric(page, 'speed')).toBeGreaterThan(6.5)
@@ -172,7 +176,13 @@ test('PS4 のコントローラーだけで、開始、移動、戦闘ができ�
 test('Xbox のコントローラーだけで、ポーズ画面の設定変更、再開、タイトルへの復帰ができる', async ({ page }) => {
   await open(page)
   await connect(page, XBOX, BUTTON.start)
-  await expect(page.getByTestId('control-guide')).toContainText('RT')
+  // 操作一覧のボタンは、すべて絵で出す
+  const guide = page.getByTestId('control-guide')
+  const glyphs = {
+    trigger: ['RT'], bumper: ['RB'], stick: ['LS', 'RS'], tilt: ['左スティック', '右スティック'], cross: ['十字キー上下'],
+    icon: ['View', 'Menu'], face: ['Y', 'Y', 'B', 'A', 'X', 'A']
+  }
+  for (const [shape, labels] of Object.entries(glyphs)) await expect(guide.locator(`[data-shape="${shape}"]`)).toHaveText(labels)
   await tap(page, BUTTON.start)
   await expect(page.getByTestId('title-screen')).toBeHidden()
   // 序文は、開始ボタンで飛ばせる

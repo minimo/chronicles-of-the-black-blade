@@ -52,8 +52,8 @@ const controls = computed(() => {
 <template>
   <dl data-testid="control-guide" class="grid grid-cols-[auto_1fr] items-baseline gap-x-5 gap-y-1.5 text-sm">
     <template v-for="[key, label] in controls" :key="label">
-      <dt class="text-ember">{{ key }}</dt>
-      <dd>{{ label }}</dd>
+      <dt class="text-ember"><KeyLabel :text="key" /></dt>
+      <dd class="text-balance">{{ label }}</dd>
     </template>
   </dl>
 </template>

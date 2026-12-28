@@ -64,7 +64,7 @@ const metrics = computed(() => {
       class="absolute inset-x-0 bottom-28 mx-auto flex w-fit items-baseline gap-3 border-y border-iron-500/50 bg-iron-950/75 px-6 py-2"
     >
       <template v-if="interactKey">
-        <span class="text-ember">{{ interactKey }}</span>
+        <KeyLabel :text="interactKey" class="text-ember" />
         <span>{{ store.snapshot.hint.label }}</span>
       </template>
       <span class="text-sm text-parchment-dim">{{ store.snapshot.hint.name }}</span>
@@ -74,7 +74,7 @@ const metrics = computed(() => {
       <SpellBar v-if="store.snapshot.magic" :magic="store.snapshot.magic" />
       <div class="flex items-baseline gap-5 border border-iron-500/50 bg-iron-950/70 px-4 py-2">
         <p class="flex items-baseline gap-3" :class="{ 'opacity-50': emptyPotion }">
-          <span v-if="potionKey" data-testid="potion-key" class="text-xs text-ember">{{ potionKey }}</span>
+          <KeyLabel v-if="potionKey" :text="potionKey" data-testid="potion-key" class="text-xs text-ember" />
           <span class="text-sm">ポーション</span>
           <span data-testid="potions" class="text-xl tabular-nums">{{ store.snapshot.potions }}</span>
         </p>

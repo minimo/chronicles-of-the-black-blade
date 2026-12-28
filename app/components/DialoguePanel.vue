@@ -154,7 +154,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKey))
           v-if="!finished" type="button" data-default data-testid="skip"
           class="text-outlined absolute right-0 -bottom-5 cursor-pointer text-xs text-parchment outline-none!"
         >
-          <span class="mr-1.5 text-ember">{{ skipKey }}</span>早送り
+          <KeyLabel :text="skipKey" class="mr-1.5 text-ember" />早送り
         </button>
       </div>
     </div>

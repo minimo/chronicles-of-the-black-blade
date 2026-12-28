@@ -102,7 +102,7 @@ watch(() => props.journal.items, (items, before) => {
     <section data-group aria-label="荷物" class="grid content-start gap-3">
       <h2 class="flex items-baseline gap-4 text-sm tracking-widest text-[#6b2412]">
         荷物
-        <span v-if="operable" data-testid="action-hint" class="text-xs tracking-normal"><span class="mr-2 font-bold">{{ confirmKey }}</span>操作を選ぶ</span>
+        <span v-if="operable" data-testid="action-hint" class="text-xs tracking-normal"><KeyLabel :text="confirmKey" class="mr-2 font-bold" />操作を選ぶ</span>
         <span data-testid="bag" class="ml-auto tabular-nums" :class="{ 'font-bold': empty === 0 }">{{ journal.items.length }} / {{ BAG_SLOTS }}</span>
       </h2>
       <ul class="bag-tray grid grid-cols-6 gap-1.5 p-2.5">

@@ -65,7 +65,7 @@ const items = computed<HelpItem[]>(() => {
       class="col-span-2 grid grid-cols-subgrid items-baseline transition-opacity"
       :class="{ 'opacity-40': !ready }"
     >
-      <dt class="text-right text-ember">{{ key }}</dt>
+      <dt class="text-right text-ember"><KeyLabel :text="key" /></dt>
       <dd>{{ label }}</dd>
     </div>
   </dl>

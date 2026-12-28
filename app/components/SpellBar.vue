@@ -33,11 +33,11 @@ const ICONS: Record<SpellId, string> = {
       </li>
     </ul>
     <p class="text-sm drop-shadow-[0_1px_2px_#000]" data-testid="spell-name">
-      <span class="mr-2 text-xs text-ember">{{ castKey }}</span>{{ SPELLS[magic.spell].name }}
+      <KeyLabel :text="castKey" class="mr-2 text-xs text-ember" />{{ SPELLS[magic.spell].name }}
     </p>
     <!-- キーボードでは、枠の数字が切り替えの案内になる -->
     <p v-if="store.device !== 'keyboardMouse'" class="text-xs drop-shadow-[0_1px_2px_#000]" data-testid="spell-switch">
-      <span class="mr-2 text-ember">十字キー左右</span>切り替え
+      <KeyLabel text="十字キー左右" class="mr-2" />切り替え
     </p>
   </div>
 </template>
