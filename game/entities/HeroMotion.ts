@@ -6,6 +6,7 @@ import { Inertia } from '../animation/Inertia'
 import { LadderClimb } from '../animation/LadderClimb'
 import { Locomotion } from '../animation/Locomotion'
 import type { MotionSet } from '../animation/MotionSet'
+import { PlantedStance } from '../animation/PlantedStance'
 import { Pose, type BoneMask } from '../animation/Pose'
 import { ShieldSweep } from '../animation/ShieldSweep'
 import type { Skeleton } from '../animation/Skeleton'
@@ -32,6 +33,7 @@ export class HeroMotion {
   private readonly upperBody: BoneMask
   private readonly shieldArm: BoneMask
   private readonly armedReady: Pose
+  private readonly armedStance: PlantedStance
   private readonly shieldPulled: Pose
   private readonly locomotion: Locomotion
   private readonly legs: Leg[]
@@ -79,6 +81,7 @@ export class HeroMotion {
       ...skeleton.chain(`${side}UpLeg`, `${side}Leg`, `${side}Foot`), toe: motions.indexOf(`${side}ToeBase`)
     }))
     this.locomotion = new Locomotion(motions, skeleton, this.legs.map((leg) => ({ ...leg, pivot: 0 })), ANIMATION)
+    this.armedStance = new PlantedStance(skeleton, this.legs, this.armedReady, ANIMATION.armedIdle.footOffsets)
     this.guardWalk = new DirectionalWalk(motions, skeleton, this.legs, ANIMATION.guardWalk)
     this.guardStep = new StanceStep(skeleton, this.legs, ANIMATION.guardStep)
     this.guardTurn = new StanceTurn(skeleton, this.legs, ANIMATION.guardTurn)
@@ -281,7 +284,7 @@ export class HeroMotion {
       // 抜刀していれば、足だけで踏ん張り、上半身は構えを保つ
       if (armed) pose.blend(motions.sample('armedIdle', this.armedTime, layer), 1, this.upperBody)
     } else {
-      if (armed) this.locomotion.sample(dt, ANIMATION.gaits.armed, pose, this.armedTime)
+      if (armed) this.locomotion.sample(dt, ANIMATION.gaits.armed, pose, this.armedTime, this.armedStance)
       else this.locomotion.sample(dt, ANIMATION.gaits.free, pose)
       const { weight, duration } = ANIMATION.landing.absorb
       if (this.absorbing < duration) {

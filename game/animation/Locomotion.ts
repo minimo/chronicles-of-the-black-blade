@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import { clamp, damp, lerp } from '../core/math'
 import type { MotionSet } from './MotionSet'
+import type { PlantedStance } from './PlantedStance'
 import { Pose } from './Pose'
 import type { Chain, Skeleton } from './Skeleton'
 
@@ -74,11 +75,13 @@ export class Locomotion {
   }
 
   /** 足が滑らないよう、歩幅を実際に進んでいる速さに合わせる。idleTime は立ち姿の時刻 */
-  sample (dt: number, gaits: readonly Gait[], out: Pose, idleTime = this.idleTime): Pose {
+  sample (dt: number, gaits: readonly Gait[], out: Pose, idleTime = this.idleTime, stance?: PlantedStance): Pose {
     const { layer, settings: { stride } } = this
     const { lower, upper, weight, cadence } = blendGaits(gaits, this.speed)
     this.phase = (this.phase + cadence * dt) % 1
     const lowerLength = this.sampleGait(lower.clip, idleTime, out)
+    // 足を置き直すのは立ち姿だけ。歩行の足運びと混ぜてから補正すると、踏み出した足が戻ってしまう
+    if (lowerLength === 0 && weight < 1) stance?.apply(out)
     const length = lerp(lowerLength, this.sampleGait(upper.clip, idleTime, layer), weight)
     out.blend(layer, weight)
     // 立ち姿の足の開きは歩幅ではない。立ち姿が混ざる分だけ補正を弱め、止まれば何もしない

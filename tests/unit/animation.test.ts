@@ -167,7 +167,7 @@ describe('体の形', () => {
 })
 
 describe('立ち止まった姿', () => {
-  it('走って止まった後、足が震えず、演技どおりの足の開きに戻る', async () => {
+  it('走って止まった後、足が震えず、抜刀した構えの足幅に戻る', async () => {
     const sim = await Simulation.create(() => {})
     const skeleton = new Skeleton(hero)
     const motion = new HeroMotion(hero, skeleton)
@@ -193,10 +193,12 @@ describe('立ち止まった姿', () => {
       previous[i]!.copy(skeleton.positions[foot]!)
     }))
     expect(moved).toBeLessThan(0.002)
-    const spread = Math.abs(previous[0]!.z - previous[1]!.z)
     skeleton.update(hero.sample('armedIdle', 0, new Pose(hero.bones.length)))
-    const acted = Math.abs(skeleton.positions[feet[0]!]!.z - skeleton.positions[feet[1]!]!.z)
-    expect(spread).toBeCloseTo(acted, 1)
+    feet.forEach((foot, i) => {
+      const target = skeleton.positions[foot]!.clone()
+      target.z += HERO_ANIMATION.armedIdle.footOffsets[i]!
+      expect(previous[i]!.distanceTo(target)).toBeLessThan(0.001)
+    })
     sim.dispose()
   })
 })
@@ -207,7 +209,9 @@ describe('抜刀して立つ姿', () => {
     position: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0, yawRate: 0, verticalSpeed: 0, grounded: true,
     action: 'move', actionTime: 0, attack: 'light1', spell: 'bolt', gesture: 'touch', armed: true, inCombat: false, wantsMove: false, moveAngle: 0
   }
-  const rest = hero.sample('armedIdle', 0, new Pose(hero.bones.length))
+  const reference = new HeroMotion(hero, new Skeleton(hero))
+  reference.update(0, standing)
+  const rest = reference.pose
 
   /** seconds 秒立ち続け、inCombat の間だけ戦闘中にする。毎コマの姿勢を check に渡す */
   function stand (seconds: number, inCombat: (time: number) => boolean, check: (pose: Pose, time: number) => void): void {
@@ -219,7 +223,54 @@ describe('抜刀して立つ姿', () => {
   }
 
   it('静かな構えの区間は、終わりが始まりの姿勢につながる', () => {
-    expect(largestTurn(rest, hero.sample('armedIdle', calm, new Pose(hero.bones.length)))).toBeLessThan(0.01)
+    const motion = new HeroMotion(hero, new Skeleton(hero))
+    motion.update(calm, standing)
+    expect(largestTurn(rest, motion.pose)).toBeLessThan(0.01)
+  })
+
+  it('見回しや剣を眺める間も、両足を置いたまま膝がつま先の側へ曲がる', () => {
+    const skeleton = new Skeleton(hero)
+    skeleton.update(rest)
+    const legs = ['Left', 'Right'].map((side) => {
+      const { upper, lower, end } = skeleton.chain(side + 'UpLeg', side + 'Leg', side + 'Foot')
+      const toe = hero.indexOf(side + 'ToeBase')
+      const at = skeleton.positions
+      return { upper, lower, end, toe, ankle: at[end]!.clone(), tip: at[toe]!.clone() }
+    })
+    let leastFlex = Math.PI
+    let leastForward = Infinity
+    let drift = 0
+    stand(hero.clip('armedIdle').duration, () => false, (pose) => {
+      skeleton.update(pose)
+      const at = skeleton.positions
+      for (const { upper, lower, end, toe, ankle, tip } of legs) {
+        const thigh = at[lower]!.clone().sub(at[upper]!)
+        const shin = at[end]!.clone().sub(at[lower]!)
+        leastFlex = Math.min(leastFlex, thigh.angleTo(shin))
+        // 角度だけでは逆向きの膝も通る。股関節と足首の中点から、靴の前方への張り出しを測る
+        const middle = at[upper]!.clone().lerp(at[end]!, 0.5)
+        const forward = at[toe]!.clone().sub(at[end]!).setY(0).normalize()
+        leastForward = Math.min(leastForward, at[lower]!.clone().sub(middle).dot(forward))
+        drift = Math.max(drift, ankle.distanceTo(at[end]!), tip.distanceTo(at[toe]!))
+      }
+    })
+    expect(leastFlex).toBeGreaterThan(Math.PI / 6)
+    expect(leastForward).toBeGreaterThan(0.08)
+    expect(drift).toBeLessThan(0.001)
+  })
+
+  it('足幅を直しても腰と上体、剣と盾を持つ手は元の演技からずれない', () => {
+    const source = new Pose(hero.bones.length)
+    const raw = new Skeleton(hero)
+    const shown = new Skeleton(hero)
+    const bones = ['Hips', 'Head', 'LeftHand', 'RightHand'].map((name) => hero.indexOf(name))
+    let error = 0
+    stand(hero.clip('armedIdle').duration, () => false, (pose, time) => {
+      raw.update(hero.sample('armedIdle', time + DT, source))
+      shown.update(pose)
+      for (const bone of bones) error = Math.max(error, shown.positions[bone]!.distanceTo(raw.positions[bone]!))
+    })
+    expect(error).toBeLessThan(1e-5)
   })
 
   it('戦闘中は、立ち続けても見回したり剣を眺めたりしない', () => {
