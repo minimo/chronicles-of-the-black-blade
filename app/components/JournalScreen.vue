@@ -55,7 +55,7 @@ watch(() => store.journal?.page, () => {
     <div class="panel-leather grid h-full max-h-[52rem] w-full max-w-5xl grid-rows-[auto_minmax(0,1fr)] gap-4 p-5 sm:p-7">
       <header class="flex flex-wrap items-center gap-x-2 gap-y-3">
         <nav class="flex items-center gap-1" aria-label="頁">
-          <ButtonGlyph :label="tabKeys.previous" data-testid="tab-previous" class="sm:mr-1" :class="{ invisible: !tabKeys.shown }" />
+          <ButtonGlyph :label="tabKeys.previous" shape="bumper" data-testid="tab-previous" class="sm:mr-1" :class="{ invisible: !tabKeys.shown }" />
           <button
             v-for="{ id, label } in PAGES" :key="id" type="button" :data-testid="`tab-${id}`" :aria-current="id === store.journal.page ? 'page' : undefined"
             class="cursor-pointer border-b-2 px-1 py-2 tracking-widest max-sm:text-sm whitespace-nowrap transition-colors sm:px-5 hover:text-white focus-visible:outline-1 focus-visible:outline-ember"
@@ -64,7 +64,7 @@ watch(() => store.journal?.page, () => {
           >
             {{ label }}
           </button>
-          <ButtonGlyph :label="tabKeys.next" data-testid="tab-next" class="sm:ml-1" :class="{ invisible: !tabKeys.shown }" />
+          <ButtonGlyph :label="tabKeys.next" shape="bumper" data-testid="tab-next" class="sm:ml-1" :class="{ invisible: !tabKeys.shown }" />
         </nav>
         <button
           type="button" data-close data-testid="close-journal" class="ml-auto cursor-pointer px-3 py-2 text-sm text-parchment-dim hover:text-white focus-visible:outline-1 focus-visible:outline-ember"

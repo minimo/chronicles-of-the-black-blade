@@ -90,7 +90,8 @@ async function askName (): Promise<void> {
       <p v-if="store.ready && store.device === 'keyboardMouse'" class="text-xs text-parchment-dim">
         PS4 / Xbox のコントローラーは、つないでボタンを押すと使えます
       </p>
-      <ControlGuide class="sm:grid-cols-[auto_1fr_auto_1fr] lg:grid-cols-[auto_1fr_auto_1fr_auto_1fr] [@media(max-height:46rem)]:text-xs" />
+      <!-- 低い画面では、一覧が下へはみ出さないよう、絵と行間を詰める -->
+      <ControlGuide class="sm:grid-cols-[auto_1fr_auto_1fr] lg:grid-cols-[auto_1fr_auto_1fr_auto_1fr] [@media(max-height:46rem)]:text-xs [@media(max-height:42rem)]:gap-y-1 [@media(max-height:42rem)]:[&_[data-shape]]:[zoom:.8]" />
     </div>
   </section>
 </template>

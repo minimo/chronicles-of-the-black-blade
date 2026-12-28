@@ -11,7 +11,7 @@ const KEYBOARD_CONTROLS = [
   ['マウス', 'カメラ旋回'],
   ['ホイール', 'カメラ距離'],
   ['左クリック', '攻撃 (連続で3段)'],
-  ['移動 + 左クリック', '跳躍攻撃 (納刀中)'],
+  ['W A S D + 左クリック', '跳躍攻撃 (納刀中)'],
   ['Q', '強攻撃'],
   ['右クリック', 'ガード (直前なら弾く)'],
   ['Shift', '回避'],
@@ -34,7 +34,7 @@ const controls = computed(() => {
     ['右スティック', 'カメラ旋回'],
     ['十字キー上下', 'カメラ距離'],
     [label('drawOrAttack'), '抜刀、攻撃 (3段)'],
-    [`移動 + ${label('drawOrAttack')}`, '跳躍攻撃 (納刀中)'],
+    [`左スティック + ${label('drawOrAttack')}`, '跳躍攻撃 (納刀中)'],
     [label('heavy'), '強攻撃'],
     [label('guard'), 'ガード (直前なら弾く)'],
     [label('interactOrDodge'), '回避、話す、調べる、拾う'],
@@ -53,7 +53,8 @@ const controls = computed(() => {
   <dl data-testid="control-guide" class="grid grid-cols-[auto_1fr] items-baseline gap-x-5 gap-y-1.5 text-sm">
     <template v-for="[key, label] in controls" :key="label">
       <dt class="text-ember"><KeyLabel :text="key" /></dt>
-      <dd class="text-balance">{{ label }}</dd>
+      <!-- 言葉の途中ではなく、読点か空白で折る -->
+      <dd class="text-balance break-keep">{{ label }}</dd>
     </template>
   </dl>
 </template>

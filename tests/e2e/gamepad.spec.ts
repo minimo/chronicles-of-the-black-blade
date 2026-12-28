@@ -88,8 +88,19 @@ async function connect (page: Page, id: string, button: number): Promise<void> {
 const text = (page: Page, name: string) => page.locator(`[data-metric="${name}"]`).textContent()
 const metric = async (page: Page, name: string) => Number(await text(page, name))
 
+/** 操作一覧に出ている絵を、形ごとに確かめる */
+async function expectGlyphs (page: Page, glyphs: Record<string, string[]>): Promise<void> {
+  const guide = page.getByTestId('control-guide')
+  for (const [shape, labels] of Object.entries(glyphs)) await expect(guide.locator(`[data-shape="${shape}"]`)).toHaveText(labels)
+}
+
 test('PS4 のコントローラーだけで、開始、移動、戦闘ができる', async ({ page }) => {
   await open(page)
+  // つなぐ前は、キーとマウスの絵が出ている
+  await expectGlyphs(page, {
+    wasd: ['WASD', 'WASD'], pointer: ['マウス'], mouse: ['ホイール', '左クリック', '左クリック', '右クリック', '中クリック'],
+    key: ['Q', 'Shift', 'E', 'X', 'R', 'Ctrl', 'C', 'I', 'M', 'Esc', 'L'], face: []
+  })
   await connect(page, PS4, BUTTON.south)
   // 最初のボタンは持ち替えの合図。案内が切り替わり、開始ボタンが選ばれる
   await expect(page.getByTestId('control-guide')).toContainText('OPTIONS')
@@ -141,7 +152,7 @@ test('PS4 のコントローラーだけで、開始、移動、戦闘ができ�
   // △は抜刀、もう一度で攻撃。○は強攻撃。右上の案内も、構えているかどうかで切り替わる
   const help = page.getByTestId('action-help')
   await expect(help).toContainText('△抜刀')
-  await expect(help).toContainText('移動 + △跳躍攻撃')
+  await expect(help).toContainText('左スティック + △跳躍攻撃')
   await expect(help).not.toContainText('納刀')
   await tap(page, BUTTON.north)
   await expect.poll(() => text(page, 'armed')).toBe('true')
@@ -177,12 +188,10 @@ test('Xbox のコントローラーだけで、ポーズ画面の設定変更、
   await open(page)
   await connect(page, XBOX, BUTTON.start)
   // 操作一覧のボタンは、すべて絵で出す
-  const guide = page.getByTestId('control-guide')
-  const glyphs = {
-    trigger: ['RT'], bumper: ['RB'], stick: ['LS', 'RS'], tilt: ['左スティック', '右スティック'], cross: ['十字キー上下'],
+  await expectGlyphs(page, {
+    trigger: ['RT'], bumper: ['RB'], stick: ['LS', 'RS'], tilt: ['左スティック', '右スティック', '左スティック'], cross: ['十字キー上下'],
     icon: ['View', 'Menu'], face: ['Y', 'Y', 'B', 'A', 'X', 'A']
-  }
-  for (const [shape, labels] of Object.entries(glyphs)) await expect(guide.locator(`[data-shape="${shape}"]`)).toHaveText(labels)
+  })
   await tap(page, BUTTON.start)
   await expect(page.getByTestId('title-screen')).toBeHidden()
   // 序文は、開始ボタンで飛ばせる

@@ -32,7 +32,7 @@ const items = computed<HelpItem[]>(() => {
   } else {
     // コントローラーは抜くだけで止まり、マウスはそのまま斬りかかる
     list.push(item(strike, gamepad ? '抜刀' : '抜刀して攻撃'))
-    list.push(item(`移動 + ${strike}`, '跳躍攻撃', stamina >= ATTACKS.leap.stamina))
+    list.push(item(`${gamepad ? '左スティック' : 'W A S D'} + ${strike}`, '跳躍攻撃', stamina >= ATTACKS.leap.stamina))
   }
   if (hasSword) list.push(item(keyOf('heavy', 'Q'), '強攻撃', stamina >= ATTACKS.heavy.stamina))
   if (hasShield) list.push(item(keyOf('guard', '右クリック'), 'ガード'))
