@@ -246,15 +246,15 @@ export class Simulation {
   }
 
   /**
-   * 手の届く落とし物があっても、襲ってくる敵が近ければ、interactOrDodge を回避のままにするか。
-   * 落とし物は戦いのさなかに足元へ増えるので、拾う操作を優先すると、群れと戦う間に避けられなくなる
+   * 手の届く物があっても、interactOrDodge を回避のままにするか。荷物に入らない落とし物は、押しても足元に残り続けるので、
+   * 襲ってくる敵が近ければ回避にする。そうしないと、その場では拾えも避けられもしなくなる
    */
   get dodgeFirst (): boolean {
-    return this.reachable?.spot.kind === 'item' && this.near(INTERACTION.wary).some(({ threatening }) => threatening)
+    return this.reachable?.spot.refused === true && this.near(INTERACTION.wary).some(({ threatening }) => threatening)
   }
 
   /**
-   * 手が空いていれば、敵に追われていても、目の前の物を回避より優先する。落とし物だけは、敵が近ければ回避を優先する。
+   * 手が空いていれば、敵に追われていても、目の前の物を回避より優先する。
    * 調べるために納刀している間と、手を伸ばしている間も含め、続けて押したときに回避で中断しないようにする
    */
   private interactOrDodge (): GameAction {

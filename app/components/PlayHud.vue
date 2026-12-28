@@ -11,7 +11,7 @@ const potionKey = computed(() => {
   if (store.device === 'keyboardMouse') return 'R'
   return store.snapshot?.armed ? null : gamepadLabel(store.device, 'sheatheOrPotion')
 })
-/** コントローラーでは、敵が迫っている間、同じボタンが回避になるため、落とし物の名前だけを出す */
+/** コントローラーでは、敵が迫っている間、荷物に入らない落とし物の上で同じボタンが回避になるため、名前だけを出す */
 const interactKey = computed(() => {
   if (store.device === 'keyboardMouse') return 'E'
   return store.snapshot?.hint?.dodgeFirst ? null : gamepadLabel(store.device, 'interactOrDodge')

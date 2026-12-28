@@ -109,7 +109,7 @@ export interface PlaySnapshot {
   gold: number
   /** -100 (法) から 100 (混沌)。黒の剣を手に入れるまでは null で、画面に出さない */
   balance: number | null
-  /** 手の届く物に対してできること。出ている間、interactOrDodge は回避にならない。敵が迫っていて dodgeFirst なら、回避のまま */
+  /** 手の届く物に対してできること。出ている間、interactOrDodge は回避にならない。荷物に入らない落とし物で、敵が迫っていて dodgeFirst なら、回避のまま */
   hint: { label: string, name: string, dodgeFirst: boolean } | null
   armed: boolean
   /** 剣と盾を身に着けているか */

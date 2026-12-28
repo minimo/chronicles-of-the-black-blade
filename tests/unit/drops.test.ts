@@ -137,29 +137,38 @@ describe('敵が落とした物', () => {
     expect(sim.reachable?.spot.kind).toBe('chest')
   })
 
-  it('コントローラーの回避ボタンは、敵が迫っていれば回避のままで、落ち着けば拾う。E ならいつでも拾える', () => {
+  it('コントローラーの回避と同じボタンでも、敵が迫っている間に拾える。荷物に入らない物の上でだけ、回避になる', () => {
+    const { inventory } = sim.adventure
     const foe = sim.enemies[0]!
     place(FIELD.x, FIELD.z)
-    lay([['potion', 0.3], ['gold', 0.6]])
+    lay([['potion', 0.3], ['gold', 0.6], ['potion', 0.9]])
     place(FIELD.x, FIELD.z + INTERACTION.wary - 2, Math.PI, foe)
     for (let i = 0; i < 120 && !foe.threatening; i++) run(DT, {}, false)
     expect(foe.threatening).toBe(true)
-    expect(hint()).toMatchObject({ name: '赤い薬', dodgeFirst: true })
-    sim.press('interact')
+    for (const [name, left] of [['赤い薬', ['gold', 'potion']], ['金貨', ['potion']]] as const) {
+      expect(hint()).toMatchObject({ name, dodgeFirst: false })
+      sim.press('interactOrDodge')
+      run(DT * 2, {}, false)
+      expect([sim.player.action, lying()]).toEqual(['move', left])
+    }
+
+    inventory.add('potion', STACK_LIMITS.potion)
     run(DT, {}, false)
-    expect(lying()).toEqual(['gold'])
+    expect(hint()).toMatchObject({ name: '赤い薬', dodgeFirst: true })
     sim.press('interactOrDodge')
     run(DT, {}, false)
-    expect([sim.player.action, lying()]).toEqual(['dodge', ['gold']])
+    expect([sim.player.action, lying()]).toEqual(['dodge', ['potion']])
 
+    // 敵がいなければ、入らないことを知らせる
     foe.banish()
     run(1.5)
     place(FIELD.x, FIELD.z)
     run(0.1)
-    expect(hint()).toMatchObject({ name: '金貨', dodgeFirst: false })
+    expect(hint()).toMatchObject({ name: '赤い薬', dodgeFirst: false })
+    events.length = 0
     sim.press('interactOrDodge')
     run(0.1)
-    expect([sim.player.action, lying()]).toEqual(['move', []])
+    expect([sim.player.action, events.map(({ type }) => type)]).toEqual(['move', ['bagFull']])
   })
 
   it('会話の間は、落ちる途中で止まる', () => {
