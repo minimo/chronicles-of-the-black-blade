@@ -4,8 +4,10 @@ import { PLAYER_COMBAT, ATTACKS, type AttackId } from '../../data/combat'
 import { Simulation } from '../../game/core/Simulation'
 import { AdventurerView } from '../../game/entities/AdventurerView'
 import { ClothCape } from '../../game/entities/ClothCape'
+import { SWORD_GRIP } from '../../game/entities/heroRig'
 import type { PlayerPose } from '../../game/entities/Player'
 import { Skeleton } from '../../game/animation/Skeleton'
+import { sampleAdvance, sampleAttack } from '../../game/systems/attackMotion'
 import { loadMotions } from './loadMotions'
 
 const DT = 1 / 60
@@ -44,6 +46,69 @@ it('剣を抜くときも斬るときも、両肩の防具が上腕と一緒に�
       expect(rig.rightArm.scale.x).toBe(-1)
     })
   }
+})
+
+describe('三連撃のつなぎ', () => {
+  function combo (fps: number, delay: number, check: (view: AdventurerView, state: PlayerPose) => void): void {
+    const view = new AdventurerView(motions)
+    const state: PlayerPose = { ...STANDING, armed: true, inCombat: true }
+    const dt = 1 / fps
+    for (let i = 0; i < fps; i++) view.update(dt, state)
+    state.action = 'attack'
+    for (const attack of ['light1', 'light2', 'light3'] as const) {
+      const { next, comboFrom, duration } = ATTACKS[attack]
+      const end = next ? comboFrom + delay : duration
+      const start = state.position.z
+      state.attack = attack
+      for (let time = 0; time < end - 1e-6; time += dt * PLAYER_COMBAT.attackSpeed) {
+        state.position = { x: 0, y: 0, z: start + sampleAdvance(attack, time) }
+        state.actionTime = time
+        view.update(dt, state)
+        check(view, state)
+      }
+    }
+    view.dispose()
+  }
+
+  it('最速でつなぐと右足を浮かせて踏み替え、踏み切りで左足や盾が飛ばない', () => {
+    let lift = 0
+    const left = new Vector3()
+    const shield = new Vector3()
+    combo(60, 0, (view, { attack, actionTime, position }) => {
+      const { skeleton } = view as unknown as { skeleton: Skeleton }
+      const foot = skeleton.positions[motions.indexOf('LeftToeBase')]!.clone().add(position)
+      const plate = view.rig.shield.position.clone().add(position)
+      if (attack === 'light1' && actionTime > 0 && actionTime < ATTACKS.light1.activeFrom) {
+        expect(foot.distanceTo(left)).toBeLessThan(0.2)
+        expect(plate.distanceTo(shield)).toBeLessThan(0.24)
+      }
+      if (attack === 'light2' && actionTime < ATTACKS.light2.activeFrom) {
+        lift = Math.max(lift, skeleton.positions[motions.indexOf('RightToeBase')]!.y)
+        expect(foot.y).toBeLessThan(0.08)
+      }
+      if (attack === 'light3' && actionTime < ATTACKS.light3.activeFrom) {
+        expect(foot.distanceTo(left)).toBeLessThan(0.3)
+        expect(plate.distanceTo(shield)).toBeLessThan(0.38)
+      }
+      left.copy(foot)
+      shield.copy(plate)
+    })
+    expect(lift).toBeGreaterThan(0.12)
+  })
+
+  it.each([30, 60, 120])('%i fps で、最速でも遅らせても三段とも切っ先が判定の軌道を通る', (fps) => {
+    const { bladeTo } = PLAYER_COMBAT.sword
+    for (const delay of [0, 0.24]) {
+      combo(fps, delay, ({ rig }, { attack, actionTime }) => {
+        const { activeFrom, activeTo } = ATTACKS[attack]
+        if (actionTime < activeFrom || actionTime > activeTo) return
+        const { grip, blade } = sampleAttack(attack, actionTime)
+        const tip = new Vector3(...grip).addScaledVector(new Vector3(...blade), bladeTo)
+        const shown = new Vector3(0, SWORD_GRIP - bladeTo, 0).applyQuaternion(rig.sword.quaternion).add(rig.sword.position)
+        expect(shown.distanceTo(tip)).toBeLessThan(0.03)
+      })
+    }
+  })
 })
 
 describe('手に持った盾', () => {

@@ -125,7 +125,8 @@ describe('攻撃データ', () => {
   })
 
   it.each(ATTACK_IDS)('%s は、直前の姿勢とのつなぎを判定が出る前に終える', (id) => {
-    expect(HERO_ANIMATION.blend.attack).toBeLessThan(elapsed(ATTACKS[id].activeFrom))
+    const duration = id === 'light3' ? HERO_ANIMATION.combo.spinBlend : HERO_ANIMATION.blend.attack
+    expect(duration).toBeLessThan(elapsed(ATTACKS[id].activeFrom))
   })
 
   it.each(ATTACK_IDS)('%s の切っ先は判定中に急に飛ばず、広い範囲を通る', (id) => {

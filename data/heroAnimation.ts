@@ -80,6 +80,15 @@ export const HERO_ANIMATION = {
   /** 切り替えの直前の勢いとして引き継ぐ、関節の速さの上限 (rad/s) */
   maxCarrySpeed: 9,
 
+  /** 三連撃。予備動作の時刻は演技の秒数、つなぎは実時間、足の高さは m */
+  combo: {
+    firstLead: 0.055, stepLift: 0.1,
+    spinBlend: 0.18, spinStartSpeed: 0.35, spinAccelerateAt: 0.08,
+    /** 剣の返り道から盾を引く。薙ぎ払いから借りる姿勢の時刻と、左腕の骨ごとの割合 */
+    shieldPull: { clip: 'heavy', time: 0.67 },
+    shieldArm: { LeftShoulder: 0.25, LeftArm: 0.45, LeftForeArm: 0.8, LeftHand: 0.8 }
+  },
+
   /** 歩きながら抜刀や薬を飲むとき、上半身の骨ごとに演技へ従う割合 */
   upperBody: {
     Spine02: 0.35, Spine01: 0.6, Spine: 0.85, neck: 0.8, Head: 0.8,

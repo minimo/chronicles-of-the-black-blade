@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three'
+import { ATTACKS, type AttackId } from '../../data/combat'
 import { HERO_ANIMATION as ANIMATION } from '../../data/heroAnimation'
 import { DirectionalWalk, type Leg } from '../animation/DirectionalWalk'
 import { Inertia } from '../animation/Inertia'
@@ -22,13 +23,16 @@ const GUARD_STAND = 'guard/stand'
 
 /**
  * 主人公の行動に合う演技を選び、つなぎ目のない1つの姿勢にまとめる。
- * 攻撃と回避は行動の経過時間をそのまま演技の時刻に使うため、当たり判定とずれない。
+ * 攻撃の判定中と回避は行動の経過時間をそのまま演技の時刻に使う。
  */
 export class HeroMotion {
   readonly pose: Pose
   private readonly inertia: Inertia
   private readonly layer: Pose
   private readonly upperBody: BoneMask
+  private readonly shieldArm: BoneMask
+  private readonly armedReady: Pose
+  private readonly shieldPulled: Pose
   private readonly locomotion: Locomotion
   private readonly legs: Leg[]
   private readonly guardWalk: DirectionalWalk
@@ -67,6 +71,10 @@ export class HeroMotion {
     this.layer = new Pose(count)
     this.inertia = new Inertia(count)
     this.upperBody = skeleton.mask(ANIMATION.upperBody)
+    const { shieldArm, shieldPull } = ANIMATION.combo
+    this.shieldArm = skeleton.mask(shieldArm)
+    this.armedReady = motions.sample('armedIdle', 0, new Pose(count))
+    this.shieldPulled = motions.sample(shieldPull.clip, shieldPull.time, new Pose(count))
     this.legs = ['Left', 'Right'].map((side) => ({
       ...skeleton.chain(`${side}UpLeg`, `${side}Leg`, `${side}Foot`), toe: motions.indexOf(`${side}ToeBase`)
     }))
@@ -106,7 +114,7 @@ export class HeroMotion {
     this.lastActionTime = state.actionTime
     this.inertia.apply(this.pose, dt)
     if (key !== GUARD_STAND) this.guardTurn.cancel()
-    const placed = this.guardStep.apply(dt, this.pose, this.guardStance, turned) ||
+    const placed = this.liftComboFoot(state) || this.guardStep.apply(dt, this.pose, this.guardStance, turned) ||
       (key === GUARD_STAND && this.guardTurn.apply(dt, this.pose, turned))
     if (placed) this.inertia.correct(this.pose)
   }
@@ -142,7 +150,10 @@ export class HeroMotion {
   private transition (state: PlayerPose): { key: string, duration: number } {
     const { blend } = ANIMATION
     const { action, armed } = state
-    if (action === 'attack') return { key: `attack/${state.attack}`, duration: blend.attack }
+    if (action === 'attack') {
+      const duration = state.attack === 'light3' ? ANIMATION.combo.spinBlend : blend.attack
+      return { key: `attack/${state.attack}`, duration }
+    }
     if (action === 'cast') return { key: `cast/${state.spell}`, duration: blend.cast }
     if (action === 'interact') return { key: `interact/${state.gesture}`, duration: blend.interact }
     if (action === 'guard') {
@@ -165,7 +176,7 @@ export class HeroMotion {
     const time = state.actionTime
     switch (state.action) {
       case 'attack':
-        motions.sample(state.attack, time, pose)
+        this.composeAttack(state.attack, time)
         return
       case 'dodge':
         motions.sample('dodge', time, pose)
@@ -221,6 +232,44 @@ export class HeroMotion {
       default:
         this.composeMove(dt, state, state.armed)
     }
+  }
+
+  private composeAttack (attack: AttackId, time: number): void {
+    const { motions, pose, layer } = this
+    if (attack !== 'light1' && attack !== 'light2' && attack !== 'light3') {
+      motions.sample(attack, time, pose)
+      return
+    }
+    const { activeFrom, activeTo } = ATTACKS[attack]
+    const { firstLead, spinStartSpeed, spinAccelerateAt } = ANIMATION.combo
+    if (attack === 'light1' && time < activeFrom) {
+      // 最初の左足が既に浮いている所を短くし、接地までに元の時刻と速さへ戻す
+      motions.sample(attack, time + firstLead * (1 - time / activeFrom) ** 2, pose)
+    } else if (attack === 'light3' && time < activeFrom) {
+      // 二段目からのひねりに跳び斬りの回転が重なる。踏み切りでは回転を抑え、空中で追いつく
+      const delay = (1 - spinStartSpeed) * (1 - smoothstep(spinAccelerateAt, activeFrom, time))
+      motions.sample(attack, time * (1 - delay), pose)
+      pose.root.copy(motions.sample(attack, time, layer).root)
+    } else {
+      motions.sample(attack, time, pose)
+    }
+    // 袈裟斬りに合わせて左腕だけ盾を引き、返しから着地まで剣の通り道を空ける
+    const pull = attack === 'light1' ? smoothstep(activeFrom, activeTo, time) : 1
+    pose.blend(this.armedReady, 1 - pull, this.shieldArm).blend(this.shieldPulled, pull, this.shieldArm)
+  }
+
+  /** 二段目の踏み替え。つなぎで消える右足の浮きを、足首の向きと水平方向の軌道を保って補う */
+  private liftComboFoot ({ action, attack, actionTime }: PlayerPose): boolean {
+    if (action !== 'attack' || attack !== 'light2') return false
+    const phase = actionTime / ATTACKS.light2.activeFrom
+    if (phase <= 0 || phase >= 1) return false
+    const { pose, skeleton } = this
+    const right = this.legs[1]!
+    skeleton.update(pose)
+    const target = this.feet[1]!.copy(skeleton.positions[right.end]!)
+    target.y += ANIMATION.combo.stepLift * Math.sin(Math.PI * phase) ** 2
+    skeleton.reach(pose, right, target)
+    return true
   }
 
   private composeMove (dt: number, state: PlayerPose, armed: boolean): void {
